@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- **FIXED**: The server and CLI build with Go 1.26.12, which closes five advisories in `net/http` and `mime/multipart` (GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052), and the server takes `golang.org/x/net` 0.64.0 (GO-2026-7051, GO-2026-7052) and `gobwas/ws` 1.5.0 (GO-2026-6940).
+- **FIXED**: The frontend takes axios 1.22.0, dompurify 3.5.1, papaparse 5.7.1, vue-i18n 11.4.22, vite 7.3.8, cross-spawn 7.1.2, es-toolkit 1.54.0 and probe-image-size 7.5.0. The browser extension takes dompurify 3.5.1, vite 8.3.7, domutils 4.1.2, css-what 8.1.0 and parse5 8.1.1. The docs site takes dompurify 3.5.2, vite 6.4.6, es-toolkit 1.54.0 and parse5 8.1.1, and the home page next 16.4.5, cross-spawn 7.1.2, semver 7.8.6 and minimatch 11.0.22. Each closes a published advisory.
+- **FIXED**: docreader takes lxml-html-clean 0.4.9 (GHSA-5gvf-7wqf-r4cv, GHSA-vfhw-gfwp-vxfj) and drops pypdf, which it declared but never imported, so GHSA-vxwm-8m4v-3m2w no longer applies.
+- **FIXED**: The Rust document parser takes serde_json 1.0.157 (RUSTSEC-2026-0649, RUSTSEC-2026-0650, RUSTSEC-2026-0659) and rustix 1.1.7 (RUSTSEC-2026-0486).
+
 ## [2026.11.13] - 2026-11-13
 
 ### Bug Fixes
