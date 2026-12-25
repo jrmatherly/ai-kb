@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -91,6 +92,7 @@ func TestParallelUnauthorizedCallsKeepTheRotatedToken(t *testing.T) {
 		select {
 		case <-ch:
 		case <-time.After(3 * time.Second):
+			t.Error("the calls did not overlap")
 		}
 	}
 	c, repo, _, principal := newIssuerFixture(t, func(base string) string { return base }, none,
@@ -182,6 +184,7 @@ func TestParallelUnauthorizedCallsKeepTheRotatedToken(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, row)
 	require.Equal(t, "rotated-refresh", row.RefreshToken)
+	require.EqualValues(t, 2, unauthorized.Load())
 }
 
 // mcp-go guesses an issuer while discovery is down. The guess must not stick to
@@ -268,7 +271,7 @@ func TestLegacyClientSurvivesAnAuthorizationServerMove(t *testing.T) {
 
 	moved.Store(true)
 	_, err := manager.CompleteAuthorization(ctx, state, "code", "")
-	require.ErrorContains(t, err, "authorization server changed", "the code belongs to the first server")
+	require.ErrorContains(t, err, "changed during authorization", "the code belongs to the first server")
 	url, _ = authorizeURL()
 	require.Contains(t, url, "client_id=new-client")
 }
@@ -403,12 +406,9 @@ func TestClaimedIssuerWithAnotherTokenEndpointGetsNothing(t *testing.T) {
 	require.Contains(t, url, "client_id=new-client", "the old client and its secret stay with their server")
 
 	// The client row now names the new endpoint. Another user's token must not follow.
-	for _, cached := range []string{"old-client", "new-client"} {
-		repo.tokens[fakeOAuthKey(7, principal, "svc-1")].Issuer = "https://auth.example"
-		repo.tokens[fakeOAuthKey(7, principal, "svc-1")].TokenEndpoint = "https://auth.example/token"
-		c.oauth.cfg.ClientID = cached
-		require.ErrorAs(t, c.oauth.ensureFresh(ctx, false, ""), &reauth, cached)
-	}
+	repo.tokens[fakeOAuthKey(7, principal, "svc-1")].Issuer = "https://auth.example"
+	repo.tokens[fakeOAuthKey(7, principal, "svc-1")].TokenEndpoint = "https://auth.example/token"
+	require.ErrorAs(t, c.oauth.ensureFresh(ctx, false, ""), &reauth)
 	require.Zero(t, tokenRequests.Load())
 
 	// A flow that started before the client was replaced may not use the new one.
@@ -459,4 +459,169 @@ func TestCallbackChecksTheResponseIssuer(t *testing.T) {
 	row, err := repo.GetTokenForPrincipal(ctx, 7, principal, "svc-1")
 	require.NoError(t, err)
 	require.Contains(t, row.TokenEndpoint, "/token")
+}
+
+// Another replica may have replaced the client since this connection was built.
+// The replacement can even reuse the client ID, which the server chooses.
+func TestRefreshUsesTheStoredClient(t *testing.T) {
+	var secrets []string
+	c, repo, _, _ := newIssuerFixture(t, none, configuredMetadata, func(w http.ResponseWriter, r *http.Request) {
+		base := "http://" + r.Host
+		switch r.URL.Path {
+		case "/.well-known/oauth-authorization-server":
+			writeTestJSON(w, http.StatusOK, authServerMetadata(base, base))
+		case "/token":
+			secrets = append(secrets, r.FormValue("client_secret"))
+			writeTestJSON(w, http.StatusOK, map[string]any{"access_token": "new-access", "expires_in": 3600})
+		default:
+			http.NotFound(w, r)
+		}
+	})
+	c.oauth.cfg.ClientSecret = "secret-of-the-previous-server"
+	require.NoError(t, repo.SaveClient(context.Background(), &types.MCPOAuthClient{
+		TenantID: 7, ServiceID: "svc-1", ClientID: "old-client", ClientSecret: "stored-secret",
+	}))
+	require.NoError(t, c.oauth.ensureFresh(context.Background(), false, ""))
+	require.Equal(t, []string{"stored-secret"}, secrets)
+}
+
+// The endpoint alone moves, after a real start of the flow.
+func TestCallbackRefusesAnotherTokenEndpoint(t *testing.T) {
+	var moved atomic.Bool
+	var tokenRequests atomic.Int32
+	_, repo, service, principal := newIssuerFixture(t, none, configuredMetadata,
+		func(w http.ResponseWriter, r *http.Request) {
+			base := "http://" + r.Host
+			switch r.URL.Path {
+			case "/.well-known/oauth-authorization-server":
+				metadata := authServerMetadata(base, base)
+				if moved.Load() {
+					metadata["token_endpoint"] = base + "/other-token"
+				}
+				writeTestJSON(w, http.StatusOK, metadata)
+			case "/token", "/other-token":
+				tokenRequests.Add(1)
+				writeTestJSON(w, http.StatusOK, map[string]any{"access_token": "new-access", "expires_in": 3600})
+			default:
+				http.NotFound(w, r)
+			}
+		})
+	ctx := context.Background()
+	manager := NewOAuthManager(repo, fakeMCPServiceRepo{service: service}, nil)
+	start := func() string {
+		_, state, err := manager.StartAuthorization(ctx, service, 7, principal, "http://localhost/callback", "/")
+		require.NoError(t, err)
+		return state
+	}
+	state := start()
+	moved.Store(true)
+	_, err := manager.CompleteAuthorization(ctx, state, "code", "")
+	require.ErrorContains(t, err, "changed during authorization")
+	require.Zero(t, tokenRequests.Load())
+
+	moved.Store(false)
+	_, err = manager.CompleteAuthorization(ctx, start(), "code", "")
+	require.NoError(t, err)
+	client, err := repo.GetClient(ctx, 7, "svc-1")
+	require.NoError(t, err)
+	require.NotEmpty(t, client.TokenEndpoint, "a completed authorization records the server on the client")
+}
+
+// A server that publishes no metadata only ever has a guessed issuer.
+func TestServerWithoutMetadataKeepsWorking(t *testing.T) {
+	c, repo, service, principal := newIssuerFixture(t, none, none, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/token" {
+			http.NotFound(w, r)
+			return
+		}
+		writeTestJSON(w, http.StatusOK, map[string]any{
+			"access_token": "new-access", "refresh_token": "next-refresh", "expires_in": 0,
+		})
+	})
+	ctx := context.Background()
+	manager := NewOAuthManager(repo, fakeMCPServiceRepo{service: service}, nil)
+	_, state, err := manager.StartAuthorization(ctx, service, 7, principal, "http://localhost/callback", "/")
+	require.NoError(t, err)
+	_, err = manager.CompleteAuthorization(ctx, state, "code", "")
+	require.NoError(t, err)
+	_, state, err = manager.StartAuthorization(ctx, service, 7, principal, "http://localhost/callback", "/")
+	require.NoError(t, err)
+	_, err = manager.CompleteAuthorization(ctx, state, "code", "https://other.example")
+	require.ErrorContains(t, err, "another authorization server")
+	require.NoError(t, c.oauth.ensureFresh(ctx, true, ""))
+	client, err := repo.GetClient(ctx, 7, "svc-1")
+	require.NoError(t, err)
+	require.Empty(t, client.Issuer, "a guess is not recorded as the client's server")
+}
+
+// Discovery that fails outright, unlike a missing document, gives no guess.
+func TestDiscoveryErrorIsTemporary(t *testing.T) {
+	c, _, _, _ := newIssuerFixture(t, none, configuredMetadata, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	})
+	var temporary *OAuthRefreshTemporaryError
+	require.ErrorAs(t, c.oauth.ensureFresh(context.Background(), false, ""), &temporary)
+}
+
+type brokenClientRepo struct {
+	*lockedOAuthRepo
+	getErr, saveErr error
+}
+
+func (r *brokenClientRepo) GetClient(
+	ctx context.Context, tenantID uint64, serviceID string,
+) (*types.MCPOAuthClient, error) {
+	if r.getErr != nil {
+		return nil, r.getErr
+	}
+	return r.lockedOAuthRepo.GetClient(ctx, tenantID, serviceID)
+}
+
+func (r *brokenClientRepo) SaveClient(ctx context.Context, client *types.MCPOAuthClient) error {
+	if r.saveErr != nil {
+		return r.saveErr
+	}
+	return r.lockedOAuthRepo.SaveClient(ctx, client)
+}
+
+// A database error is neither a missing client nor a reason for a new consent.
+func TestClientStorageErrorsAreReported(t *testing.T) {
+	var registrations atomic.Int32
+	c, repo, service, principal := newIssuerFixture(t, none, configuredMetadata,
+		func(w http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/.well-known/oauth-authorization-server":
+				writeTestJSON(w, http.StatusOK, authServerMetadata("http://"+r.Host, "http://"+r.Host))
+			case "/register":
+				registrations.Add(1)
+				writeTestJSON(w, http.StatusCreated, map[string]any{"client_id": "new-client"})
+			default:
+				http.NotFound(w, r)
+			}
+		})
+	ctx := context.Background()
+	failing := &brokenClientRepo{lockedOAuthRepo: repo, getErr: errors.New("database is down")}
+	manager := NewOAuthManager(failing, fakeMCPServiceRepo{service: service}, nil)
+	start := func() error {
+		_, _, err := manager.StartAuthorization(ctx, service, 7, principal, "http://localhost/callback", "/")
+		return err
+	}
+
+	_, err := NewMCPClient(&ClientConfig{Service: service, TenantID: 7, Principal: principal, OAuthRepo: failing})
+	require.ErrorContains(t, err, "database is down")
+	c.oauth.repo = failing
+	err = c.oauth.ensureFresh(ctx, false, "")
+	require.ErrorContains(t, err, "database is down")
+	require.False(t, isOAuthAuthorizationFailure(err))
+	require.ErrorContains(t, start(), "database is down")
+	require.NoError(t, manager.states.Put(ctx, "state", OAuthState{
+		TenantID: 7, Principal: principal, ServiceID: "svc-1", CodeVerifier: "verifier", ClientID: "old-client",
+	}))
+	_, err = manager.CompleteAuthorization(ctx, "state", "code", "")
+	require.ErrorContains(t, err, "database is down")
+	require.Zero(t, registrations.Load())
+
+	failing.getErr, failing.saveErr = nil, errors.New("disk is full")
+	require.NoError(t, repo.DeleteClient(ctx, 7, "svc-1"))
+	require.ErrorContains(t, start(), "disk is full")
 }

@@ -130,18 +130,20 @@ func TestMCPOAuthRepositoryUpdatesIssuer(t *testing.T) {
 
 	for _, issuer := range []string{"", "https://auth.example"} {
 		require.NoError(t, repo.SaveClient(ctx, &types.MCPOAuthClient{
-			TenantID: 7, ServiceID: "svc1", ClientID: "client", Issuer: issuer,
+			TenantID: 7, ServiceID: "svc1", ClientID: "client", Issuer: issuer, TokenEndpoint: issuer + "/token",
 		}))
 		require.NoError(t, repo.SaveTokenForPrincipal(ctx, &types.MCPOAuthToken{
 			TenantID: 7, PrincipalType: principal.Type, PrincipalID: principal.ID, ServiceID: "svc1",
-			AccessToken: "access", Issuer: issuer,
+			AccessToken: "access", Issuer: issuer, TokenEndpoint: issuer + "/token",
 		}))
 		client, err := repo.GetClient(ctx, 7, "svc1")
 		require.NoError(t, err)
 		require.Equal(t, issuer, client.Issuer)
+		require.Equal(t, issuer+"/token", client.TokenEndpoint)
 		token, err := repo.GetTokenForPrincipal(ctx, 7, principal, "svc1")
 		require.NoError(t, err)
 		require.Equal(t, issuer, token.Issuer)
+		require.Equal(t, issuer+"/token", token.TokenEndpoint)
 	}
 }
 
@@ -150,6 +152,9 @@ func TestMCPOAuthRepositoryBindsClientServerOnce(t *testing.T) {
 	ctx := context.Background()
 	require.NoError(t, repo.SaveClient(ctx, &types.MCPOAuthClient{
 		TenantID: 7, ServiceID: "svc1", ClientID: "client", ClientSecret: "secret",
+	}))
+	require.NoError(t, repo.SaveClient(ctx, &types.MCPOAuthClient{
+		TenantID: 8, ServiceID: "svc1", ClientID: "client",
 	}))
 	// Same state as a row from before the migration.
 	require.NoError(t, repo.db.Exec("UPDATE mcp_oauth_clients SET issuer = NULL").Error)
@@ -185,4 +190,20 @@ func TestMCPOAuthRepositoryBindsClientServerOnce(t *testing.T) {
 		require.Equal(t, want, token.Issuer, user)
 		require.Equal(t, "refresh", token.RefreshToken, user)
 	}
+	otherTenant, err := repo.GetClient(ctx, 8, "svc1")
+	require.NoError(t, err)
+	require.Empty(t, otherTenant.Issuer)
+
+	require.NoError(t, repo.DeleteService(ctx, 7, "svc1"))
+	client, err := repo.GetClient(ctx, 7, "svc1")
+	require.NoError(t, err)
+	require.Nil(t, client)
+	for user, deleted := range map[string]bool{"unbound": true, "bound": true, "other": false} {
+		token, err := repo.GetToken(ctx, 7, user, tokens[user].ServiceID)
+		require.NoError(t, err)
+		require.Equal(t, deleted, token == nil, user)
+	}
+	otherTenant, err = repo.GetClient(ctx, 8, "svc1")
+	require.NoError(t, err)
+	require.NotNil(t, otherTenant)
 }

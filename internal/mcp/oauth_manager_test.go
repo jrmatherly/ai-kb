@@ -105,6 +105,7 @@ func TestOAuthManagerKeepsTheRegisteredClientSecret(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, token)
 	require.Equal(t, server.URL, token.Issuer)
+	require.Equal(t, server.URL+"/token", stored.TokenEndpoint)
 
 	// The service moves to another authorization server: the old client is
 	// unknown there, so the next authorization registers a new one.

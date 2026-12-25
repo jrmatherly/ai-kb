@@ -51,8 +51,10 @@ func NewOAuthManager(
 }
 
 // newHandler builds an OAuth handler bound to a service + per-principal token store.
+// client is the stored registration, or nil when there is none.
 func (m *OAuthManager) newHandler(
-	ctx context.Context, service *types.MCPService, tenantID uint64, principal types.Principal, redirectURI string,
+	service *types.MCPService, client *types.MCPOAuthClient,
+	tenantID uint64, principal types.Principal, redirectURI string,
 ) (*transport.OAuthHandler, error) {
 	if service.URL == nil || *service.URL == "" {
 		return nil, fmt.Errorf("MCP service URL is required for OAuth")
@@ -71,10 +73,10 @@ func (m *OAuthManager) newHandler(
 		AuthServerMetadataURL: service.AuthConfig.AuthServerMetadataURL,
 		HTTPClient:            secutils.NewSSRFSafeHTTPClient(httpCfg),
 	}
-	if existing, err := m.repo.GetClient(ctx, tenantID, service.ID); err == nil && existing != nil {
-		cfg.ClientID = existing.ClientID
-		cfg.ClientSecret = existing.ClientSecret
-		cfg.CredentialsIssuer = existing.Issuer
+	if client != nil {
+		cfg.ClientID = client.ClientID
+		cfg.ClientSecret = client.ClientSecret
+		cfg.CredentialsIssuer = client.Issuer
 	}
 	return newOAuthHandler(cfg, *service.URL), nil
 }
@@ -103,19 +105,23 @@ func (m *OAuthManager) StartAuthorization(
 		return "", "", apperrors.NewBadRequestError(err.Error())
 	}
 
-	h, err := m.newHandler(ctx, service, tenantID, principal, redirectURI)
+	existing, err := m.repo.GetClient(ctx, tenantID, service.ID)
+	if err != nil {
+		return "", "", fmt.Errorf("load MCP OAuth client: %w", err)
+	}
+	h, err := m.newHandler(service, existing, tenantID, principal, redirectURI)
 	if err != nil {
 		return "", "", apperrors.NewBadRequestError(err.Error())
 	}
 
 	// Register a client dynamically if we don't have one yet for this service, or
 	// if the service moved to another authorization server.
-	existing, _ := m.repo.GetClient(ctx, tenantID, service.ID)
 	metadata, err := h.GetServerMetadata(ctx)
 	if err != nil {
 		return "", "", apperrors.NewBadGatewayError("authorization server discovery failed: " + err.Error())
 	}
 	if existing != nil && !sameAuthServer(metadata, existing.Issuer, existing.TokenEndpoint) {
+		logAuthServerMismatch(ctx, tenantID, service.ID, metadata, existing.Issuer, existing.TokenEndpoint)
 		if discoveryGuessed(metadata) {
 			return "", "", apperrors.NewBadGatewayError("authorization server discovery is unavailable")
 		}
@@ -140,7 +146,8 @@ func (m *OAuthManager) StartAuthorization(
 			Issuer:        metadata.Issuer,
 			TokenEndpoint: metadata.TokenEndpoint,
 		}); err != nil {
-			logger.GetLogger(ctx).Warnf("failed to persist MCP oauth client: %v", err)
+			// The callback would refuse the consent: it needs this row.
+			return "", "", fmt.Errorf("save MCP OAuth client: %w", err)
 		}
 	}
 
@@ -251,7 +258,11 @@ func (m *OAuthManager) CompleteAuthorization(
 		return result, fmt.Errorf("MCP service not found")
 	}
 
-	h, err := m.newHandler(ctx, service, st.TenantID, principal, st.RedirectURI)
+	client, err := m.repo.GetClient(ctx, st.TenantID, st.ServiceID)
+	if err != nil {
+		return result, fmt.Errorf("load MCP OAuth client: %w", err)
+	}
+	h, err := m.newHandler(service, client, st.TenantID, principal, st.RedirectURI)
 	if err != nil {
 		return result, err
 	}
@@ -263,15 +274,18 @@ func (m *OAuthManager) CompleteAuthorization(
 		return result, fmt.Errorf("token exchange failed: %w", err)
 	}
 	if !sameAuthServer(metadata, st.Issuer, st.TokenEndpoint) {
+		logAuthServerMismatch(ctx, st.TenantID, st.ServiceID, metadata, st.Issuer, st.TokenEndpoint)
 		return result, fmt.Errorf("token exchange refused: the authorization server changed during authorization")
 	}
 	// The client may have been replaced meanwhile, with credentials for another server.
 	if st.ClientID != "" && st.ClientID != h.GetClientID() {
 		return result, fmt.Errorf("token exchange refused: the OAuth client changed during authorization")
 	}
-	// RFC 9207: a code that names another issuer must not go to this server.
+	// RFC 9207: a code that names another issuer must not go to this server. This
+	// includes a server without metadata, which can redirect to another one.
 	issMissing := iss == "" && metadata.AuthorizationResponseIssParameterSupported
 	if issMissing || (iss != "" && iss != metadata.Issuer) {
+		logAuthServerMismatch(ctx, st.TenantID, st.ServiceID, metadata, iss, "")
 		return result, fmt.Errorf("token exchange refused: the response came from another authorization server")
 	}
 

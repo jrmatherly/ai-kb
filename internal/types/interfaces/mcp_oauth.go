@@ -27,6 +27,9 @@ type MCPOAuthRepository interface {
 	// DeleteClient removes the registered OAuth client for a service.
 	DeleteClient(ctx context.Context, tenantID uint64, serviceID string) error
 
+	// DeleteService removes the client and every principal's token of a service.
+	DeleteService(ctx context.Context, tenantID uint64, serviceID string) error
+
 	// GetToken returns the stored token for (tenant, user, service), or
 	// (nil, nil) when the user has not authorized yet.
 	GetToken(ctx context.Context, tenantID uint64, userID, serviceID string) (*types.MCPOAuthToken, error)

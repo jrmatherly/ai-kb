@@ -53,6 +53,10 @@ func (r *fakeOAuthRepo) DeleteClient(_ context.Context, tenantID uint64, service
 	return nil
 }
 
+func (r *fakeOAuthRepo) DeleteService(ctx context.Context, tenantID uint64, serviceID string) error {
+	return r.DeleteClient(ctx, tenantID, serviceID)
+}
+
 func (r *fakeOAuthRepo) GetToken(
 	ctx context.Context, tenantID uint64, userID, serviceID string,
 ) (*types.MCPOAuthToken, error) {

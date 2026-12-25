@@ -167,7 +167,7 @@ func TestOAuthRuntimeRefreshesExpiredToken(t *testing.T) {
 	require.Equal(t, "new-access", row.AccessToken)
 	require.Equal(t, "rotated-refresh", row.RefreshToken)
 	require.True(t, row.ExpiresAt.After(time.Now()))
-	metadata, err := runtime.refreshHandler("").GetServerMetadata(context.Background())
+	metadata, err := runtime.refreshHandler(&types.MCPOAuthClient{}, "").GetServerMetadata(context.Background())
 	require.NoError(t, err)
 	require.Equal(t, metadata.Issuer, row.Issuer, "a row saved without an issuer learns it from the refresh")
 }

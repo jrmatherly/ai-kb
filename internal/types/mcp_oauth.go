@@ -27,7 +27,8 @@ type MCPOAuthClient struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 	// Issuer and TokenEndpoint identify the authorization server that registered
 	// the client. The issuer alone is only a name that server metadata claims.
-	// Both are empty for rows saved before migration 000119.
+	// Both are empty for rows saved before migration 000119, until the first
+	// refresh or authorization.
 	Issuer        string `json:"issuer" gorm:"type:text"`
 	TokenEndpoint string `json:"token_endpoint" gorm:"type:text"`
 }

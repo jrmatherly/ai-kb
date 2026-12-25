@@ -13,6 +13,7 @@ import (
 	"github.com/jrmatherly/ai-kb/internal/logger"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/jrmatherly/ai-kb/internal/types/interfaces"
+	secutils "github.com/jrmatherly/ai-kb/internal/utils"
 	"github.com/mark3labs/mcp-go/client"
 	"github.com/mark3labs/mcp-go/client/transport"
 )
@@ -21,6 +22,7 @@ const (
 	oauthRefreshSkew       = 30 * time.Second
 	oauthRefreshLease      = 45 * time.Second
 	oauthRefreshPoll       = 100 * time.Millisecond
+	oauthDiscoveryTimeout  = 15 * time.Second // the lease allows this on top of the token request
 	oauthStateAuthorized   = "authorized"
 	oauthStateRefreshable  = "refreshable"
 	oauthStateReauthNeeded = "reauth_required"
@@ -85,8 +87,8 @@ func newOAuthRuntime(
 	cfg transport.OAuthConfig,
 ) *oauthRuntime {
 	leaseDuration := oauthRefreshLease
-	if cfg.HTTPClient != nil && cfg.HTTPClient.Timeout > 0 && cfg.HTTPClient.Timeout+15*time.Second > leaseDuration {
-		leaseDuration = cfg.HTTPClient.Timeout + 15*time.Second
+	if cfg.HTTPClient != nil && cfg.HTTPClient.Timeout > 0 {
+		leaseDuration = max(leaseDuration, cfg.HTTPClient.Timeout+oauthDiscoveryTimeout)
 	}
 	return &oauthRuntime{
 		repo:          repo,
@@ -112,11 +114,15 @@ func newOAuthHandler(cfg transport.OAuthConfig, serviceURL string) *transport.OA
 	return h
 }
 
-// discoveryGuessed reports metadata that mcp-go made up from the service URL
-// because discovery found none. RFC 8414 requires response_types_supported and a
-// guess never has it. A guessed issuer is no evidence that the server changed.
+// discoveryGuessed reports metadata that mcp-go made up because discovery found
+// none: the default endpoints under an origin, which it also takes as the issuer.
+// A guess is no evidence that the server changed. mcp-go does not export its own
+// flag. Real metadata of this exact shape names no other server either.
 func discoveryGuessed(metadata *transport.AuthServerMetadata) bool {
-	return len(metadata.ResponseTypesSupported) == 0
+	return len(metadata.ResponseTypesSupported) == 0 &&
+		metadata.AuthorizationEndpoint == metadata.Issuer+"/authorize" &&
+		metadata.TokenEndpoint == metadata.Issuer+"/token" &&
+		metadata.RegistrationEndpoint == metadata.Issuer+"/register"
 }
 
 // sameAuthServer reports whether discovery still names the server that a row
@@ -128,13 +134,35 @@ func sameAuthServer(metadata *transport.AuthServerMetadata, issuer, tokenEndpoin
 		(tokenEndpoint == "" || tokenEndpoint == metadata.TokenEndpoint)
 }
 
+// logAuthServerMismatch lets an operator tell a server that moved from one that
+// only spells its issuer differently.
+func logAuthServerMismatch(
+	ctx context.Context, tenantID uint64, serviceID string,
+	metadata *transport.AuthServerMetadata, issuer, tokenEndpoint string,
+) {
+	logger.GetLogger(ctx).Warnf(
+		"MCP OAuth server mismatch: tenant=%d service=%s recorded=%s %s discovered=%s %s guessed=%t",
+		tenantID, serviceID, secutils.SanitizeForLog(issuer), secutils.SanitizeForLog(tokenEndpoint),
+		secutils.SanitizeForLog(metadata.Issuer), secutils.SanitizeForLog(metadata.TokenEndpoint),
+		discoveryGuessed(metadata),
+	)
+}
+
 // refreshHandler builds a handler for one refresh. The transport's own handler
 // is shared by parallel calls: a 401 on one of them resets its discovery, and
 // mcp-go then drops the token another call has just refreshed, after the server
 // has already spent the old refresh token. A handler also keeps the issuer it
 // guesses while discovery is down, which must not outlive the outage.
-func (r *oauthRuntime) refreshHandler(resourceMetadataURL string) *transport.OAuthHandler {
-	h := newOAuthHandler(r.cfg, r.baseURL)
+//
+// The credentials come from the stored client, not from the one this connection
+// was built with: that row is what the server is checked against.
+func (r *oauthRuntime) refreshHandler(
+	registered *types.MCPOAuthClient, resourceMetadataURL string,
+) *transport.OAuthHandler {
+	cfg := r.cfg
+	cfg.ClientID, cfg.ClientSecret = registered.ClientID, registered.ClientSecret
+	cfg.CredentialsIssuer = registered.Issuer
+	h := newOAuthHandler(cfg, r.baseURL)
 	if resourceMetadataURL != "" {
 		// Goes through the 401 path because that one checks the URL's origin.
 		h.HandleUnauthorizedResponse(&http.Response{Header: http.Header{
@@ -264,25 +292,32 @@ func (r *oauthRuntime) refreshAsLeaseOwner(
 		return r.invalidateToken(ctx, false, "no refresh token is available")
 	}
 
-	handler := r.refreshHandler(resourceMetadataURL)
-	metadata, err := handler.GetServerMetadata(ctx)
+	registered, err := r.repo.GetClient(ctx, r.tenantID, r.serviceID)
+	if err != nil {
+		return fmt.Errorf("load MCP OAuth client: %w", err)
+	}
+	if registered == nil {
+		registered = &types.MCPOAuthClient{}
+	}
+	handler := r.refreshHandler(registered, resourceMetadataURL)
+	discoveryCtx, cancel := context.WithTimeout(ctx, oauthDiscoveryTimeout)
+	defer cancel()
+	metadata, err := handler.GetServerMetadata(discoveryCtx)
 	if err != nil {
 		return &OAuthRefreshTemporaryError{Err: err}
 	}
 	if metadata.Issuer == "" {
 		return errOAuthNoIssuer
 	}
-	registered, err := r.repo.GetClient(ctx, r.tenantID, r.serviceID)
-	if err != nil {
-		return fmt.Errorf("load MCP OAuth client: %w", err)
-	}
 	// The token has its own record: another user's authorization can replace the
 	// client row, which must not redirect tokens issued before that.
-	if registered != nil && registered.ClientID != r.cfg.ClientID {
-		return &OAuthReauthorizationRequiredError{Reason: "the OAuth client was replaced"}
-	}
-	if !sameAuthServer(metadata, current.Issuer, current.TokenEndpoint) ||
-		(registered != nil && !sameAuthServer(metadata, registered.Issuer, registered.TokenEndpoint)) {
+	for _, recorded := range [][2]string{
+		{current.Issuer, current.TokenEndpoint}, {registered.Issuer, registered.TokenEndpoint},
+	} {
+		if sameAuthServer(metadata, recorded[0], recorded[1]) {
+			continue
+		}
+		logAuthServerMismatch(ctx, r.tenantID, r.serviceID, metadata, recorded[0], recorded[1])
 		if discoveryGuessed(metadata) {
 			return &OAuthRefreshTemporaryError{Err: errors.New("authorization server discovery is unavailable")}
 		}
@@ -316,7 +351,9 @@ func recordClientServer(
 	if err := repo.BindClientServer(
 		ctx, tenantID, serviceID, clientID, metadata.Issuer, metadata.TokenEndpoint,
 	); err != nil {
-		logger.GetLogger(ctx).Warnf("failed to record the server of the MCP OAuth client: %v", err)
+		logger.GetLogger(ctx).Warnf(
+			"failed to record the server of the MCP OAuth client: tenant=%d service=%s: %v", tenantID, serviceID, err,
+		)
 	}
 }
 

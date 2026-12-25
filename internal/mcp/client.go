@@ -372,7 +372,11 @@ func buildOAuthConfig(config *ClientConfig, httpClient *http.Client) (transport.
 		AuthServerMetadataURL: svc.AuthConfig.AuthServerMetadataURL,
 		HTTPClient:            httpClient,
 	}
-	if regClient, err := config.OAuthRepo.GetClient(context.Background(), config.TenantID, svc.ID); err == nil && regClient != nil {
+	regClient, err := config.OAuthRepo.GetClient(context.Background(), config.TenantID, svc.ID)
+	if err != nil {
+		return transport.OAuthConfig{}, false, fmt.Errorf("load MCP OAuth client: %w", err)
+	}
+	if regClient != nil {
 		oauthCfg.ClientID = regClient.ClientID
 		oauthCfg.ClientSecret = regClient.ClientSecret
 		oauthCfg.CredentialsIssuer = regClient.Issuer

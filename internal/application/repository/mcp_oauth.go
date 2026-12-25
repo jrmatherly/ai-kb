@@ -75,6 +75,16 @@ func (r *mcpOAuthRepository) DeleteClient(ctx context.Context, tenantID uint64, 
 		Delete(&types.MCPOAuthClient{}).Error
 }
 
+func (r *mcpOAuthRepository) DeleteService(ctx context.Context, tenantID uint64, serviceID string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		rows := tx.Where("tenant_id = ? AND service_id = ?", tenantID, serviceID).Session(&gorm.Session{})
+		if err := rows.Delete(&types.MCPOAuthToken{}).Error; err != nil {
+			return err
+		}
+		return rows.Delete(&types.MCPOAuthClient{}).Error
+	})
+}
+
 func (r *mcpOAuthRepository) GetToken(
 	ctx context.Context, tenantID uint64, userID, serviceID string,
 ) (*types.MCPOAuthToken, error) {
