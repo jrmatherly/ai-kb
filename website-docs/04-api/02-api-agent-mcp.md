@@ -286,7 +286,7 @@ Handler: `internal/handler/mcp_oauth.go`
 
 ### GET /api/v1/mcp-oauth/callback
 
-Purpose: third-party OAuth authorization callback (no bearer; the single-use `state` parameter authenticates it; registered outside the `/mcp-services` group). Query parameters: `code`, `state`, `error`.
+Purpose: third-party OAuth authorization callback (no bearer; the single-use `state` parameter authenticates it; registered outside the `/mcp-services` group). Query parameters: `code`, `state`, `error`, `iss` (optional issuer of the authorization server, RFC 9207).
 
 Response: 302 redirect to the frontend (`#mcp_oauth_result=success` on success, `#mcp_oauth_error=<code>` on failure).
 

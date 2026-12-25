@@ -122,3 +122,67 @@ func TestMCPOAuthRepositoryRefreshLeaseHasSingleOwner(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, second)
 }
+
+func TestMCPOAuthRepositoryUpdatesIssuer(t *testing.T) {
+	repo := newMCPOAuthTestRepo(t)
+	ctx := context.Background()
+	principal := types.Principal{Type: types.PrincipalWebUser, ID: "u1"}
+
+	for _, issuer := range []string{"", "https://auth.example"} {
+		require.NoError(t, repo.SaveClient(ctx, &types.MCPOAuthClient{
+			TenantID: 7, ServiceID: "svc1", ClientID: "client", Issuer: issuer,
+		}))
+		require.NoError(t, repo.SaveTokenForPrincipal(ctx, &types.MCPOAuthToken{
+			TenantID: 7, PrincipalType: principal.Type, PrincipalID: principal.ID, ServiceID: "svc1",
+			AccessToken: "access", Issuer: issuer,
+		}))
+		client, err := repo.GetClient(ctx, 7, "svc1")
+		require.NoError(t, err)
+		require.Equal(t, issuer, client.Issuer)
+		token, err := repo.GetTokenForPrincipal(ctx, 7, principal, "svc1")
+		require.NoError(t, err)
+		require.Equal(t, issuer, token.Issuer)
+	}
+}
+
+func TestMCPOAuthRepositoryBindsClientServerOnce(t *testing.T) {
+	repo := newMCPOAuthTestRepo(t)
+	ctx := context.Background()
+	require.NoError(t, repo.SaveClient(ctx, &types.MCPOAuthClient{
+		TenantID: 7, ServiceID: "svc1", ClientID: "client", ClientSecret: "secret",
+	}))
+	// Same state as a row from before the migration.
+	require.NoError(t, repo.db.Exec("UPDATE mcp_oauth_clients SET issuer = NULL").Error)
+	tokens := map[string]*types.MCPOAuthToken{
+		"unbound": {ServiceID: "svc1"},
+		"bound":   {ServiceID: "svc1", Issuer: "https://earlier.example"},
+		"other":   {ServiceID: "svc2"},
+	}
+	for user, token := range tokens {
+		token.TenantID, token.UserID, token.AccessToken, token.RefreshToken = 7, user, "access", "refresh"
+		require.NoError(t, repo.SaveToken(ctx, token))
+	}
+
+	for _, step := range []struct{ clientID, issuer, want string }{
+		{"another-client", "https://other.example", ""},
+		{"client", "https://auth.example", "https://auth.example"},
+		{"client", "https://other.example", "https://auth.example"},
+	} {
+		require.NoError(t, repo.BindClientServer(ctx, 7, "svc1", step.clientID, step.issuer, step.issuer+"/token"))
+		client, err := repo.GetClient(ctx, 7, "svc1")
+		require.NoError(t, err)
+		require.Equal(t, step.want, client.Issuer)
+		if step.want != "" {
+			require.Equal(t, step.want+"/token", client.TokenEndpoint)
+		}
+		require.Equal(t, "secret", client.ClientSecret)
+	}
+	for user, want := range map[string]string{
+		"unbound": "https://auth.example", "bound": "https://earlier.example", "other": "",
+	} {
+		token, err := repo.GetToken(ctx, 7, user, tokens[user].ServiceID)
+		require.NoError(t, err)
+		require.Equal(t, want, token.Issuer, user)
+		require.Equal(t, "refresh", token.RefreshToken, user)
+	}
+}

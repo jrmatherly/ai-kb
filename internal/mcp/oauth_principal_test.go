@@ -38,6 +38,16 @@ func (r *fakeOAuthRepo) SaveClient(_ context.Context, client *types.MCPOAuthClie
 	return nil
 }
 
+func (r *fakeOAuthRepo) BindClientServer(
+	_ context.Context, tenantID uint64, serviceID, clientID, issuer, tokenEndpoint string,
+) error {
+	row := r.clients[fmt.Sprintf("%d|%s", tenantID, serviceID)]
+	if row != nil && row.ClientID == clientID && row.Issuer == "" {
+		row.Issuer, row.TokenEndpoint = issuer, tokenEndpoint
+	}
+	return nil
+}
+
 func (r *fakeOAuthRepo) DeleteClient(_ context.Context, tenantID uint64, serviceID string) error {
 	delete(r.clients, fmt.Sprintf("%d|%s", tenantID, serviceID))
 	return nil

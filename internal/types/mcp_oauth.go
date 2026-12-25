@@ -25,6 +25,11 @@ type MCPOAuthClient struct {
 	RedirectURI  string    `json:"redirect_uri"  gorm:"type:varchar(1024)"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
+	// Issuer and TokenEndpoint identify the authorization server that registered
+	// the client. The issuer alone is only a name that server metadata claims.
+	// Both are empty for rows saved before migration 000119.
+	Issuer        string `json:"issuer" gorm:"type:text"`
+	TokenEndpoint string `json:"token_endpoint" gorm:"type:text"`
 }
 
 // TableName pins the table name. GORM's default naming would otherwise turn
@@ -92,6 +97,11 @@ type MCPOAuthToken struct {
 	RefreshLeaseUntil *time.Time `json:"-"`
 	CreatedAt         time.Time  `json:"created_at"`
 	UpdatedAt         time.Time  `json:"updated_at"`
+	// Issuer and TokenEndpoint identify the authorization server that issued the
+	// token. A refresh token is only sent back to it. Empty until the first
+	// refresh for rows saved before migration 000119.
+	Issuer        string `json:"issuer" gorm:"type:text"`
+	TokenEndpoint string `json:"token_endpoint" gorm:"type:text"`
 }
 
 // TableName pins the table name (see MCPOAuthClient.TableName); the default

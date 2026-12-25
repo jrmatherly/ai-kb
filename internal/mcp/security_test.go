@@ -35,9 +35,9 @@ func TestNewMCPClientRejectsStoredUnsafeURL(t *testing.T) {
 	}
 }
 
-// GO-2026-6911 (scripts/govulncheck-allowlist.txt): mcp-go forwards headers to a
-// redirect target unless the caller supplies the HTTP client. This fails if
-// NewMCPClient stops supplying the SSRF-safe one.
+// GO-2026-6911: mcp-go before 1.6.0 forwarded headers to a redirect target unless
+// the caller supplied the HTTP client. This fails if that comes back, or if
+// NewMCPClient supplies a client that follows cross-origin redirects.
 func TestMCPClientDoesNotFollowCrossOriginRedirect(t *testing.T) {
 	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
 	secutils.ResetSSRFWhitelistForTest()

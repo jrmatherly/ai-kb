@@ -165,7 +165,7 @@ func protocolRetryPeer(t *testing.T, mode string, discoverCount *int, cancel con
 				}
 				return nil, errors.New("request failed with status 503")
 			}
-			return result(`{"capabilities":{"tools":{}},"protocolVersions":["2026-07-28"]}`)
+			return result(`{"capabilities":{"tools":{}},"supportedVersions":["2026-07-28"]}`)
 		case "initialize":
 			if mode == "unavailable" {
 				return nil, errors.New("request failed with status 503")
@@ -329,7 +329,7 @@ func (p *statefulLegacyPeer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case p.discovers == 1:
 			w.WriteHeader(http.StatusServiceUnavailable)
 		case p.modernRetry:
-			reply(`{"capabilities":{"tools":{}},"protocolVersions":["2026-07-28"]}`)
+			reply(`{"capabilities":{"tools":{}},"supportedVersions":["2026-07-28"]}`)
 		case session == "":
 			w.WriteHeader(http.StatusNotFound)
 		default:

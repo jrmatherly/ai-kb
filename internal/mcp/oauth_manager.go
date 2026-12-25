@@ -74,10 +74,9 @@ func (m *OAuthManager) newHandler(
 	if existing, err := m.repo.GetClient(ctx, tenantID, service.ID); err == nil && existing != nil {
 		cfg.ClientID = existing.ClientID
 		cfg.ClientSecret = existing.ClientSecret
+		cfg.CredentialsIssuer = existing.Issuer
 	}
-	h := transport.NewOAuthHandler(cfg)
-	h.SetBaseURL(*service.URL)
-	return h, nil
+	return newOAuthHandler(cfg, *service.URL), nil
 }
 
 // StartAuthorization performs discovery + (one-time) dynamic client
@@ -109,8 +108,19 @@ func (m *OAuthManager) StartAuthorization(
 		return "", "", apperrors.NewBadRequestError(err.Error())
 	}
 
-	// Register a client dynamically if we don't have one yet for this service.
+	// Register a client dynamically if we don't have one yet for this service, or
+	// if the service moved to another authorization server.
 	existing, _ := m.repo.GetClient(ctx, tenantID, service.ID)
+	metadata, err := h.GetServerMetadata(ctx)
+	if err != nil {
+		return "", "", apperrors.NewBadGatewayError("authorization server discovery failed: " + err.Error())
+	}
+	if existing != nil && !sameAuthServer(metadata, existing.Issuer, existing.TokenEndpoint) {
+		if discoveryGuessed(metadata) {
+			return "", "", apperrors.NewBadGatewayError("authorization server discovery is unavailable")
+		}
+		existing = nil
+	}
 	if existing == nil {
 		if err := h.RegisterClient(ctx, clientRegistrationName); err != nil {
 			return "", "", apperrors.NewBadGatewayError("dynamic client registration failed: " + err.Error())
@@ -122,11 +132,13 @@ func (m *OAuthManager) StartAuthorization(
 		// The code exchange and later refreshes run with a handler rebuilt
 		// from this row, so a secret issued with the client has to be kept.
 		if err := m.repo.SaveClient(ctx, &types.MCPOAuthClient{
-			TenantID:     tenantID,
-			ServiceID:    service.ID,
-			ClientID:     clientID,
-			ClientSecret: h.GetClientSecret(),
-			RedirectURI:  redirectURI,
+			TenantID:      tenantID,
+			ServiceID:     service.ID,
+			ClientID:      clientID,
+			ClientSecret:  h.GetClientSecret(),
+			RedirectURI:   redirectURI,
+			Issuer:        metadata.Issuer,
+			TokenEndpoint: metadata.TokenEndpoint,
 		}); err != nil {
 			logger.GetLogger(ctx).Warnf("failed to persist MCP oauth client: %v", err)
 		}
@@ -155,6 +167,8 @@ func (m *OAuthManager) StartAuthorization(
 		CodeVerifier:     verifier,
 		ClientID:         h.GetClientID(),
 		RedirectURI:      redirectURI,
+		Issuer:           metadata.Issuer,
+		TokenEndpoint:    metadata.TokenEndpoint,
 		FrontendRedirect: frontendRedirect,
 	}); err != nil {
 		return "", "", fmt.Errorf("failed to persist authorization state: %w", err)
@@ -202,7 +216,7 @@ type OAuthAuthorizationResult struct {
 // The result identifies the authorized service and principal so the caller can
 // recycle the cached connections the new authorization leaves outdated.
 func (m *OAuthManager) CompleteAuthorization(
-	ctx context.Context, state, code string,
+	ctx context.Context, state, code, iss string,
 ) (OAuthAuthorizationResult, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), oauthCallbackTimeout)
 	defer cancel()
@@ -244,10 +258,27 @@ func (m *OAuthManager) CompleteAuthorization(
 	// Re-prime the expected state so the library's CSRF check passes after
 	// reconstructing the handler in this separate request.
 	h.SetExpectedState(state)
-
-	if err := h.ProcessAuthorizationResponse(ctx, code, state, st.CodeVerifier); err != nil {
+	metadata, err := h.GetServerMetadata(ctx)
+	if err != nil {
 		return result, fmt.Errorf("token exchange failed: %w", err)
 	}
+	if !sameAuthServer(metadata, st.Issuer, st.TokenEndpoint) {
+		return result, fmt.Errorf("token exchange refused: the authorization server changed during authorization")
+	}
+	// The client may have been replaced meanwhile, with credentials for another server.
+	if st.ClientID != "" && st.ClientID != h.GetClientID() {
+		return result, fmt.Errorf("token exchange refused: the OAuth client changed during authorization")
+	}
+	// RFC 9207: a code that names another issuer must not go to this server.
+	issMissing := iss == "" && metadata.AuthorizationResponseIssParameterSupported
+	if issMissing || (iss != "" && iss != metadata.Issuer) {
+		return result, fmt.Errorf("token exchange refused: the response came from another authorization server")
+	}
+
+	if err := h.ProcessAuthorizationResponse(withAuthServer(ctx, metadata), code, state, st.CodeVerifier); err != nil {
+		return result, fmt.Errorf("token exchange failed: %w", err)
+	}
+	recordClientServer(ctx, m.repo, st.TenantID, st.ServiceID, h.GetClientID(), metadata)
 	if err := m.states.CompleteAttempt(ctx, state); err != nil {
 		return result, fmt.Errorf("failed to record authorization completion: %w", err)
 	}

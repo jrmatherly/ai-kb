@@ -42,10 +42,31 @@ func (r *mcpOAuthRepository) SaveClient(ctx context.Context, client *types.MCPOA
 	client.UpdatedAt = time.Now()
 	return r.db.WithContext(ctx).
 		Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "tenant_id"}, {Name: "service_id"}},
-			DoUpdates: clause.AssignmentColumns([]string{"client_id", "client_secret", "redirect_uri", "updated_at"}),
+			Columns: []clause.Column{{Name: "tenant_id"}, {Name: "service_id"}},
+			DoUpdates: clause.AssignmentColumns([]string{
+				"client_id", "client_secret", "redirect_uri", "issuer", "token_endpoint", "updated_at",
+			}),
 		}).
 		Create(client).Error
+}
+
+func (r *mcpOAuthRepository) BindClientServer(
+	ctx context.Context, tenantID uint64, serviceID, clientID, issuer, tokenEndpoint string,
+) error {
+	server := map[string]any{"issuer": issuer, "token_endpoint": tokenEndpoint}
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		bound := tx.Model(&types.MCPOAuthClient{}).
+			Where("tenant_id = ? AND service_id = ? AND client_id = ?", tenantID, serviceID, clientID).
+			Where("issuer IS NULL OR issuer = ''").
+			UpdateColumns(server)
+		if bound.Error != nil || bound.RowsAffected == 0 {
+			return bound.Error
+		}
+		return tx.Model(&types.MCPOAuthToken{}).
+			Where("tenant_id = ? AND service_id = ?", tenantID, serviceID).
+			Where("issuer IS NULL OR issuer = ''").
+			UpdateColumns(server).Error
+	})
 }
 
 func (r *mcpOAuthRepository) DeleteClient(ctx context.Context, tenantID uint64, serviceID string) error {
@@ -111,7 +132,8 @@ func (r *mcpOAuthRepository) SaveTokenForPrincipal(ctx context.Context, token *t
 				{Name: "service_id"},
 			},
 			DoUpdates: clause.AssignmentColumns([]string{
-				"user_id", "access_token", "refresh_token", "token_type", "expires_at", "updated_at",
+				"user_id", "access_token", "refresh_token", "token_type",
+				"issuer", "token_endpoint", "expires_at", "updated_at",
 			}),
 		}).
 		Create(token).Error

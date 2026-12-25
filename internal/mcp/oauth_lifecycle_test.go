@@ -160,13 +160,32 @@ func TestOAuthRuntimeRefreshesExpiredToken(t *testing.T) {
 	})
 	defer closeServer()
 
-	require.NoError(t, runtime.ensureFresh(context.Background(), false, nil))
+	require.NoError(t, runtime.ensureFresh(context.Background(), false, ""))
 	require.EqualValues(t, 1, requests.Load())
 	row, err := repo.GetTokenForPrincipal(context.Background(), 7, runtime.principal, "svc-1")
 	require.NoError(t, err)
 	require.Equal(t, "new-access", row.AccessToken)
 	require.Equal(t, "rotated-refresh", row.RefreshToken)
 	require.True(t, row.ExpiresAt.After(time.Now()))
+	metadata, err := runtime.refreshHandler("").GetServerMetadata(context.Background())
+	require.NoError(t, err)
+	require.Equal(t, metadata.Issuer, row.Issuer, "a row saved without an issuer learns it from the refresh")
+}
+
+func TestOAuthRuntimeNeverSendsRefreshTokenToAnotherAuthorizationServer(t *testing.T) {
+	runtime, repo, requests, closeServer := newOAuthLifecycleFixture(t, http.StatusOK, map[string]any{
+		"access_token": "new-access",
+	})
+	defer closeServer()
+	repo.tokens[fakeOAuthKey(7, runtime.principal, "svc-1")].Issuer = "https://original.example"
+
+	err := runtime.ensureFresh(context.Background(), false, "")
+	var reauth *OAuthReauthorizationRequiredError
+	require.ErrorAs(t, err, &reauth)
+	require.Zero(t, requests.Load())
+	row, getErr := repo.GetTokenForPrincipal(context.Background(), 7, runtime.principal, "svc-1")
+	require.NoError(t, getErr)
+	require.NotNil(t, row, "discovery may be wrong for a while, so the token stays")
 }
 
 func TestOAuthRuntimeDeletesPermanentlyInvalidRefreshToken(t *testing.T) {
@@ -176,7 +195,7 @@ func TestOAuthRuntimeDeletesPermanentlyInvalidRefreshToken(t *testing.T) {
 	})
 	defer closeServer()
 
-	err := runtime.ensureFresh(context.Background(), false, nil)
+	err := runtime.ensureFresh(context.Background(), false, "")
 	var reauth *OAuthReauthorizationRequiredError
 	require.ErrorAs(t, err, &reauth)
 	require.EqualValues(t, 1, requests.Load())
@@ -191,7 +210,7 @@ func TestOAuthRuntimePreservesTokenOnTemporaryRefreshFailure(t *testing.T) {
 	})
 	defer closeServer()
 
-	err := runtime.ensureFresh(context.Background(), false, nil)
+	err := runtime.ensureFresh(context.Background(), false, "")
 	var temporary *OAuthRefreshTemporaryError
 	require.ErrorAs(t, err, &temporary)
 	require.EqualValues(t, 1, requests.Load())
@@ -219,7 +238,7 @@ func TestOAuthRuntimeSerializesRotatingRefreshToken(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			errs <- runtime.ensureFresh(context.Background(), false, nil)
+			errs <- runtime.ensureFresh(context.Background(), false, "")
 		}()
 	}
 	close(start)
@@ -249,7 +268,7 @@ func TestOAuthCallRefreshesAndRetriesResource401Once(t *testing.T) {
 	result, err := oauthCall(context.Background(), &mcpGoClient{oauth: runtime}, func() (string, error) {
 		calls++
 		if calls == 1 {
-			return "", &transport.OAuthAuthorizationRequiredError{Handler: runtime.handler}
+			return "", &transport.OAuthAuthorizationRequiredError{}
 		}
 		return "ok", nil
 	})
@@ -273,7 +292,7 @@ func TestOAuthCallDoesNotRetryMoreThanOnce(t *testing.T) {
 	calls := 0
 	_, err := oauthCall(context.Background(), &mcpGoClient{oauth: runtime}, func() (string, error) {
 		calls++
-		return "", &transport.OAuthAuthorizationRequiredError{Handler: runtime.handler}
+		return "", &transport.OAuthAuthorizationRequiredError{}
 	})
 	require.Error(t, err)
 	require.Equal(t, 2, calls)
@@ -309,7 +328,7 @@ func TestOAuthRuntimeDoesNotExpireNonRefreshableTokenEarly(t *testing.T) {
 		ExpiresAt:     time.Now().Add(10 * time.Second),
 	}
 	runtime := &oauthRuntime{repo: repo, tenantID: 7, principal: principal, serviceID: "svc-1"}
-	require.NoError(t, runtime.ensureFresh(context.Background(), false, nil))
+	require.NoError(t, runtime.ensureFresh(context.Background(), false, ""))
 	row, err := repo.GetTokenForPrincipal(context.Background(), 7, principal, "svc-1")
 	require.NoError(t, err)
 	require.NotNil(t, row)

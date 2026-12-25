@@ -86,6 +86,9 @@ type mcpGoClient struct {
 type discoverTransport struct {
 	transport.HTTPConnection
 	failed atomic.Bool
+	// legacyVersion is set when the peer's discover answer names only versions
+	// that still need the initialize handshake.
+	legacyVersion atomic.Pointer[string]
 	// probeOnly stops the SDK's legacy fallback from opening a second session.
 	probeOnly atomic.Bool
 }
@@ -103,8 +106,34 @@ func (t *discoverTransport) SendRequest(
 		// JSON-RPC errors, including method-not-found, are valid peer answers
 		// and must remain under the SDK's protocol negotiation policy.
 		t.failed.Store(err != nil)
+		t.legacyVersion.Store(legacyOnlyVersion(response))
 	}
 	return response, err
+}
+
+// legacyOnlyVersion returns the newest version to use with a peer that answers
+// server/discover but supports only versions from before it, or nil.
+func legacyOnlyVersion(response *transport.JSONRPCResponse) *string {
+	if response == nil {
+		return nil
+	}
+	var supported []string
+	if response.Error != nil {
+		var unsupported mcp.UnsupportedProtocolVersionError
+		if errors.As(response.Error.AsError(), &unsupported) {
+			supported = unsupported.Supported
+		}
+	} else {
+		var result mcp.DiscoverResult
+		if json.Unmarshal(response.Result, &result) == nil {
+			supported = result.SupportedVersions
+		}
+	}
+	version := mcp.NegotiateMutuallySupportedVersion(supported)
+	if version == "" || mcp.IsModernProtocol(version) {
+		return nil
+	}
+	return &version
 }
 
 func (t *discoverTransport) SetRequestHandler(handler transport.RequestHandler) {
@@ -346,6 +375,7 @@ func buildOAuthConfig(config *ClientConfig, httpClient *http.Client) (transport.
 	if regClient, err := config.OAuthRepo.GetClient(context.Background(), config.TenantID, svc.ID); err == nil && regClient != nil {
 		oauthCfg.ClientID = regClient.ClientID
 		oauthCfg.ClientSecret = regClient.ClientSecret
+		oauthCfg.CredentialsIssuer = regClient.Issuer
 		oauthCfg.RedirectURI = regClient.RedirectURI
 	}
 	return oauthCfg, true, nil
@@ -392,7 +422,7 @@ func (c *mcpGoClient) checkErrorAndDisconnectIfNeeded(err error) {
 func oauthCall[T any](ctx context.Context, c *mcpGoClient, operation func() (T, error)) (T, error) {
 	var zero T
 	if c.oauth != nil {
-		if err := c.oauth.ensureFresh(ctx, false, nil); err != nil {
+		if err := c.oauth.ensureFresh(ctx, false, ""); err != nil {
 			return zero, err
 		}
 	}
@@ -400,7 +430,7 @@ func oauthCall[T any](ctx context.Context, c *mcpGoClient, operation func() (T, 
 	if err == nil || c.oauth == nil || !isOAuthAuthorizationFailure(err) {
 		return result, err
 	}
-	if refreshErr := c.oauth.ensureFresh(ctx, true, client.GetOAuthHandler(err)); refreshErr != nil {
+	if refreshErr := c.oauth.ensureFresh(ctx, true, client.GetResourceMetadataURL(err)); refreshErr != nil {
 		return zero, refreshErr
 	}
 	return operation()
@@ -468,6 +498,13 @@ func (c *mcpGoClient) Initialize(ctx context.Context) (*InitializeResult, error)
 
 	result, err := oauthCall(ctx, c, func() (*mcp.InitializeResult, error) {
 		result, err := c.client.Initialize(ctx, req)
+		// The SDK fails here instead of falling back. Asking for a legacy version
+		// skips discovery.
+		if legacy := c.discovery.legacyVersion.Load(); err != nil && legacy != nil {
+			legacyReq := req
+			legacyReq.Params.ProtocolVersion = *legacy
+			result, err = c.client.Initialize(ctx, legacyReq)
+		}
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
@@ -925,7 +962,7 @@ func (c *mcpGoClient) oauthClientRegistration() (tenantID uint64, clientID strin
 	if c.oauth == nil {
 		return 0, "", false
 	}
-	return c.oauth.tenantID, c.oauth.clientID, true
+	return c.oauth.tenantID, c.oauth.cfg.ClientID, true
 }
 
 // GetServiceID returns the service ID

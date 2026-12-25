@@ -37,7 +37,7 @@ require (
 	github.com/joho/godotenv v1.5.1
 	github.com/ks3sdklib/aws-sdk-go v1.12.1
 	github.com/larksuite/oapi-sdk-go/v3 v3.10.0
-	github.com/mark3labs/mcp-go v1.1.1
+	github.com/mark3labs/mcp-go v1.6.0
 	github.com/matiasinsaurralde/go-e2b v0.1.2
 	github.com/milvus-io/milvus-proto/go-api/v3 v3.0.1
 	github.com/milvus-io/milvus/client/v3 v3.0.0
