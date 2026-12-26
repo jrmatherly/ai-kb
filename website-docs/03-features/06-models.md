@@ -87,7 +87,7 @@ This override ranks above the provider defaults and the model catalog; the legac
 | The endpoint only accepts a fixed temperature (for example 1) | `{"fixed_temperature": 1}` |
 | A hybrid-thinking model such as Qwen3 on vLLM / SGLang cannot turn thinking on or off | `{"thinking_format": "chat-template-kwargs"}` |
 | The gateway does not return usage in streams and streaming requests fail | `{"supports_usage_in_streaming": false}` |
-| The gateway rejects message structures that carry images | `{"supports_multi_content": false}` (only text is sent; images are dropped) |
+| The gateway rejects message structures that carry images | `{"supports_multi_content": false}` (only text is sent; chat drops images, and calls that need the image, such as every call to a vision model, fail) |
 | A provider-private parameter is needed, such as Alibaba Cloud web search | `{"extra_body": {"enable_search": true}}` |
 | Replaying thinking content in multi-turn conversations fails | `{"replay_reasoning_content": false}` |
 | A self-hosted embedding service accepts only 16 inputs per request | `{"max_batch_size": 16}` |
@@ -123,7 +123,7 @@ This override ranks above the provider defaults and the model catalog; the legac
 | `tool_choice_modes` | string[] | `none`, `auto`, `required`, `function` | Allowed `tool_choice` values |
 | `supports_parallel_tool_calls` | bool | true | Whether to send `parallel_tool_calls` |
 | `supports_response_format` | bool | true | Whether to send `response_format` when JSON output is needed |
-| `supports_multi_content` | bool | true | false keeps only the text part of mixed text-and-image messages |
+| `supports_multi_content` | bool | true | false keeps only the text part of mixed text-and-image messages, and a call that needs the image, such as a vision model call, fails |
 | `replay_reasoning_content` | bool | true | Replay earlier thinking content to the model in multi-turn conversations |
 | `reasoning_fields` | string[] | `reasoning_content`, `reasoning`, `reasoning_text` | Response fields to read thinking text from; the first present wins |
 | `tool_call_extra_fields` | string[] | empty | Extra fields in tool calls to replay verbatim (such as `extra_content` when calling Gemini through an OpenAI-compatible endpoint) |
