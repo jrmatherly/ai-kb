@@ -26868,7 +26868,7 @@ const docTemplate = `{
                             }
                         },
                         "strategy": {
-                            "description": "Strategy / TokenLimit / Languages use pointer types so the\nhandler can distinguish \"field absent in payload\" (no change)\nfrom \"field present with empty/zero value\" (clear / disable).\nWithout that distinction, users could set strategy=\"auto\" once\nbut never reset it back to legacy / unset.",
+                            "description": "The pointer types (and a nil ParserEngineRules) let the\nhandler distinguish \"field absent in payload\" (no change)\nfrom \"field present with empty/zero value\" (clear / disable).\nWithout that distinction, users could set strategy=\"auto\" once\nbut never reset it back to legacy / unset.",
                             "type": "string"
                         },
                         "tableMetadataInstructions": {

@@ -1710,7 +1710,8 @@ const doSubmit = async () => {
           chunkSize: data.chunking_config.chunk_size,
           chunkOverlap: data.chunking_config.chunk_overlap,
           separators: data.chunking_config.separators,
-          parserEngineRules: data.chunking_config.parser_engine_rules || undefined,
+          // Omitted means unchanged, so cleared rules are sent as an empty list.
+          parserEngineRules: data.chunking_config.parser_engine_rules || [],
           enableParentChild: data.chunking_config.enable_parent_child || false,
           parentChunkSize: data.chunking_config.parent_chunk_size || 4096,
           childChunkSize: data.chunking_config.child_chunk_size || 384,

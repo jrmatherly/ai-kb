@@ -24,6 +24,9 @@ that introduced the CLI.
 - Flag help no longer renders a referenced command as the flag's value name
   (`--kb`, `--chat-model`, `session resume` and `session stop`, `api`,
   `kb config set`, `model create`).
+- `kb config set` changes only the models. Before, it also reset the knowledge
+  base's chunking, vision, speech, graph, question and storage settings. The fix
+  is in the server, so update the server.
 
 ## [2026.10.18.1] - 2026-10-18
 

@@ -261,7 +261,7 @@ curl -X POST $BASE/api/v1/initialization/initialize/kb-1 -H "Authorization: Bear
 
 ### PUT /api/v1/initialization/config/:kbId
 
-Purpose: update the KB's model and chunking configuration (`KBModelConfigRequest`: `llmModelId` required; `embeddingModelId`, `vlm_config`, `asr_config`, `documentSplitting.*`, `multimodal.enabled`, `storageProvider`, `storageBackendId`, `nodeExtract.*`, `questionGeneration.*` optional). Permission: KB creator OR Admin+, KB write.
+Purpose: update the KB's model and chunking configuration (`KBModelConfigRequest`: `llmModelId` required; `embeddingModelId`, `vlm_config`, `asr_config`, `documentSplitting.*`, `multimodal.enabled`, `storageProvider`, `storageBackendId`, `nodeExtract.*`, `questionGeneration.*` optional). An omitted section, or an omitted `documentSplitting` field, keeps the stored setting. A `vlm_config`, `asr_config`, `nodeExtract` or `questionGeneration` that is sent replaces the stored one, so send all of its fields. To switch something off, send it (`"enabled":false`, `"chunkOverlap":0`, `"parserEngineRules":[]`). Permission: KB creator OR Admin+, KB write.
 
 Through an organization share, the effective share permission must be admin; an editor can edit content but not settings (403). The storage binding (`storageBackendId` / `storageProvider`) can be changed only by the KB's own workspace; another workspace that submits a value different from the current one gets 403.
 
