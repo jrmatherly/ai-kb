@@ -323,6 +323,12 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 		kb.VLMConfig.Enabled = true
 		kb.VLMConfig.ModelID = req.VLMConfig.ModelID
 	}
+	// Not multimodal.enabled: the GET config reports it as true for any
+	// non-local storage, and a client may send it back.
+	if req.VLMConfig != nil && req.VLMConfig.Enabled && !visionOff && !kb.VLMConfig.IsEnabled() {
+		_ = c.Error(errors.NewBadRequestError("Vision needs a vision model"))
+		return
+	}
 
 	// ASR (speech-to-text) model
 	if req.ASRConfig != nil {
@@ -338,6 +344,10 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 		kb.ASRConfig.Enabled = true
 		kb.ASRConfig.ModelID = req.ASRConfig.ModelID
 		kb.ASRConfig.Language = req.ASRConfig.Language
+	}
+	if req.ASRConfig != nil && req.ASRConfig.Enabled && !kb.ASRConfig.IsASREnabled() {
+		_ = c.Error(errors.NewBadRequestError("Speech-to-text needs a speech model"))
+		return
 	}
 
 	// Document chunking
@@ -850,6 +860,16 @@ func (h *InitializationHandler) processInitializationModels(
 		// the one that just configured the KB - can ever read it back
 		// (issue #3333).
 		model.TenantID = kb.TenantID
+		if descriptor.modelType == types.ModelTypeRerank {
+			stored, err := h.findStoredModel(ctx, model)
+			if err != nil {
+				return nil, errors.NewInternalServerError("Failed to list models: " + err.Error())
+			}
+			if stored != nil {
+				processedModels = append(processedModels, stored)
+				continue
+			}
+		}
 		existingModelID := h.findExistingModelID(kb, descriptor.modelType)
 
 		var existingModel *types.Model
@@ -903,6 +923,24 @@ func (h *InitializationHandler) processInitializationModels(
 	}
 
 	return processedModels, nil
+}
+
+// findStoredModel returns the workspace's own model with the same type, name and
+// connection as model, or nil. A model without a key matches any stored key.
+func (h *InitializationHandler) findStoredModel(ctx context.Context, model *types.Model) (*types.Model, error) {
+	models, err := h.modelService.ListModels(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, m := range models {
+		if m != nil && m.TenantID == model.TenantID && !m.IsBuiltin &&
+			m.Type == model.Type && m.Source == model.Source && m.Name == model.Name &&
+			m.Parameters.BaseURL == model.Parameters.BaseURL &&
+			(model.Parameters.APIKey == "" || m.Parameters.APIKey == model.Parameters.APIKey) {
+			return m, nil
+		}
+	}
+	return nil, nil
 }
 
 // applyToStoredParameters merges the initialization payload into the

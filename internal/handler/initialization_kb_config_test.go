@@ -138,11 +138,24 @@ func TestUpdateKBConfigRefusesWhatItCannotCheck(t *testing.T) {
 		`{"asr_config":{"enabled":true,"model_id":"missing"}}`,
 		`{"embeddingModelId":"count-fails"}`,
 		`{"storageBackendId":"count-fails"}`,
+		`{"vlm_config":{"enabled":true}}`,
+		`{"multimodal":{"enabled":true},"vlm_config":{"enabled":true,"model_id":""}}`,
+		`{"asr_config":{"enabled":true}}`,
 	} {
 		updated, errs := putKBConfig(t, configuredKB(), body)
 		assert.NotEmpty(t, errs, body)
 		assert.Nil(t, updated, body)
 	}
+}
+
+// The GET config reports multimodal.enabled as true for any non-local storage,
+// so sending it back must not fail when there is no vision model.
+func TestUpdateKBConfigAcceptsReportedMultimodalFlag(t *testing.T) {
+	kb := configuredKB()
+	kb.VLMConfig = types.VLMConfig{}
+	updated, errs := putKBConfig(t, kb, `{"multimodal":{"enabled":true}}`)
+	require.Empty(t, errs)
+	assert.Empty(t, updated.VLMConfig)
 }
 
 // putKBConfig sends body, plus the required chat model, and returns the row

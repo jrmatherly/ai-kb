@@ -244,7 +244,7 @@ Main fields (`InitializationRequest`):
 | `llm.baseUrl` / `llm.apiKey` | string | No | Connection parameters |
 | `embedding.source` / `embedding.modelName` | string | Yes | Embedding model |
 | `embedding.baseUrl` / `embedding.apiKey` / `embedding.dimension` | mixed | No | Connection and dimension |
-| `rerank.enabled` + `rerank.modelName/baseUrl/apiKey` | mixed | No | Rerank configuration |
+| `rerank.enabled` + `rerank.modelName/baseUrl/apiKey` | mixed | No | Registers a rerank model in the workspace, unless it has one with the same name, URL and key (or `apiKey` is empty). A knowledge base has no rerank model of its own: select it in the agent or the retrieval settings |
 | `multimodal.enabled` + `multimodal.vlm.*` + `multimodal.storageType` + `multimodal.cos.*\|minio.*` | mixed | No | Multimodal and image storage |
 | `documentSplitting.chunkSize` / `separators` | int / []string | Yes | Chunking configuration |
 | `documentSplitting.chunkOverlap` | int | No | Overlap |
@@ -261,7 +261,7 @@ curl -X POST $BASE/api/v1/initialization/initialize/kb-1 -H "Authorization: Bear
 
 ### PUT /api/v1/initialization/config/:kbId
 
-Purpose: update the KB's model and chunking configuration (`KBModelConfigRequest`: `llmModelId` required; `embeddingModelId`, `vlm_config`, `asr_config`, `documentSplitting.*`, `multimodal.enabled`, `storageProvider`, `storageBackendId`, `nodeExtract.*`, `questionGeneration.*` optional). An omitted section, or an omitted `documentSplitting` field, keeps the stored setting. A `vlm_config`, `asr_config`, `nodeExtract` or `questionGeneration` that is sent replaces the stored one, so send all of its fields. To switch something off, send it (`"enabled":false`, `"chunkOverlap":0`, `"parserEngineRules":[]`). Permission: KB creator OR Admin+, KB write.
+Purpose: update the KB's model and chunking configuration (`KBModelConfigRequest`: `llmModelId` required; `embeddingModelId`, `vlm_config`, `asr_config`, `documentSplitting.*`, `multimodal.enabled`, `storageProvider`, `storageBackendId`, `nodeExtract.*`, `questionGeneration.*` optional). An omitted section, or an omitted `documentSplitting` field, keeps the stored setting. A `vlm_config`, `asr_config`, `nodeExtract` or `questionGeneration` that is sent replaces the stored one, so send all of its fields. A `vlm_config` or `asr_config` with `"enabled":true` and no `model_id` returns 400. To switch something off, send it (`"enabled":false`, `"chunkOverlap":0`, `"parserEngineRules":[]`). Permission: KB creator OR Admin+, KB write.
 
 Through an organization share, the effective share permission must be admin; an editor can edit content but not settings (403). The storage binding (`storageBackendId` / `storageProvider`) can be changed only by the KB's own workspace; another workspace that submits a value different from the current one gets 403.
 
@@ -363,13 +363,14 @@ curl -X POST $BASE/api/v1/initialization/remote/check -H "Authorization: Bearer 
 
 ### POST /api/v1/initialization/multimodal/test
 
-Purpose: end-to-end multimodal test (VLM plus image storage). Permission: Admin+. multipart fields: `image` (required), `vlm_model`, `vlm_base_url` (required), `vlm_api_key`, `vlm_interface_type`, `storage_type` (`cos|minio`, required) with the matching `cos_*`/`minio_*` fields, `chunk_size`, `chunk_overlap`, `separators`.
+Purpose: end-to-end multimodal test (VLM plus image storage). Permission: Admin+. multipart fields: `image` (required), `vlm_model`, `vlm_base_url` (required), `vlm_api_key`, `vlm_interface_type`, `storage_type` (`cos|minio`, required) with the matching `cos_*`/`minio_*` fields, `chunk_size` and `chunk_overlap` (required), `separators`.
 
 Response: 200 `{"success":true,"data":{"success","caption","ocr","processing_time"}}`
 
 ```bash
 curl -X POST $BASE/api/v1/initialization/multimodal/test -H "Authorization: Bearer $TOKEN" \
-  -F 'image=@demo.png' -F 'vlm_model=qwen-vl' -F 'vlm_base_url=http://x' -F 'storage_type=minio'
+  -F 'image=@demo.png' -F 'vlm_model=qwen-vl' -F 'vlm_base_url=http://x' \
+  -F 'storage_type=minio' -F 'minio_bucket_name=images' -F 'chunk_size=512' -F 'chunk_overlap=50'
 ```
 
 ### POST /api/v1/initialization/extract/text-relation
