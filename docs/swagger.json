@@ -3462,86 +3462,6 @@
                 }
             }
         },
-        "/initialization/multimodal/test": {
-            "post": {
-                "security": [
-                    {
-                        "Bearer": []
-                    },
-                    {
-                        "ApiKeyAuth": []
-                    }
-                ],
-                "description": "Upload an image to test multimodal processing",
-                "consumes": [
-                    "multipart/form-data"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "Initialization"
-                ],
-                "summary": "Test multimodal processing",
-                "parameters": [
-                    {
-                        "type": "file",
-                        "description": "Test image",
-                        "name": "image",
-                        "in": "formData",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "VLM model name",
-                        "name": "vlm_model",
-                        "in": "formData",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "VLM Base URL",
-                        "name": "vlm_base_url",
-                        "in": "formData",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "VLM API Key",
-                        "name": "vlm_api_key",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "string",
-                        "description": "VLM interface type",
-                        "name": "vlm_interface_type",
-                        "in": "formData"
-                    },
-                    {
-                        "type": "string",
-                        "description": "Storage type (cos/minio)",
-                        "name": "storage_type",
-                        "in": "formData",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "Test result",
-                        "schema": {
-                            "type": "object",
-                            "additionalProperties": true
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid request parameters",
-                        "schema": {
-                            "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
         "/initialization/ollama/download/progress/{taskId}": {
             "get": {
                 "security": [
@@ -3816,7 +3736,7 @@
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Check that a remote API model is reachable",
+                "description": "Check that a remote API model is reachable. With modelType VLLM the check sends a generated picture,\nneeds an answer, and returns that answer in message.",
                 "consumes": [
                     "application/json"
                 ],
@@ -27023,6 +26943,18 @@
                 "modelName": {
                     "type": "string"
                 },
+                "modelType": {
+                    "description": "ModelType selects the check that /initialization/remote/check runs. Empty\nmeans KnowledgeQA; VLLM sends a picture. The other endpoints ignore it.",
+                    "enum": [
+                        "KnowledgeQA",
+                        "VLLM"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_types.ModelType"
+                        }
+                    ]
+                },
                 "provider": {
                     "type": "string"
                 },
@@ -27293,6 +27225,18 @@
                 },
                 "modelName": {
                     "type": "string"
+                },
+                "modelType": {
+                    "description": "ModelType selects the check that /initialization/remote/check runs. Empty\nmeans KnowledgeQA; VLLM sends a picture. The other endpoints ignore it.",
+                    "enum": [
+                        "KnowledgeQA",
+                        "VLLM"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_types.ModelType"
+                        }
+                    ]
                 },
                 "provider": {
                     "type": "string"

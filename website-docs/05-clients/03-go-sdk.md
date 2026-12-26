@@ -331,7 +331,7 @@ The server resolves invitation candidates only by **full workspace ID**, never b
 | `GetInitializationConfig` / `InitializeByKB` / `SetKBModelConfig` | Knowledge base initialization and model configuration. `InitializeByKB` describes the models by name and connection, and changes models that the knowledge base already has in place; `SetKBModelConfig` binds registered models by ID |
 | `CheckOllamaStatus` / `ListOllamaModels` / `CheckOllamaModels` | Ollama status and model detection |
 | `DownloadOllamaModel` / `GetOllamaDownloadProgress` / `ListOllamaDownloadTasks` | Ollama model download tasks |
-| `CheckRemoteModel` / `TestEmbeddingModel` / `CheckRerankModel` / `TestMultimodalFunction` | Connectivity checks for remote LLM, embedding, rerank and multimodal models. `ModelCheckResult.Success` says whether the model answered. `TestMultimodalFunction` is the exception: it sends an image through the document reader and does not call the model |
+| `CheckRemoteModel` / `TestEmbeddingModel` / `CheckRerankModel` | Connectivity checks for remote LLM, vision, embedding and rerank models. `ModelCheckResult.Success` says whether the model answered. For a vision model, call `CheckRemoteModel` with `"modelType": "VLLM"`: the server sends a picture, and `Message` holds what the model says about it. The server waits up to 60 seconds for the answer and the client only 30 by default, so create it with `WithTimeout(65 * time.Second)` |
 | `ExtractTextRelations` | Text relation extraction test |
 
 ### System: `client/system.go`

@@ -6308,6 +6308,15 @@ definitions:
         type: string
       modelName:
         type: string
+      modelType:
+        allOf:
+        - $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_types.ModelType'
+        description: |-
+          ModelType selects the check that /initialization/remote/check runs. Empty
+          means KnowledgeQA; VLLM sends a picture. The other endpoints ignore it.
+        enum:
+        - KnowledgeQA
+        - VLLM
       provider:
         type: string
       source:
@@ -6504,6 +6513,15 @@ definitions:
         type: string
       modelName:
         type: string
+      modelType:
+        allOf:
+        - $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_types.ModelType'
+        description: |-
+          ModelType selects the check that /initialization/remote/check runs. Empty
+          means KnowledgeQA; VLLM sends a picture. The other endpoints ignore it.
+        enum:
+        - KnowledgeQA
+        - VLLM
       provider:
         type: string
       source:
@@ -9804,58 +9822,6 @@ paths:
       summary: Initialize knowledge base configuration
       tags:
       - Initialization
-  /initialization/multimodal/test:
-    post:
-      consumes:
-      - multipart/form-data
-      description: Upload an image to test multimodal processing
-      parameters:
-      - description: Test image
-        in: formData
-        name: image
-        required: true
-        type: file
-      - description: VLM model name
-        in: formData
-        name: vlm_model
-        required: true
-        type: string
-      - description: VLM Base URL
-        in: formData
-        name: vlm_base_url
-        required: true
-        type: string
-      - description: VLM API Key
-        in: formData
-        name: vlm_api_key
-        type: string
-      - description: VLM interface type
-        in: formData
-        name: vlm_interface_type
-        type: string
-      - description: Storage type (cos/minio)
-        in: formData
-        name: storage_type
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: Test result
-          schema:
-            additionalProperties: true
-            type: object
-        "400":
-          description: Invalid request parameters
-          schema:
-            $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse'
-      security:
-      - Bearer: []
-      - ApiKeyAuth: []
-      summary: Test multimodal processing
-      tags:
-      - Initialization
   /initialization/ollama/download/progress/{taskId}:
     get:
       consumes:
@@ -10023,7 +9989,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Check that a remote API model is reachable
+      description: |-
+        Check that a remote API model is reachable. With modelType VLLM the check sends a generated picture,
+        needs an answer, and returns that answer in message.
       parameters:
       - description: Model check request
         in: body

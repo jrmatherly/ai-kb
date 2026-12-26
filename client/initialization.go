@@ -1,14 +1,10 @@
 package client
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"mime"
-	"mime/multipart"
 	"net/http"
-	"net/textproto"
 	"time"
 )
 
@@ -173,17 +169,15 @@ type ModelCheckResult struct {
 }
 
 // UnmarshalJSON reads the "available" that the model checks answer as Success.
-// The multimodal test answers "success".
 func (r *ModelCheckResult) UnmarshalJSON(data []byte) error {
 	var wire struct {
 		Available bool   `json:"available"`
-		Success   bool   `json:"success"`
 		Message   string `json:"message"`
 	}
 	if err := json.Unmarshal(data, &wire); err != nil {
 		return err
 	}
-	r.Success = wire.Available || wire.Success
+	r.Success = wire.Available
 	r.Message = wire.Message
 	return nil
 }
@@ -382,7 +376,11 @@ func (c *Client) ListOllamaDownloadTasks(ctx context.Context) ([]*DownloadTask, 
 	return result.Data, nil
 }
 
-// CheckRemoteModel checks if a remote model API is accessible
+// CheckRemoteModel checks if a remote model API is accessible. With "modelType"
+// set to "VLLM" the server sends a picture and returns the model's answer in
+// the result's message; without it the chat check runs. The server waits up to
+// 60 seconds for that answer, longer than the client's default timeout: use
+// WithTimeout.
 func (c *Client) CheckRemoteModel(ctx context.Context, params map[string]string) (*ModelCheckResult, error) {
 	resp, err := c.doRequest(ctx, http.MethodPost, "/api/v1/initialization/remote/check", params, nil)
 	if err != nil {
@@ -417,60 +415,6 @@ func (c *Client) TestEmbeddingModel(ctx context.Context, params map[string]strin
 // CheckRerankModel checks if a rerank model is accessible
 func (c *Client) CheckRerankModel(ctx context.Context, params map[string]string) (*ModelCheckResult, error) {
 	resp, err := c.doRequest(ctx, http.MethodPost, "/api/v1/initialization/rerank/check", params, nil)
-	if err != nil {
-		return nil, err
-	}
-	var result struct {
-		Success bool              `json:"success"`
-		Data    *ModelCheckResult `json:"data"`
-	}
-	if err := parseResponse(resp, &result); err != nil {
-		return nil, err
-	}
-	return result.Data, nil
-}
-
-// TestMultimodalFunction sends a PNG, JPEG, GIF, WebP or BMP image through the
-// server's document reader. The server requires the vision model and storage
-// fields but calls neither, so Success does not say that they work. filename
-// needs the image's extension. params holds the form fields. Required are
-// vlm_model, vlm_base_url (unless vlm_interface_type is "ollama"), storage_type
-// ("cos" or "minio") with the fields of that storage, chunk_size and
-// chunk_overlap.
-func (c *Client) TestMultimodalFunction(
-	ctx context.Context, filename string, image []byte, params map[string]string,
-) (*ModelCheckResult, error) {
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
-	for name, value := range params {
-		if err := writer.WriteField(name, value); err != nil {
-			return nil, fmt.Errorf("write form field %s: %w", name, err)
-		}
-	}
-	disposition := mime.FormatMediaType("form-data", map[string]string{"name": "image", "filename": filename})
-	// Not CreateFormFile: the server only takes a part typed image/*.
-	part, err := writer.CreatePart(textproto.MIMEHeader{
-		"Content-Disposition": {disposition},
-		"Content-Type":        {http.DetectContentType(image)},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("create image part: %w", err)
-	}
-	if _, err := part.Write(image); err != nil {
-		return nil, fmt.Errorf("write image part: %w", err)
-	}
-	if err := writer.Close(); err != nil {
-		return nil, fmt.Errorf("close form: %w", err)
-	}
-
-	req, err := http.NewRequestWithContext(
-		ctx, http.MethodPost, c.baseURL+"/api/v1/initialization/multimodal/test", &body)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Content-Type", writer.FormDataContentType())
-	c.applyAuthHeaders(ctx, req)
-	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

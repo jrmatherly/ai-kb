@@ -53,7 +53,7 @@ func TestWhoIsAskingReachesTheQueryRewriter(t *testing.T) {
 	chatManage := &types.ChatManage{}
 	chatManage.Query = "how do I tune segmentation"
 
-	_, userPrompt := plugin.buildPrompts(t.Context(), chatManage, nil)
+	_, userPrompt := plugin.buildPrompts(t.Context(), chatManage, nil, false)
 
 	require.Contains(t, userPrompt, "Works on a medical imaging backend",
 		"the same question means different things to different people, and only "+
@@ -80,7 +80,7 @@ func TestQueryRewriterIsUnchangedWithoutMemory(t *testing.T) {
 	chatManage := &types.ChatManage{}
 	chatManage.Query = "how do I tune segmentation"
 
-	_, userPrompt := plugin.buildPrompts(t.Context(), chatManage, nil)
+	_, userPrompt := plugin.buildPrompts(t.Context(), chatManage, nil, false)
 	require.NotContains(t, userPrompt, "asker_background")
 	require.Empty(t, chatManage.UsedMemories)
 }

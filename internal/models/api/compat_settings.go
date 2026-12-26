@@ -96,7 +96,8 @@ type OpenAICompletionsSettings struct {
 	ToolChoiceModes           []string
 	SupportsParallelToolCalls bool
 	SupportsResponseFormat    bool
-	// SupportsMultiContent false flattens image/text parts to plain text.
+	// SupportsMultiContent false flattens image/text parts to plain text, and
+	// fails a call with RequireImageInput.
 	SupportsMultiContent bool
 	// ReplayReasoningContent sends reasoning_content on prior assistant turns.
 	ReplayReasoningContent bool

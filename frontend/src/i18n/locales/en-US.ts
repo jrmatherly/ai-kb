@@ -4883,8 +4883,7 @@ export default {
       deleteApiKeyFailed: 'Failed to delete API key'
     },
     initialization: {
-      checkFailed: 'Check failed',
-      testFailed: 'Test failed'
+      checkFailed: 'Check failed'
     }
   },
   model: {

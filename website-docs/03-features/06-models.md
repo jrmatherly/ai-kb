@@ -87,7 +87,7 @@ This override ranks above the provider defaults and the model catalog; the legac
 | The endpoint only accepts a fixed temperature (for example 1) | `{"fixed_temperature": 1}` |
 | A hybrid-thinking model such as Qwen3 on vLLM / SGLang cannot turn thinking on or off | `{"thinking_format": "chat-template-kwargs"}` |
 | The gateway does not return usage in streams and streaming requests fail | `{"supports_usage_in_streaming": false}` |
-| The gateway rejects message structures that carry images | `{"supports_multi_content": false}` (only text is sent; images are dropped) |
+| The gateway rejects message structures that carry images | `{"supports_multi_content": false}` (only text is sent; chat drops images, and calls that need the image, such as every call to a vision model, fail) |
 | A provider-private parameter is needed, such as Alibaba Cloud web search | `{"extra_body": {"enable_search": true}}` |
 | Replaying thinking content in multi-turn conversations fails | `{"replay_reasoning_content": false}` |
 | A self-hosted embedding service accepts only 16 inputs per request | `{"max_batch_size": 16}` |
@@ -123,7 +123,7 @@ This override ranks above the provider defaults and the model catalog; the legac
 | `tool_choice_modes` | string[] | `none`, `auto`, `required`, `function` | Allowed `tool_choice` values |
 | `supports_parallel_tool_calls` | bool | true | Whether to send `parallel_tool_calls` |
 | `supports_response_format` | bool | true | Whether to send `response_format` when JSON output is needed |
-| `supports_multi_content` | bool | true | false keeps only the text part of mixed text-and-image messages |
+| `supports_multi_content` | bool | true | false keeps only the text part of mixed text-and-image messages, and a call that needs the image, such as a vision model call, fails |
 | `replay_reasoning_content` | bool | true | Replay earlier thinking content to the model in multi-turn conversations |
 | `reasoning_fields` | string[] | `reasoning_content`, `reasoning`, `reasoning_text` | Response fields to read thinking text from; the first present wins |
 | `tool_call_extra_fields` | string[] | empty | Extra fields in tool calls to replay verbatim (such as `extra_content` when calling Gemini through an OpenAI-compatible endpoint) |
@@ -432,12 +432,13 @@ Two mechanisms, both holding credentials on the server and never returning plain
 
 1. **Test connection** (`internal/handler/initialization.go`, behind the editor's "Test connection" button):
    - `POST /initialization/remote/check` for chat models (`CheckRemoteModel` / `checkChatModelConnection`)
+   - The same endpoint with `modelType` `VLLM` for vision models (`checkVisionModelConnection`): it sends a generated picture, a red square on white, and shows what the model says about it. Read the answer: some servers ignore a picture without an error, and only the answer shows whether the model saw it. A model that refuses images fails the test
    - `POST /initialization/embedding/test` for embedding (`TestEmbeddingModel`)
    - `POST /initialization/rerank/check` for rerank (`CheckRerankModel`)
    - `POST /initialization/asr/check` for ASR (`CheckASRModel`)
-   - `POST /initialization/multimodal/test` for reading a test image with the document reader (`TestMultimodalFunction`); it does not call the vision model
+   - Storage has its own checks: `POST /system/storage-engine-check` and the storage backend tests
 
-   The `ModelTestRequest` body may carry a `modelId`: `fillSecretsFromStoredModel` fills a missing `APIKey` / `AppSecret`, `extraConfig` and `spec` from the stored model (decrypted), so the frontend neither needs nor can obtain the plaintext key. A stored secret is only used while the base URL keeps the scheme, host and port it was saved with; a test against another server needs the credentials for that server in the request. Saving follows the same rule: `PUT /models/:id` removes the stored credentials when the server changes, and the audit row names them. LKEAP rerank always calls Tencent's fixed host, so switching a reranker to or from LKEAP counts as another server too. Built-in models can only be tested by system administrators. `buildTestModel` turns the request into a temporary `*types.Model` that is **never persisted** and shares the `ConfigFromModel` mapping with the production path.
+   The `ModelTestRequest` body may carry a `modelId`: `fillSecretsFromStoredModel` fills a missing `APIKey` / `AppSecret`, `extraConfig` and `spec`, and for a vision check a missing `interfaceType`, from the stored model (decrypted), so the frontend neither needs nor can obtain the plaintext key. A stored secret is only used while the base URL keeps the scheme, host and port it was saved with; a test against another server needs the credentials for that server in the request. Saving follows the same rule: `PUT /models/:id` removes the stored credentials when the server changes, and the audit row names them. LKEAP rerank always calls Tencent's fixed host, so switching a reranker to or from LKEAP counts as another server too. Built-in models can only be tested by system administrators. `buildTestModel` turns the request into a temporary `*types.Model` that is **never persisted** and shares the `ConfigFromModel` mapping with the production path.
 
 2. **Model debugger** (`POST /models/:id/debug`, `ModelHandler.DebugModel`): sends a real call to a saved model by type and returns the full normalized response. Chat streams, accepts an effort level (`options.reasoning_effort`) and aggregates observations such as the protocol and the thinking switch sent; embedding returns the vector and dimension; rerank returns scores; VLM / ASR accept an uploaded file. The response carries `elapsed_ms`, a redacted request preview and `observations`.
 

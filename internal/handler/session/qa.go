@@ -1592,12 +1592,16 @@ func (h *Handler) runVLMAnalysisIfNeeded(streamCtx *sseStreamContext, reqCtx *qa
 	})
 
 	vlmStart := time.Now()
-	h.analyzeImageAttachments(streamCtx.asyncCtx, reqCtx.images,
+	err := h.analyzeImageAttachments(streamCtx.asyncCtx, reqCtx.images,
 		reqCtx.customAgent.Config.VLMModelID, reqCtx.query)
 
 	outputMsg := "Image content analyzed"
 	if mode == qaModeAgent {
 		outputMsg = "Image content viewed"
+	}
+	errorMsg := ""
+	if err != nil {
+		outputMsg, errorMsg = "", err.Error()
 	}
 	streamCtx.eventBus.Emit(streamCtx.asyncCtx, event.Event{
 		Type:      event.EventAgentToolResult,
@@ -1606,7 +1610,8 @@ func (h *Handler) runVLMAnalysisIfNeeded(streamCtx *sseStreamContext, reqCtx *qa
 			ToolCallID: toolCallID,
 			ToolName:   "image_analysis",
 			Output:     outputMsg,
-			Success:    true,
+			Error:      errorMsg,
+			Success:    err == nil,
 			Duration:   time.Since(vlmStart).Milliseconds(),
 			Iteration:  iteration,
 		},

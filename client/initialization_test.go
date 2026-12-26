@@ -39,49 +39,6 @@ func TestModelChecksReadAvailable(t *testing.T) {
 	}
 }
 
-func TestMultimodalResultReadsSuccess(t *testing.T) {
-	var got ModelCheckResult
-	if err := json.Unmarshal([]byte(`{"success":true}`), &got); err != nil || !got.Success {
-		t.Errorf("got %+v, %v", got, err)
-	}
-}
-
-// The server reads a form with an image part whose type is image/*.
-func TestMultimodalFunctionSendsForm(t *testing.T) {
-	image := []byte("\x89PNG\r\n\x1a\npixels")
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.Path != "/api/v1/initialization/multimodal/test" {
-			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
-		}
-		if got := r.Header.Get("X-API-Key"); got != "key" {
-			t.Errorf("API key = %q", got)
-		}
-		if got := r.FormValue("vlm_model"); got != "vision" {
-			t.Errorf("vlm_model = %q", got)
-		}
-		file, header, err := r.FormFile("image")
-		if err != nil {
-			t.Error(err)
-			return
-		}
-		body, _ := io.ReadAll(file)
-		if string(body) != string(image) || header.Filename != `a "b".png` {
-			t.Errorf("image %q = %q", header.Filename, body)
-		}
-		if got := header.Header.Get("Content-Type"); got != "image/png" {
-			t.Errorf("image type = %q", got)
-		}
-		_, _ = io.WriteString(w, `{"success":true,"data":{"success":true}}`)
-	}))
-	defer srv.Close()
-
-	got, err := NewClient(srv.URL, WithAPIKey("key")).TestMultimodalFunction(
-		context.Background(), `a "b".png`, image, map[string]string{"vlm_model": "vision"})
-	if err != nil || !got.Success {
-		t.Errorf("got %+v, %v", got, err)
-	}
-}
-
 // The server ignores an unknown section and still answers success, so every
 // name is checked against its InitializationRequest.
 func TestInitializeByKBSendsEverySection(t *testing.T) {

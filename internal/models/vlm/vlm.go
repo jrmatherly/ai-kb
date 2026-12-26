@@ -16,6 +16,17 @@ import (
 // ErrTruncatedCompletion means the model exhausted its output budget.
 var ErrTruncatedCompletion = errors.New("VLM completion truncated")
 
+// requireImage refuses a call without image bytes: the model would answer the
+// prompt alone, and callers store that answer as a reading of the image.
+func requireImage(images [][]byte) error {
+	for _, image := range images {
+		if len(image) > 0 {
+			return nil
+		}
+	}
+	return errors.New("vision call has no image data")
+}
+
 // VLM defines the interface for Vision Language Model operations.
 type VLM interface {
 	// Predict sends one or more images with a text prompt to the VLM and returns the generated text.

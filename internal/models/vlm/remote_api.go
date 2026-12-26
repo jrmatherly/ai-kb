@@ -93,6 +93,9 @@ func NewRemoteAPIVLM(config *Config) (*RemoteAPIVLM, error) {
 
 // Predict sends images with a text prompt through the chat client.
 func (v *RemoteAPIVLM) Predict(ctx context.Context, imgBytesList [][]byte, prompt string) (string, error) {
+	if err := requireImage(imgBytesList); err != nil {
+		return "", err
+	}
 	parts := []chat.MessageContentPart{{Type: "text", Text: prompt}}
 	totalImageSize := 0
 	for _, imgBytes := range imgBytesList {
@@ -112,8 +115,9 @@ func (v *RemoteAPIVLM) Predict(ctx context.Context, imgBytesList [][]byte, promp
 	ctx, cancel := context.WithTimeout(ctx, vlmHTTPTimeout())
 	defer cancel()
 	resp, err := v.chat.Chat(ctx, []chat.Message{{Role: "user", MultiContent: parts}}, &chat.ChatOptions{
-		Temperature: v.temperature,
-		MaxTokens:   defaultMaxToks,
+		Temperature:       v.temperature,
+		MaxTokens:         defaultMaxToks,
+		RequireImageInput: true,
 	})
 	if err != nil {
 		return "", fmt.Errorf("VLM request: %w", err)

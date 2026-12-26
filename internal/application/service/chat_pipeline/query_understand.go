@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jrmatherly/ai-kb/internal/config"
+	"github.com/jrmatherly/ai-kb/internal/models/api"
 	"github.com/jrmatherly/ai-kb/internal/models/chat"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/jrmatherly/ai-kb/internal/types/interfaces"
@@ -103,11 +104,13 @@ func (p *PluginQueryUnderstand) OnEvent(ctx context.Context,
 	}
 
 	// --- Build prompts ---
-	systemContent, userContent := p.buildPrompts(ctx, chatManage, historyList)
-
-	userMsg := chat.Message{Role: "user", Content: userContent}
-	if useImages {
-		userMsg.Images = chatManage.Images
+	rewriteMessages := func(withImages bool) []chat.Message {
+		systemContent, userContent := p.buildPrompts(ctx, chatManage, historyList, withImages)
+		userMsg := chat.Message{Role: "user", Content: userContent}
+		if withImages {
+			userMsg.Images = chatManage.Images
+		}
+		return []chat.Message{{Role: "system", Content: systemContent}, userMsg}
 	}
 
 	maxTokens := 150
@@ -121,14 +124,23 @@ func (p *PluginQueryUnderstand) OnEvent(ctx context.Context,
 	// --- Call model ---
 	thinking := false
 	modelCtx := types.WithLLMCallMetadata(ctx, "query_rewrite", "")
-	response, err := rewriteModel.Chat(modelCtx, []chat.Message{
-		{Role: "system", Content: systemContent},
-		userMsg,
-	}, &chat.ChatOptions{
+	opts := &chat.ChatOptions{
 		Temperature:         0.3,
 		MaxCompletionTokens: maxTokens,
 		Thinking:            &thinking,
-	})
+		RequireImageInput:   useImages,
+	}
+	response, err := rewriteModel.Chat(modelCtx, rewriteMessages(useImages), opts)
+	if useImages && api.IsMultimodalNotSupportedError(err) {
+		pipelineWarn(ctx, "QueryUnderstand", "image_refused", map[string]interface{}{
+			"session_id": chatManage.SessionID,
+			"error":      err.Error(),
+		})
+		useImages = false
+		textOpts := *opts
+		textOpts.RequireImageInput = false
+		response, err = rewriteModel.Chat(modelCtx, rewriteMessages(false), &textOpts)
+	}
 	if err != nil {
 		pipelineError(ctx, "QueryUnderstand", "model_call", map[string]interface{}{
 			"session_id": chatManage.SessionID,
@@ -138,7 +150,12 @@ func (p *PluginQueryUnderstand) OnEvent(ctx context.Context,
 	}
 
 	// --- Parse structured output ---
+	earlierDescription := chatManage.ImageDescription
 	p.parseOutput(chatManage, response.Content)
+	if !useImages {
+		// The reply cannot describe a picture that the model did not receive.
+		chatManage.ImageDescription = earlierDescription
+	}
 
 	// Persist image description asynchronously - this DB write does not affect
 	// the current pipeline result, so it can run in the background.
@@ -288,8 +305,10 @@ func (p *PluginQueryUnderstand) selectModel(ctx context.Context, chatManage *typ
 }
 
 // buildPrompts constructs system and user prompts with placeholder replacement.
+// withImages says whether the model receives the pictures: told of a picture it
+// cannot see, it invents what the picture shows and puts that in the rewrite.
 func (p *PluginQueryUnderstand) buildPrompts(
-	ctx context.Context, chatManage *types.ChatManage, historyList []*types.History,
+	ctx context.Context, chatManage *types.ChatManage, historyList []*types.History, withImages bool,
 ) (string, string) {
 	userPrompt := p.config.Conversation.RewritePromptUser
 	if chatManage.RewritePromptUser != "" {
@@ -303,7 +322,7 @@ func (p *PluginQueryUnderstand) buildPrompts(
 	conversationText := formatConversationHistory(historyList)
 
 	queryContent := chatManage.Query
-	if len(chatManage.Images) > 0 {
+	if withImages {
 		queryContent += fmt.Sprintf("\n\n<images_uploaded count=\"%d\" />", len(chatManage.Images))
 	} else {
 		queryContent += "\n\n<no_image_attached />"

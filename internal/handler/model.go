@@ -597,7 +597,7 @@ func (h *ModelHandler) DebugModel(c *gin.Context) {
 			})
 		}
 		messages = append(messages, message)
-		chatOpts := &chat.ChatOptions{}
+		chatOpts := &chat.ChatOptions{RequireImageInput: len(fileBytes) > 0}
 		if opts.Temperature != nil {
 			chatOpts.Temperature = *opts.Temperature
 		}

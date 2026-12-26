@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -101,6 +102,9 @@ func resolveImageForOllama(imageURL string) ollamaapi.ImageData {
 			return nil
 		}
 		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return nil
+		}
 		data, err := io.ReadAll(io.LimitReader(resp.Body, 20*1024*1024))
 		if err != nil {
 			return nil
@@ -148,6 +152,22 @@ func (c *OllamaChat) buildChatRequest(messages []Message, opts *ChatOptions, isS
 	return chatReq
 }
 
+// requireImages fails a call that needs its images unless all of them could be
+// loaded: convertMessages leaves the others out.
+func requireImages(messages []Message, opts *ChatOptions, chatReq *ollamaapi.ChatRequest) error {
+	if opts == nil || !opts.RequireImageInput {
+		return nil
+	}
+	sent := 0
+	for _, msg := range chatReq.Messages {
+		sent += len(msg.Images)
+	}
+	if sent == 0 || sent < len(api.ImageRefs(messages)) {
+		return fmt.Errorf("model %s: an image could not be loaded: %w", chatReq.Model, api.ErrImagesNotSent)
+	}
+	return nil
+}
+
 // Chat runs a non-streaming chat
 func (c *OllamaChat) Chat(ctx context.Context, messages []Message, opts *ChatOptions) (*types.ChatResponse, error) {
 	// Make sure the model is available
@@ -157,6 +177,9 @@ func (c *OllamaChat) Chat(ctx context.Context, messages []Message, opts *ChatOpt
 
 	// Build the request parameters
 	chatReq := c.buildChatRequest(messages, opts, false)
+	if err := requireImages(messages, opts, chatReq); err != nil {
+		return nil, err
+	}
 
 	// Log the request
 	logger.GetLogger(ctx).Infof("sending chat request to model %s", c.modelName)
@@ -224,6 +247,9 @@ func (c *OllamaChat) ChatStream(
 
 	// Build the request parameters
 	chatReq := c.buildChatRequest(messages, opts, true)
+	if err := requireImages(messages, opts, chatReq); err != nil {
+		return nil, err
+	}
 
 	// Log the request
 	logger.GetLogger(ctx).Infof("sending streaming chat request to model %s", c.modelName)

@@ -323,12 +323,15 @@ export function checkRemoteModel(modelConfig: {
     // When editing an existing model, send modelId and the backend fills in the apiKey from storage
     // (the frontend no longer shows the plaintext key, so the connection test must use this backfill path)
     modelId?: string;
+    // VLLM sends a picture and returns the model's answer in message; the default is the chat check
+    modelType?: 'KnowledgeQA' | 'VLLM';
 } & BaseModelTestPayload): Promise<{
     available: boolean;
     message?: string;
 }> {
     return new Promise((resolve, reject) => {
-        post('/api/v1/initialization/remote/check', modelConfig)
+        // The server gives a vision model 60 seconds to answer, longer than the default request timeout
+        post('/api/v1/initialization/remote/check', modelConfig, modelConfig.modelType === 'VLLM' ? { timeout: 65000 } : undefined)
             .then((response: any) => {
                 resolve(response.data || {});
             })
@@ -403,99 +406,6 @@ export function checkASRModel(modelConfig: {
             })
             .catch((error: any) => {
                 console.error('Failed to check ASR model:', error);
-                reject(error);
-            });
-    });
-}
-
-export function testMultimodalFunction(testData: {
-    image: File;
-    vlm_model: string;
-    vlm_base_url: string;
-    vlm_api_key?: string;
-    vlm_interface_type?: string;
-    storage_type?: 'cos' | 'minio';
-    // COS optional fields (required only when storage_type === 'cos')
-    cos_secret_id?: string;
-    cos_secret_key?: string;
-    cos_region?: string;
-    cos_bucket_name?: string;
-    cos_app_id?: string;
-    cos_path_prefix?: string;
-    // MinIO optional fields
-    minio_bucket_name?: string;
-    minio_path_prefix?: string;
-    chunk_size: number;
-    chunk_overlap: number;
-    separators: string[];
-}): Promise<{
-    success: boolean;
-    caption?: string;
-    ocr?: string;
-    processing_time?: number;
-    message?: string;
-}> {
-    return new Promise((resolve, reject) => {
-        const formData = new FormData();
-        formData.append('image', testData.image);
-        formData.append('vlm_model', testData.vlm_model);
-        formData.append('vlm_base_url', testData.vlm_base_url);
-        if (testData.vlm_api_key) {
-            formData.append('vlm_api_key', testData.vlm_api_key);
-        }
-        if (testData.vlm_interface_type) {
-            formData.append('vlm_interface_type', testData.vlm_interface_type);
-        }
-        if (testData.storage_type) {
-            formData.append('storage_type', testData.storage_type);
-        }
-        // Append COS fields only when storage_type is COS
-        if (testData.storage_type === 'cos') {
-            if (testData.cos_secret_id) formData.append('cos_secret_id', testData.cos_secret_id);
-            if (testData.cos_secret_key) formData.append('cos_secret_key', testData.cos_secret_key);
-            if (testData.cos_region) formData.append('cos_region', testData.cos_region);
-            if (testData.cos_bucket_name) formData.append('cos_bucket_name', testData.cos_bucket_name);
-            if (testData.cos_app_id) formData.append('cos_app_id', testData.cos_app_id);
-            if (testData.cos_path_prefix) formData.append('cos_path_prefix', testData.cos_path_prefix);
-        }
-        // MinIO fields
-        if (testData.minio_bucket_name) formData.append('minio_bucket_name', testData.minio_bucket_name);
-        if (testData.minio_path_prefix) formData.append('minio_path_prefix', testData.minio_path_prefix);
-        formData.append('chunk_size', testData.chunk_size.toString());
-        formData.append('chunk_overlap', testData.chunk_overlap.toString());
-        formData.append('separators', JSON.stringify(testData.separators));
-
-        // Get the auth token
-        const token = localStorage.getItem('aikb_token');
-        const headers: Record<string, string> = {};
-        if (token) {
-            headers['Authorization'] = `Bearer ${token}`;
-        }
-
-        // Cross-space access header: always send it, to avoid the short-circuit "do not send when selectedTenantId
-        // === defaultTenantId", which in some edge cases silently drops the header.
-        // Same behavior as utils/request.ts and api/chat/streame.ts.
-        const selectedTenantId = localStorage.getItem('aikb_selected_tenant_id');
-        if (selectedTenantId) {
-            headers['X-Tenant-ID'] = selectedTenantId;
-        }
-
-        // Use native fetch because FormData must be sent
-        fetch('/api/v1/initialization/multimodal/test', {
-            method: 'POST',
-            headers,
-            body: formData
-        })
-            .then(response => response.json())
-            .then((data: any) => {
-                if (data.success) {
-                    resolve(data.data || {});
-                } else {
-                    resolve({ success: false, message: data.error?.message || data.message || t('error.initialization.testFailed') });
-                }
-            })
-            .catch((error: any) => {
-                console.error('Failed multimodal test:', error);
                 reject(error);
             });
     });

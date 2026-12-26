@@ -180,6 +180,9 @@ func (c *Client) planThinking(opts *api.Options) thinkingPlan {
 
 // BuildRequestBody is the golden-test entry point.
 func (c *Client) BuildRequestBody(messages []api.Message, opts *api.Options, stream bool) (map[string]any, error) {
+	if err := api.CheckRequiredImages(messages, opts); err != nil {
+		return nil, err
+	}
 	s := c.cfg.Settings
 	body := map[string]any{"model": c.cfg.Endpoint.Model}
 	if stream {

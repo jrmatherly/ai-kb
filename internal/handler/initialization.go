@@ -5,11 +5,9 @@ import (
 	"encoding/json"
 	stderrors "errors"
 	"fmt"
-	"io"
 	"math/rand"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -65,7 +63,6 @@ type InitializationHandler struct {
 	kbRepository     interfaces.KnowledgeBaseRepository
 	knowledgeService interfaces.KnowledgeService
 	ollamaService    *ollama.OllamaService
-	documentReader   interfaces.DocumentReader
 	pooler           embedding.EmbedderPooler
 	storageResolver  interfaces.StorageBackendResolver
 }
@@ -79,7 +76,6 @@ func NewInitializationHandler(
 	kbRepository interfaces.KnowledgeBaseRepository,
 	knowledgeService interfaces.KnowledgeService,
 	ollamaService *ollama.OllamaService,
-	documentReader interfaces.DocumentReader,
 	pooler embedding.EmbedderPooler,
 	storageResolver interfaces.StorageBackendResolver,
 ) *InitializationHandler {
@@ -91,7 +87,6 @@ func NewInitializationHandler(
 		kbRepository:     kbRepository,
 		knowledgeService: knowledgeService,
 		ollamaService:    ollamaService,
-		documentReader:   documentReader,
 		pooler:           pooler,
 		storageResolver:  storageResolver,
 	}
@@ -1792,7 +1787,7 @@ func (h *InitializationHandler) buildConfigResponse(ctx context.Context, models 
 
 // ModelTestRequest is the shared "Test connection" request body.
 //
-// The chat, embedding, rerank and ASR test endpoints share one struct so that:
+// The chat, vision, embedding, rerank and ASR tests share one struct so that:
 //   - the frontend maintains a single form-to-backend mapping.
 //   - the backend turns the request into a *types.Model and calls each package's ConfigFromModel,
 //     the same assembly path production uses (service.modelService.GetXxxModel),
@@ -1824,6 +1819,9 @@ type ModelTestRequest struct {
 	// the stored server (scheme, host and port); built-in models can only
 	// be tested by system administrators.
 	ModelID string `json:"modelId,omitempty"`
+	// ModelType selects the check that /initialization/remote/check runs. Empty
+	// means KnowledgeQA; VLLM sends a picture. The other endpoints ignore it.
+	ModelType types.ModelType `json:"modelType,omitempty" enums:"KnowledgeQA,VLLM"`
 }
 
 // fillSecretsFromStoredModel mutates req in place: if req.ModelID is set
@@ -1833,6 +1831,7 @@ type ModelTestRequest struct {
 // settings (thinking_control, api_version, remote_model_name, ...) must
 // apply to the connection test exactly as they apply to real traffic, and
 // the frontend only sends extraConfig when the user actively edits it.
+// A vision check also takes a missing InterfaceType from a stored vision model.
 // Non-empty request values are always preferred - they represent the user
 // actively typing a new key they want to verify. Missing or inaccessible
 // model is treated as a no-op (the connection test will fail downstream
@@ -1851,8 +1850,9 @@ func (h *InitializationHandler) fillSecretsFromStoredModel(
 	// A request that already carries every secret needs no lookup - but a
 	// secret stored in extra_config (LKEAP / Volcengine secret_key) is
 	// redacted by GET, so "extraConfig is present" does not mean it is
-	// complete.
-	if req.APIKey != "" && req.AppSecret != "" && req.ExtraConfig != nil && req.Spec != nil &&
+	// complete. The interface of a stored vision model is only known here.
+	needsInterface := testType == types.ModelTypeVLLM && req.InterfaceType == ""
+	if !needsInterface && req.APIKey != "" && req.AppSecret != "" && req.ExtraConfig != nil && req.Spec != nil &&
 		dto.HasAllSecretExtras(req.Provider, req.BaseURL, req.ExtraConfig) {
 		return nil
 	}
@@ -1869,6 +1869,9 @@ func (h *InitializationHandler) fillSecretsFromStoredModel(
 	if len(dropped) > 0 && req.APIKey == "" && req.AppSecret == "" {
 		return errors.NewBadRequestError("The stored credentials are only sent to the server they were saved " +
 			"for. Enter the credentials for the new server")
+	}
+	if needsInterface && stored.Type == types.ModelTypeVLLM {
+		req.InterfaceType = params.InterfaceType
 	}
 	if req.Spec == nil && req.Provider == params.Provider {
 		req.Spec = params.Spec
@@ -1994,7 +1997,8 @@ func (h *InitializationHandler) resolveTenantWeKnoraCloudCreds(ctx context.Conte
 
 // CheckRemoteModel godoc
 // @Summary      Check remote model
-// @Description  Check that a remote API model is reachable
+// @Description  Check that a remote API model is reachable. With modelType VLLM the check sends a generated picture,
+// @Description  needs an answer, and returns that answer in message.
 // @Tags         Initialization
 // @Accept       json
 // @Produce      json
@@ -2016,7 +2020,14 @@ func (h *InitializationHandler) CheckRemoteModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	if err := h.fillSecretsFromStoredModel(ctx, &req, types.ModelTypeKnowledgeQA); err != nil {
+	if req.ModelType == "" {
+		req.ModelType = types.ModelTypeKnowledgeQA
+	}
+	if req.ModelType != types.ModelTypeKnowledgeQA && req.ModelType != types.ModelTypeVLLM {
+		_ = c.Error(errors.NewBadRequestError("modelType must be KnowledgeQA or VLLM"))
+		return
+	}
+	if err := h.fillSecretsFromStoredModel(ctx, &req, req.ModelType); err != nil {
 		_ = c.Error(err)
 		return
 	}
@@ -2039,8 +2050,12 @@ func (h *InitializationHandler) CheckRemoteModel(c *gin.Context) {
 		return
 	}
 
-	model := h.buildTestModel(&req, types.ModelTypeKnowledgeQA, types.ModelSourceRemote)
-	available, message := h.checkChatModelConnection(ctx, model, appID, appSecret)
+	model := h.buildTestModel(&req, req.ModelType, types.ModelSourceRemote)
+	check := h.checkChatModelConnection
+	if req.ModelType == types.ModelTypeVLLM {
+		check = h.checkVisionModelConnection
+	}
+	available, message := check(ctx, model, appID, appSecret)
 
 	logger.Infof(ctx, "Remote model check completed, available: %v, message: %s", available, message)
 
@@ -2421,251 +2436,6 @@ func (h *InitializationHandler) CheckASRModel(c *gin.Context) {
 			"message":   message,
 		},
 	})
-}
-
-// testMultimodalForm binds the TestMultimodalFunction form
-type testMultimodalForm struct {
-	VLMModel         string `form:"vlm_model"`
-	VLMBaseURL       string `form:"vlm_base_url"`
-	VLMAPIKey        string `form:"vlm_api_key"`
-	VLMInterfaceType string `form:"vlm_interface_type"`
-
-	StorageType string `form:"storage_type"`
-
-	// COS
-	COSSecretID   string `form:"cos_secret_id"`
-	COSSecretKey  string `form:"cos_secret_key"`
-	COSRegion     string `form:"cos_region"`
-	COSBucketName string `form:"cos_bucket_name"`
-	COSAppID      string `form:"cos_app_id"`
-	COSPathPrefix string `form:"cos_path_prefix"`
-
-	// MinIO (when storage is minio)
-	MinioBucketName string `form:"minio_bucket_name"`
-	MinioPathPrefix string `form:"minio_path_prefix"`
-
-	// Chunking, bound as strings and parsed later so a bad value does not fail binding
-	ChunkSize     string `form:"chunk_size"`
-	ChunkOverlap  string `form:"chunk_overlap"`
-	SeparatorsRaw string `form:"separators"`
-}
-
-// TestMultimodalFunction godoc
-// @Summary      Test multimodal processing
-// @Description  Upload an image to test multimodal processing
-// @Tags         Initialization
-// @Accept       multipart/form-data
-// @Produce      json
-// @Param        image             formData  file    true   "Test image"
-// @Param        vlm_model         formData  string  true   "VLM model name"
-// @Param        vlm_base_url      formData  string  true   "VLM Base URL"
-// @Param        vlm_api_key       formData  string  false  "VLM API Key"
-// @Param        vlm_interface_type formData string  false  "VLM interface type"
-// @Param        storage_type      formData  string  true   "Storage type (cos/minio)"
-// @Success      200               {object}  map[string]interface{}  "Test result"
-// @Failure      400               {object}  errors.ErrorResponse         "Invalid request parameters"
-// @Security     Bearer
-// @Security     ApiKeyAuth
-// @Router       /initialization/multimodal/test [post]
-func (h *InitializationHandler) TestMultimodalFunction(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	logger.Info(ctx, "Testing multimodal functionality")
-
-	var req testMultimodalForm
-	if err := c.ShouldBind(&req); err != nil {
-		logger.Error(ctx, "Failed to parse form data", err)
-		_ = c.Error(errors.NewBadRequestError("Failed to parse form parameters"))
-		return
-	}
-	// Ollama: fill in the base URL automatically
-	if req.VLMInterfaceType == "ollama" {
-		req.VLMBaseURL = os.Getenv("OLLAMA_BASE_URL") + "/v1"
-	}
-
-	req.StorageType = strings.ToLower(req.StorageType)
-
-	if req.VLMModel == "" || req.VLMBaseURL == "" {
-		logger.Error(ctx, "VLM model name and base URL are required")
-		_ = c.Error(errors.NewBadRequestError("VLM model name and Base URL are required"))
-		return
-	}
-
-	// SSRF validation for VLM BaseURL
-	if err := utils.ValidateURLForSSRF(req.VLMBaseURL); err != nil {
-		logger.Warnf(ctx, "SSRF validation failed for VLM BaseURL: %v", err)
-		c.Error(errors.NewBadRequestError(utils.FormatSSRFError("VLM Base URL", req.VLMBaseURL, err)))
-		return
-	}
-
-	switch req.StorageType {
-	case "cos":
-		// Required: SecretID/SecretKey/Region/BucketName/AppID; PathPrefix is optional
-		if req.COSSecretID == "" || req.COSSecretKey == "" ||
-			req.COSRegion == "" || req.COSBucketName == "" ||
-			req.COSAppID == "" {
-			logger.Error(ctx, "COS configuration is required")
-			_ = c.Error(errors.NewBadRequestError("COS configuration is required"))
-			return
-		}
-	case "minio":
-		if req.MinioBucketName == "" {
-			logger.Error(ctx, "MinIO configuration is required")
-			_ = c.Error(errors.NewBadRequestError("MinIO configuration is required"))
-			return
-		}
-	default:
-		logger.Error(ctx, "Invalid storage type")
-		_ = c.Error(errors.NewBadRequestError("Invalid storage type"))
-		return
-	}
-
-	// File size limit: MAX_FILE_SIZE_MB env (default 50MB).
-	// See utils/filesize.go: deliberately a deploy-time env, not a runtime setting.
-	maxSizeMB := utils.GetMaxFileSizeMB()
-	maxSize := maxSizeMB * 1024 * 1024
-	// The limit must apply before multipart parsing: FormFile buffers the whole body
-	// (spilling to temp files), so a later header.Size check only sees a finished upload.
-	// nginx location /api/ still enforces MAX_FILE_SIZE; this is the same limit when the app is hit directly.
-	limitUploadBody(c, maxSize)
-
-	file, header, err := c.Request.FormFile("image")
-	if err != nil {
-		if isRequestBodyTooLarge(err) {
-			logger.Error(ctx, "File size too large")
-			_ = c.Error(errors.NewBadRequestError(fmt.Sprintf("Image file must not exceed %dMB", maxSizeMB)))
-			return
-		}
-		logger.Error(ctx, "Failed to get uploaded image", err)
-		_ = c.Error(errors.NewBadRequestError("Failed to get the uploaded image"))
-		return
-	}
-	defer file.Close()
-
-	if !strings.HasPrefix(header.Header.Get("Content-Type"), "image/") {
-		logger.Error(ctx, "Invalid file type, only images are allowed")
-		_ = c.Error(errors.NewBadRequestError("Only image files are allowed"))
-		return
-	}
-
-	if header.Size > maxSize {
-		logger.Error(ctx, "File size too large")
-		_ = c.Error(errors.NewBadRequestError(fmt.Sprintf("Image file must not exceed %dMB", maxSizeMB)))
-		return
-	}
-	logger.Infof(ctx, "Processing image: %s", utils.SanitizeForLog(header.Filename))
-
-	chunkSizeInt32, err := strconv.ParseInt(req.ChunkSize, 10, 32)
-	if err != nil {
-		logger.Error(ctx, "Failed to parse chunk size", err)
-		c.Error(errors.NewBadRequestError("Failed to parse chunk size"))
-		return
-	}
-	chunkSize := int32(chunkSizeInt32)
-	if chunkSize < 100 || chunkSize > 10000 {
-		chunkSize = 1000
-	}
-
-	chunkOverlapInt32, err := strconv.ParseInt(req.ChunkOverlap, 10, 32)
-	if err != nil {
-		logger.Error(ctx, "Failed to parse chunk overlap", err)
-		c.Error(errors.NewBadRequestError("Failed to parse chunk overlap"))
-		return
-	}
-	chunkOverlap := int32(chunkOverlapInt32)
-	if chunkOverlap < 0 || chunkOverlap >= chunkSize {
-		chunkOverlap = 200
-	}
-
-	var separators []string
-	// Default separators: blank line, newline, and the CJK full stop, exclamation mark, question mark and semicolon.
-	if req.SeparatorsRaw != "" {
-		if err := json.Unmarshal([]byte(req.SeparatorsRaw), &separators); err != nil {
-			separators = []string{"\n\n", "\n", "\u3002", "\uff01", "\uff1f", ";", "\uff1b"}
-		}
-	} else {
-		separators = []string{"\n\n", "\n", "\u3002", "\uff01", "\uff1f", ";", "\uff1b"}
-	}
-
-	imageContent, err := io.ReadAll(file)
-	if err != nil {
-		logger.Error(ctx, "Failed to read image file", err)
-		_ = c.Error(errors.NewBadRequestError("Failed to read the image file"))
-		return
-	}
-
-	startTime := time.Now()
-	result, err := h.testMultimodalWithDocReader(
-		ctx,
-		imageContent, header.Filename,
-		chunkSize, chunkOverlap, separators, &req,
-	)
-	processingTime := time.Since(startTime).Milliseconds()
-
-	if err != nil {
-		logger.Error(ctx, "Failed to test multimodal", err)
-		c.JSON(http.StatusOK, gin.H{
-			"success": true,
-			"data": gin.H{
-				"success":         false,
-				"message":         err.Error(),
-				"processing_time": processingTime,
-			},
-		})
-		return
-	}
-
-	logger.Infof(ctx, "Multimodal test completed successfully in %dms", processingTime)
-
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data": gin.H{
-			"success":         true,
-			"caption":         result["caption"],
-			"ocr":             result["ocr"],
-			"processing_time": processingTime,
-		},
-	})
-}
-
-// testMultimodalWithDocReader uses DocumentReader.Read for document reading,
-// then returns basic information about the result.
-func (h *InitializationHandler) testMultimodalWithDocReader(
-	ctx context.Context,
-	imageContent []byte, filename string,
-	chunkSize, chunkOverlap int32, separators []string,
-	req *testMultimodalForm,
-) (map[string]string, error) {
-	fileExt := ""
-	if idx := strings.LastIndex(filename, "."); idx != -1 {
-		fileExt = strings.ToLower(filename[idx+1:])
-	}
-
-	if h.documentReader == nil {
-		return nil, fmt.Errorf("DocReader service not configured")
-	}
-
-	requestID, _ := types.RequestIDFromContext(ctx)
-
-	readResult, err := h.documentReader.Read(ctx, &types.ReadRequest{
-		FileContent: imageContent,
-		FileName:    filename,
-		FileType:    fileExt,
-		RequestID:   requestID,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("DocReader call failed: %v", err)
-	}
-	if readResult.Error != "" {
-		return nil, fmt.Errorf("DocReader returned an error: %s", readResult.Error)
-	}
-
-	result := map[string]string{
-		"markdown": readResult.MarkdownContent,
-		"caption":  "",
-		"ocr":      "",
-	}
-	return result, nil
 }
 
 // TextRelationExtractionRequest is the request to extract relations from text

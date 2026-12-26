@@ -342,16 +342,17 @@ The body is always a `ModelTestRequest`:
 | --- | --- | --- | --- |
 | `source` | string | No | Default `remote` |
 | `modelName` | string | Yes | Model name |
+| `modelType` | string | No | Read by `remote/check` only: `KnowledgeQA` (default) or `VLLM`; anything else gets 400 |
 | `baseUrl` / `apiKey` / `appSecret` | string | No | Connection parameters |
 | `provider` / `interfaceType` | string | No | Provider / interface type |
 | `dimension` / `supportsDimensionOverride` | int / bool | No | Embedding dimension; whether the dimension is sent in the request |
 | `customHeaders` / `extraConfig` | map | No | Extensions |
 | `spec` | object | No | Per-row catalog override, same shape as the model's `parameters.spec` |
-| `modelId` | string | No | ID of a stored model: secrets, `extraConfig` and `spec` missing from the request are filled in from that model. Stored secrets are only used when `baseUrl` has the scheme, host and port of the stored base URL; otherwise, if the model has stored secrets and the request has neither `apiKey` nor `appSecret`, it gets 400 (send the credentials for the other server). A built-in model gets 403 unless the caller is a system administrator |
+| `modelId` | string | No | ID of a stored model: secrets, `extraConfig` and `spec` missing from the request are filled in from that model, and with `modelType` `VLLM` a missing `interfaceType` too. Stored secrets are only used when `baseUrl` has the scheme, host and port of the stored base URL; otherwise, if the model has stored secrets and the request has neither `apiKey` nor `appSecret`, it gets 400 (send the credentials for the other server). A built-in model gets 403 unless the caller is a system administrator |
 
 | Endpoint | Purpose | Response data |
 | --- | --- | --- |
-| `POST /api/v1/initialization/remote/check` | LLM remote connectivity | `{available,message}` |
+| `POST /api/v1/initialization/remote/check` | LLM remote connectivity. With `modelType` `VLLM` it sends a generated picture (a red square on white), waits up to 60 seconds, and `message` holds what the model says about it | `{available,message}` |
 | `POST /api/v1/initialization/embedding/test` | Embedding test | `{available,message,dimension}` |
 | `POST /api/v1/initialization/rerank/check` | Rerank test | `{available,message}` |
 | `POST /api/v1/initialization/asr/check` | ASR test | `{available,message}` |
@@ -359,18 +360,6 @@ The body is always a `ModelTestRequest`:
 ```bash
 curl -X POST $BASE/api/v1/initialization/remote/check -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"modelName":"gpt-4o-mini","baseUrl":"https://api.openai.com/v1","apiKey":"sk-..."}'
-```
-
-### POST /api/v1/initialization/multimodal/test
-
-Purpose: send a test image through the document reader. The vision model and storage fields are required, but the server calls neither, and `caption` and `ocr` are empty. Permission: Admin+. multipart fields: `image` (required), `vlm_model`, `vlm_base_url` (required), `vlm_api_key`, `vlm_interface_type`, `storage_type` (`cos|minio`, required) with the matching `cos_*`/`minio_*` fields, `chunk_size` and `chunk_overlap` (required), `separators`.
-
-Response: 200 `{"success":true,"data":{"success","caption","ocr","processing_time"}}`
-
-```bash
-curl -X POST $BASE/api/v1/initialization/multimodal/test -H "Authorization: Bearer $TOKEN" \
-  -F 'image=@demo.png' -F 'vlm_model=qwen-vl' -F 'vlm_base_url=http://x' \
-  -F 'storage_type=minio' -F 'minio_bucket_name=images' -F 'chunk_size=512' -F 'chunk_overlap=50'
 ```
 
 ### POST /api/v1/initialization/extract/text-relation

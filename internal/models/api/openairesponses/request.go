@@ -210,6 +210,9 @@ func appendToLastUserText(items []any, suffix string) bool {
 // top-level fields can be added without a struct per vendor; key order in
 // the encoded JSON is alphabetical, which keeps golden tests stable.
 func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream bool) (map[string]any, error) {
+	if err := api.CheckRequiredImages(messages, opts); err != nil {
+		return nil, err
+	}
 	s := c.cfg.Settings
 	instructions, input := c.convertMessages(messages)
 	body := map[string]any{

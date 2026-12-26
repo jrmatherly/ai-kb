@@ -91,12 +91,14 @@ type debugChatBase interface{ chat.Chat }
 type debugImageChat struct {
 	debugChatBase
 	messages []chat.Message
+	opts     *chat.ChatOptions
 }
 
 func (m *debugImageChat) ChatStream(
-	_ context.Context, messages []chat.Message, _ *chat.ChatOptions,
+	_ context.Context, messages []chat.Message, opts *chat.ChatOptions,
 ) (<-chan types.StreamResponse, error) {
 	m.messages = messages
+	m.opts = opts
 	ch := make(chan types.StreamResponse, 1)
 	ch <- types.StreamResponse{ResponseType: types.ResponseTypeAnswer, Content: "an image"}
 	close(ch)
@@ -379,4 +381,23 @@ func TestRerankResponseIncludesImageCapabilities(t *testing.T) {
 	response := dto.NewModelResponse(context.Background(), row)
 	require.NotNil(t, response.Capabilities)
 	require.Contains(t, response.Capabilities.Input, "image")
+}
+
+// A chat model tested with an image must fail rather than answer without it.
+func TestModelDebugChatRequiresTheImage(t *testing.T) {
+	for name, data := range map[string][]byte{"image": debugPNG(t), "text only": nil} {
+		t.Run(name, func(t *testing.T) {
+			model := &debugImageChat{}
+			svc := &debugImageService{
+				row: &types.Model{
+					Type: types.ModelTypeKnowledgeQA, Source: types.ModelSourceRemote, Name: "gpt-4o",
+					Parameters: types.ModelParameters{Provider: "openai"},
+				},
+				chat: model,
+			}
+			_, errText := runImageDebug(t, svc, "describe", data, "")
+			require.Empty(t, errText)
+			require.Equal(t, data != nil, model.opts.RequireImageInput)
+		})
+	}
 }

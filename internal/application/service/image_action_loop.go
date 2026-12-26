@@ -108,6 +108,7 @@ func (s *ImageMultimodalService) executeActionRound(
 	if round.Contains(types.ActionCaption) {
 		raw, capErr := model.Predict(ctx, [][]byte{imgBytes}, buildVLMCaptionPrompt(ctx, vlmCfg))
 		if capErr != nil {
+			logger.Warnf(ctx, "[ImageMultimodal] Caption failed for %s: %v", payload.ImageURL, capErr)
 			out["caption_error"] = capErr.Error()
 			return
 		}
