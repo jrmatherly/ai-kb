@@ -68,12 +68,12 @@ if bash "${fixture}/scripts/copy-licenses.sh" "${fixture}/corrupt release" > "${
 fi
 test ! -e "${fixture}/corrupt release"
 
-tld_version="$(awk '/^name = "tld"$/ { getline; gsub(/version = |"/, ""); print }' "${fixture}/docreader/uv.lock")"
-sed "s/tld \`${tld_version}\`/tld \`0.0.0\`/" "${repo_root}/THIRD_PARTY_NOTICES.md" > "${fixture}/THIRD_PARTY_NOTICES.md"
+certifi_version="$(awk '/^name = "certifi"$/ { getline; gsub(/version = |"/, ""); print }' "${fixture}/docreader/uv.lock")"
+sed "s/certifi \`${certifi_version}\`/certifi \`0.0.0\`/" "${repo_root}/THIRD_PARTY_NOTICES.md" > "${fixture}/THIRD_PARTY_NOTICES.md"
 if bash "${fixture}/scripts/check-license-bundle.sh" > "${fixture}/component.log" 2>&1; then
     echo 'Notice validation accepted a notices file that names a stale component version' >&2; exit 1
 fi
-grep -q "THIRD_PARTY_NOTICES.md does not name tld \`${tld_version}\`" "${fixture}/component.log"
+grep -q "THIRD_PARTY_NOTICES.md does not name certifi \`${certifi_version}\`" "${fixture}/component.log"
 cp "${repo_root}/THIRD_PARTY_NOTICES.md" "${fixture}/"
 
 printf 'github.com/go-sql-driver/mysql v0.0.0\n' > "${fixture}/go.mod"
