@@ -169,7 +169,9 @@ func (h *MCPOAuthHandler) Callback(c *gin.Context) {
 		frontendRedirect = fallbackRedirect
 	}
 	if err != nil {
-		logger.Errorf(ctx, "MCP OAuth callback failed: %v", err)
+		logger.Errorf(
+			ctx, "MCP OAuth callback failed: tenant=%d service=%s: %v", result.TenantID, result.ServiceID, err,
+		)
 		c.Redirect(http.StatusFound, frontendRedirect+"#mcp_oauth_error="+urlQueryEscape("authorization_failed"))
 		return
 	}

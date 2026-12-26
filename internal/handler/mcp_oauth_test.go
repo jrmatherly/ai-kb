@@ -173,6 +173,7 @@ func (e *mcpOAuthTestEnv) connect(t *testing.T, principal types.Principal) mcp.M
 		PrincipalType: principal.Type,
 		PrincipalID:   principal.ID,
 		ServiceID:     e.service.ID,
+		ServiceURL:    *e.service.URL,
 		AccessToken:   "access-" + principal.ID,
 		TokenType:     "Bearer",
 		ExpiresAt:     time.Now().Add(time.Hour),

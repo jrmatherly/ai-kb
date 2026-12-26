@@ -134,7 +134,7 @@ func TestMCPOAuthRepositoryUpdatesIssuer(t *testing.T) {
 		}))
 		require.NoError(t, repo.SaveTokenForPrincipal(ctx, &types.MCPOAuthToken{
 			TenantID: 7, PrincipalType: principal.Type, PrincipalID: principal.ID, ServiceID: "svc1",
-			AccessToken: "access", Issuer: issuer, TokenEndpoint: issuer + "/token",
+			AccessToken: "access", Issuer: issuer, TokenEndpoint: issuer + "/token", ServiceURL: issuer + "/mcp",
 		}))
 		client, err := repo.GetClient(ctx, 7, "svc1")
 		require.NoError(t, err)
@@ -144,6 +144,7 @@ func TestMCPOAuthRepositoryUpdatesIssuer(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, issuer, token.Issuer)
 		require.Equal(t, issuer+"/token", token.TokenEndpoint)
+		require.Equal(t, issuer+"/mcp", token.ServiceURL)
 	}
 }
 

@@ -20,14 +20,14 @@ The retrieval engine (where vector and keyword indexes are stored) is decoupled 
 
 ```text
 migrations/
-├── versioned/     # PostgreSQL/ParadeDB versioned migrations: 000000-000119, 120 versions (240 .up/.down.sql files)
-├── sqlite/        # SQLite migrations: 000000_init (flattened full schema) + incremental versions 000001-000038
+├── versioned/     # PostgreSQL/ParadeDB versioned migrations: 000000-000120, 121 versions (242 .up/.down.sql files)
+├── sqlite/        # SQLite migrations: 000000_init (flattened full schema) + incremental versions 000001-000039
 ├── paradedb/      # ParadeDB extra scripts: 00-init-db.sql, 01-migrate-to-paradedb.sql (switching an existing database)
 └── mysql/         # 00-init-db.sql, a legacy one-off MySQL table script (not wired into the code)
 ```
 
-- PostgreSQL's `versioned/` runs from `000000_init` to `000119_mcp_oauth_issuer`.
-- `sqlite/` uses `000000_init` as a flattened full initialization (dialect differences such as JSONB→TEXT and SERIAL→AUTOINCREMENT already adapted), followed by incremental versions (currently up to `000038_mcp_oauth_issuer`), also applied in order by golang-migrate.
+- PostgreSQL's `versioned/` runs from `000000_init` to `000120_mcp_oauth_service_url`.
+- `sqlite/` uses `000000_init` as a flattened full initialization (dialect differences such as JSONB→TEXT and SERIAL→AUTOINCREMENT already adapted), followed by incremental versions (currently up to `000039_mcp_oauth_service_url`), also applied in order by golang-migrate.
 - Extensions are created by the `versioned/` migrations themselves: `uuid-ossp` in 000000, and `vector`, `pg_trgm` and `pg_search` in 000002. The BM25 index is built on `embeddings.content` with the Lindera tokenizer `chinese_lindera`.
 - `paradedb/00-init-db.sql` contains, besides the extensions, an old set of table definitions. **Neither Compose nor the code references it.** Do not mount it as a database initdb script: the old tables it creates make `000000_init` fail.
 
@@ -95,6 +95,7 @@ migrations/
 | 000117 | tenant_api_keys.key_hint (VARCHAR(16)). A startup backfill then writes the real hash for keys 000065 copied with a `migrated-tenant-*` placeholder, fills the hint and empties `api_key`, so no token stays stored |
 | 000118 | tenants.slug (VARCHAR(64), nullable) with a unique index over live rows (`slug IS NOT NULL AND deleted_at IS NULL`): the workspace key the OIDC group mapping names, set by a system administrator |
 | 000119 | issuer and token_endpoint on mcp_oauth_clients and mcp_oauth_tokens (TEXT, nullable): the authorization server that issued each client and token |
+| 000120 | service_url on mcp_oauth_tokens (TEXT, nullable): the MCP service URL each token was issued for; existing rows get the service's current URL |
 
 SQLite version numbers evolve independently and do not map one-to-one to the PostgreSQL numbers:
 
@@ -123,6 +124,7 @@ SQLite version numbers evolve independently and do not map one-to-one to the Pos
 | 000036 | tenant_api_keys.key_hint (matching 000117) |
 | 000037 | tenants.slug (matching 000118) |
 | 000038 | issuer and token_endpoint on mcp_oauth_clients and mcp_oauth_tokens (matching 000119) |
+| 000039 | service_url on mcp_oauth_tokens (matching 000120) |
 
 000099, 000112 and 000115 (pg_search and pgvector upgrades, embeddings indexes) have no SQLite counterpart. 000078 has no separate SQLite version: its columns and the `chunk_revisions` table are part of the SQLite baseline `000000_init`.
 
@@ -187,7 +189,7 @@ The tables below show the **effective structure after all up migrations** (later
 | `mcp_endpoints` | MCP endpoints a workspace publishes (000102) | `tenant_id`, `name`/`description`, `enabled`, `token_hash` (SHA-256 of the bearer token, unique among non-deleted rows; the plaintext is shown once)/`token_hint`, `knowledge_base_ids` (JSONB, an empty array means all knowledge bases), `tools` (JSONB allowlist), `default_agent_id`, `rate_limit_per_minute` (default 60), `last_used_at` |
 | `mcp_tool_approvals` | MCP tool approval policy (000042) | (`tenant_id`,`service_id`,`tool_name`) unique, `service_id` (FK, CASCADE), `require_approval`, `enabled` (default true) |
 | `mcp_oauth_clients` | MCP OAuth clients (000062) | (`tenant_id`,`service_id`) unique, `client_id`/`client_secret`/`redirect_uri`, `issuer`/`token_endpoint` (000119, the authorization server that registered the client) |
-| `mcp_oauth_tokens` | MCP OAuth tokens | (`tenant_id`,`principal_type`,`principal_id`,`service_id`) unique (per principal since 000064, previously per `user_id`), `access_token`/`refresh_token`, `expires_at`, `refresh_lease_id`/`refresh_lease_until` (000074, prevents concurrent refreshes), `issuer`/`token_endpoint` (000119, the authorization server that issued the token) |
+| `mcp_oauth_tokens` | MCP OAuth tokens | (`tenant_id`,`principal_type`,`principal_id`,`service_id`) unique (per principal since 000064, previously per `user_id`), `access_token`/`refresh_token`, `expires_at`, `refresh_lease_id`/`refresh_lease_until` (000074, prevents concurrent refreshes), `issuer`/`token_endpoint` (000119, the authorization server that issued the token), `service_url` (000120, the service URL it was issued for) |
 
 ### Browser connections
 

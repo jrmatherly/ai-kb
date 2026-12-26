@@ -55,7 +55,7 @@ func newIssuerFixture(
 	require.NoError(t, repo.SaveTokenForPrincipal(context.Background(), &types.MCPOAuthToken{
 		TenantID: 7, PrincipalType: principal.Type, PrincipalID: principal.ID, ServiceID: "svc-1",
 		AccessToken: "old-access", RefreshToken: "old-refresh", TokenType: "Bearer",
-		Issuer: tokenIssuer(server.URL), ExpiresAt: time.Now().Add(-time.Minute),
+		Issuer: tokenIssuer(server.URL), ServiceURL: server.URL + "/mcp", ExpiresAt: time.Now().Add(-time.Minute),
 	}))
 	serviceURL := server.URL + "/mcp"
 	service := &types.MCPService{
@@ -359,6 +359,7 @@ func TestServiceURLWithQueryRefreshesAndAuthorizes(t *testing.T) {
 	})
 	ctx := context.Background()
 	*service.URL += "?workspace=1"
+	repo.tokens[fakeOAuthKey(7, principal, "svc-1")].ServiceURL = *service.URL
 	c, err := newTestOAuthClient(service, repo, principal)
 	require.NoError(t, err)
 	require.NoError(t, c.oauth.ensureFresh(ctx, false, ""))
@@ -396,7 +397,7 @@ func TestClaimedIssuerWithAnotherTokenEndpointGetsNothing(t *testing.T) {
 
 	require.NoError(t, manager.states.Put(ctx, "state-1", OAuthState{
 		TenantID: 7, Principal: principal, ServiceID: "svc-1", CodeVerifier: "verifier",
-		Issuer: "https://auth.example", TokenEndpoint: "https://auth.example/token",
+		Issuer: "https://auth.example", TokenEndpoint: "https://auth.example/token", ServiceURL: *service.URL,
 	}))
 	_, err := manager.CompleteAuthorization(ctx, "state-1", "code", "")
 	require.ErrorContains(t, err, "authorization server changed")
@@ -414,6 +415,7 @@ func TestClaimedIssuerWithAnotherTokenEndpointGetsNothing(t *testing.T) {
 	// A flow that started before the client was replaced may not use the new one.
 	require.NoError(t, manager.states.Put(ctx, "state-2", OAuthState{
 		TenantID: 7, Principal: principal, ServiceID: "svc-1", CodeVerifier: "verifier", ClientID: "old-client",
+		ServiceURL: *service.URL,
 	}))
 	_, err = manager.CompleteAuthorization(ctx, "state-2", "code", "")
 	require.ErrorContains(t, err, "client changed")
@@ -616,6 +618,7 @@ func TestClientStorageErrorsAreReported(t *testing.T) {
 	require.ErrorContains(t, start(), "database is down")
 	require.NoError(t, manager.states.Put(ctx, "state", OAuthState{
 		TenantID: 7, Principal: principal, ServiceID: "svc-1", CodeVerifier: "verifier", ClientID: "old-client",
+		ServiceURL: *service.URL,
 	}))
 	_, err = manager.CompleteAuthorization(ctx, "state", "code", "")
 	require.ErrorContains(t, err, "database is down")

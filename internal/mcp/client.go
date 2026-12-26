@@ -364,10 +364,13 @@ func buildOAuthConfig(config *ClientConfig, httpClient *http.Client) (transport.
 		return transport.OAuthConfig{}, false, fmt.Errorf("principal context is required to connect to an OAuth MCP service")
 	}
 	config.Principal = principal
+	if svc.URL == nil {
+		return transport.OAuthConfig{}, false, fmt.Errorf("URL is required for an OAuth MCP service")
+	}
 
 	oauthCfg := transport.OAuthConfig{
 		Scopes:                svc.AuthConfig.Scopes,
-		TokenStore:            newManagedTokenStore(config.OAuthRepo, config.TenantID, principal, svc.ID),
+		TokenStore:            newManagedTokenStore(config.OAuthRepo, config.TenantID, principal, svc.ID, *svc.URL),
 		PKCEEnabled:           true,
 		AuthServerMetadataURL: svc.AuthConfig.AuthServerMetadataURL,
 		HTTPClient:            httpClient,

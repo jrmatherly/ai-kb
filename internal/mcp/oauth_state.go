@@ -34,6 +34,9 @@ type OAuthState struct {
 	// with. Empty for a flow started by a version that did not record them.
 	Issuer        string `json:"issuer,omitempty"`
 	TokenEndpoint string `json:"token_endpoint,omitempty"`
+	// ServiceURL is the MCP service URL the user is authorizing. The callback
+	// refuses a service that has another one by then.
+	ServiceURL string `json:"service_url"`
 	// FrontendRedirect is where the backend callback redirects the browser
 	// after completing (or failing) the exchange.
 	FrontendRedirect string `json:"frontend_redirect"`

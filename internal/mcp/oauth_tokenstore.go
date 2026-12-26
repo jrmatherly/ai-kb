@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jrmatherly/ai-kb/internal/logger"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/jrmatherly/ai-kb/internal/types/interfaces"
 	"github.com/mark3labs/mcp-go/client/transport"
@@ -20,6 +21,31 @@ type dbTokenStore struct {
 	tenantID  uint64
 	principal types.Principal
 	serviceID string
+	// serviceURL is saved with a token and has to match to read it back.
+	serviceURL string
+}
+
+// tokenForService returns the principal's token, or nil when there is none or
+// when it was issued for another URL of the service. A refresh or a callback can
+// save a token after an edit of the service has deleted the old ones, on another
+// replica too, so the deletion alone does not keep it from the new server.
+func tokenForService(
+	ctx context.Context, repo interfaces.MCPOAuthRepository,
+	tenantID uint64, principal types.Principal, serviceID, serviceURL string,
+) (*types.MCPOAuthToken, error) {
+	row, err := repo.GetTokenForPrincipal(ctx, tenantID, principal, serviceID)
+	if err != nil || row == nil {
+		return nil, err
+	}
+	if row.ServiceURL != serviceURL {
+		// Names no URL: a path or query can hold a secret.
+		logger.GetLogger(ctx).Warnf(
+			"MCP OAuth token ignored, it was issued for another service URL: tenant=%d service=%s url_recorded=%t",
+			tenantID, serviceID, row.ServiceURL != "",
+		)
+		return nil, nil
+	}
+	return row, nil
 }
 
 // managedTokenStore hides local expiry from mcp-go transports. AI KB checks
@@ -32,9 +58,9 @@ type managedTokenStore struct {
 }
 
 func newManagedTokenStore(
-	repo interfaces.MCPOAuthRepository, tenantID uint64, principal types.Principal, serviceID string,
+	repo interfaces.MCPOAuthRepository, tenantID uint64, principal types.Principal, serviceID, serviceURL string,
 ) *managedTokenStore {
-	return &managedTokenStore{dbTokenStore: newDBTokenStore(repo, tenantID, principal, serviceID)}
+	return &managedTokenStore{dbTokenStore: newDBTokenStore(repo, tenantID, principal, serviceID, serviceURL)}
 }
 
 func (s *managedTokenStore) GetToken(ctx context.Context) (*transport.Token, error) {
@@ -65,13 +91,14 @@ func authServerFrom(ctx context.Context) transport.AuthServerMetadata {
 
 // newDBTokenStore creates a per-principal, per-service token store.
 func newDBTokenStore(
-	repo interfaces.MCPOAuthRepository, tenantID uint64, principal types.Principal, serviceID string,
+	repo interfaces.MCPOAuthRepository, tenantID uint64, principal types.Principal, serviceID, serviceURL string,
 ) *dbTokenStore {
 	return &dbTokenStore{
-		repo:      repo,
-		tenantID:  tenantID,
-		principal: principal.Normalize(),
-		serviceID: serviceID,
+		repo:       repo,
+		tenantID:   tenantID,
+		principal:  principal.Normalize(),
+		serviceID:  serviceID,
+		serviceURL: serviceURL,
 	}
 }
 
@@ -81,7 +108,7 @@ func (s *dbTokenStore) GetToken(ctx context.Context) (*transport.Token, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	row, err := s.repo.GetTokenForPrincipal(ctx, s.tenantID, s.principal, s.serviceID)
+	row, err := tokenForService(ctx, s.repo, s.tenantID, s.principal, s.serviceID, s.serviceURL)
 	if err != nil {
 		return nil, err
 	}
@@ -128,6 +155,7 @@ func (s *dbTokenStore) SaveToken(ctx context.Context, token *transport.Token) er
 		TokenType:     token.TokenType,
 		Issuer:        token.Issuer,
 		TokenEndpoint: authServerFrom(ctx).TokenEndpoint,
+		ServiceURL:    s.serviceURL,
 		ExpiresAt:     expiresAt,
 	})
 }

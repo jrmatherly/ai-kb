@@ -128,7 +128,7 @@ func (r *fakeOAuthRepo) ReleaseTokenRefreshLease(
 func TestDBTokenStoreUsesPrincipal(t *testing.T) {
 	repo := newFakeOAuthRepo()
 	principal := types.Principal{Type: types.PrincipalAPIExternalUser, ID: "7:external-42"}
-	store := newDBTokenStore(repo, 7, principal, "svc-1")
+	store := newDBTokenStore(repo, 7, principal, "svc-1", "https://mcp.example")
 
 	expiresAt := time.Now().Add(time.Hour).UTC()
 	require.NoError(t, store.SaveToken(context.Background(), &transport.Token{
@@ -155,7 +155,7 @@ func TestDBTokenStoreUsesPrincipal(t *testing.T) {
 func TestManagedTokenStoreLeavesRefreshToOAuthRuntime(t *testing.T) {
 	repo := newFakeOAuthRepo()
 	principal := types.Principal{Type: types.PrincipalWebUser, ID: "user-1"}
-	store := newManagedTokenStore(repo, 7, principal, "svc-1")
+	store := newManagedTokenStore(repo, 7, principal, "svc-1", "https://mcp.example")
 	require.NoError(t, store.SaveToken(context.Background(), &transport.Token{
 		AccessToken:  "access",
 		RefreshToken: "refresh",
