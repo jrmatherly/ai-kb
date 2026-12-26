@@ -1,7 +1,7 @@
 import io
 import logging
 
-from markitdown import MarkItDown
+from markitdown import ArchiveLimits, MarkItDown, PdfLimits
 
 from docreader.config import CONFIG
 from docreader.models.document import Document
@@ -22,6 +22,22 @@ from docreader.parser.xlsx_repair import (
 
 logger = logging.getLogger(__name__)
 
+_MIB = 1024 * 1024
+
+# markitdown's defaults refuse documents within our upload limit: photos over
+# 32 MiB, blank areas of a screenshot (over 100:1) and PDFs over about 1M
+# characters, which it counts twice. The byte limits still stop a zip bomb, so
+# the ratio is set above what deflate can reach (1032:1).
+_ARCHIVE_LIMITS = ArchiveLimits(
+    max_member_bytes=256 * _MIB,
+    max_total_bytes=1024 * _MIB,
+    max_compression_ratio=1100.0,
+)
+_PDF_LIMITS = PdfLimits(
+    max_input_bytes=max(128 * _MIB, CONFIG.grpc_max_file_size_mb),
+    max_total_chars=20_000_000,
+)
+
 
 class StdMarkitdownParser(BaseParser):
     """
@@ -33,7 +49,9 @@ class StdMarkitdownParser(BaseParser):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.markitdown = MarkItDown()
+        self.markitdown = MarkItDown(
+            archive_limits=_ARCHIVE_LIMITS, pdf_limits=_PDF_LIMITS
+        )
 
     def parse_into_text(self, content: bytes) -> Document:
         """

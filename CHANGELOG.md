@@ -30,7 +30,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changes
 
-- **CHANGED**: docreader, the MCP server, the MCP demo and the dataset tool take the current releases of their Python packages, among them grpcio 1.86.1, protobuf 7.37.1, lxml 6.2.1, pandas 3.1.2, opendataloader-pdf 2.7.0, magika 1.0.3, onnxruntime 1.32.0, mcp 2.4.1, starlette 1.11.2 and uvicorn 0.58.0. Playwright stays below 1.63.
+- **CHANGED**: docreader, the MCP server, the MCP demo and the dataset tool take the current releases of their Python packages, among them grpcio 1.86.1, protobuf 7.37.1, lxml 6.2.1, pandas 3.1.2, opendataloader-pdf 2.7.0, magika 1.0.3, onnxruntime 1.32.0, mcp 2.4.1, starlette 1.11.2 and uvicorn 0.58.0. Playwright stays below 1.63. markitdown now limits the size of what it unpacks and reads; docreader sets these limits high enough for Word files with large images and for long PDFs: 256 MiB for one file in the archive, 1 GiB in total, and 10 million characters for a PDF.
 
 ## [2026.11.13] - 2026-11-13
 
