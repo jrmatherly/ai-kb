@@ -314,7 +314,7 @@ curl -X POST $BASE/api/v1/mcp-services/mcp-1/oauth/authorize-url -H "Authorizati
 
 Purpose: the caller's own authorization status. Permission: Viewer+. Query parameter: `authorization_attempt` (optional; when given, only `authorized` and `state` are returned for that attempt).
 
-Response: 200 `{"success":true,"data":{"authorized","state":"authorized|pending","refresh_available","expires_at"}}`
+Response: 200 `{"success":true,"data":{"authorized","state":"authorized|refreshable|reauth_required","refresh_available","expires_at"}}`. A token issued for another URL of the service counts as missing (`reauth_required`). With `authorization_attempt`, `state` is `authorized` or `pending`.
 
 ```bash
 curl $BASE/api/v1/mcp-services/mcp-1/oauth/status -H "Authorization: Bearer $TOKEN"

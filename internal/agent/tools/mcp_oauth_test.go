@@ -52,14 +52,15 @@ func (r *oauthRetryTestRepo) GetTokenForPrincipal(
 	return r.tokens[fmt.Sprintf("%d|%s|%s", tenantID, principal.StorageID(), serviceID)], nil
 }
 
-func (r *oauthRetryTestRepo) saveToken(principal types.Principal, serviceID string) {
+func (r *oauthRetryTestRepo) saveToken(principal types.Principal, service *types.MCPService) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.tokens[fmt.Sprintf("%d|%s|%s", oauthRetryTestTenant, principal.StorageID(), serviceID)] = &types.MCPOAuthToken{
+	r.tokens[fmt.Sprintf("%d|%s|%s", oauthRetryTestTenant, principal.StorageID(), service.ID)] = &types.MCPOAuthToken{
 		TenantID:      oauthRetryTestTenant,
 		PrincipalType: principal.Type,
 		PrincipalID:   principal.ID,
-		ServiceID:     serviceID,
+		ServiceID:     service.ID,
+		ServiceURL:    *service.URL,
 		AccessToken:   "access-" + principal.ID,
 		TokenType:     "Bearer",
 		ExpiresAt:     time.Now().Add(time.Hour),
@@ -120,14 +121,14 @@ func TestOAuthRetryRecyclesOnlyOutdatedConnections(t *testing.T) {
 			t.Cleanup(manager.Shutdown)
 
 			bob := types.Principal{Type: types.PrincipalWebUser, ID: "bob"}
-			repo.saveToken(bob, service.ID)
+			repo.saveToken(bob, service)
 			bobConn, err := manager.GetOrCreateClient(ctxForOAuthRetryTest(bob), service)
 			require.NoError(t, err)
 
 			alice := types.Principal{Type: types.PrincipalWebUser, ID: "alice"}
 			ctx := ctxForOAuthRetryTest(alice)
 			gate := oauthRetryTestGate{authorized: func() {
-				repo.saveToken(alice, service.ID)
+				repo.saveToken(alice, service)
 				if tc.reregister {
 					repo.registerClient(service.ID, "client-2")
 				}

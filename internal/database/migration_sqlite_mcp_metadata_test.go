@@ -55,3 +55,32 @@ func TestSQLiteMigrationsUpgradeV33PreservesMCPServices(t *testing.T) {
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM mcp_metadata WHERE service_id = 'new'`).Scan(&count))
 	require.Equal(t, 2, count)
 }
+
+// Tokens from before the service_url column keep working for the service's current URL.
+func TestSQLiteMigrationsBindMCPOAuthTokensToTheServiceURL(t *testing.T) {
+	repoRoot := sqliteRepoRoot(t)
+	chdirAndRestore(t, copySQLiteMigrationsThrough(t, repoRoot, 38))
+	dbPath := filepath.Join(t.TempDir(), "upgrade-mcp-oauth.db")
+	opts := MigrationOptions{SQLiteDBPath: dbPath}
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+	db := openSQLiteDB(t, dbPath)
+	for _, id := range []string{"a", "b"} {
+		_, err := db.Exec(`INSERT INTO mcp_services (id, tenant_id, name, transport_type, url)
+			VALUES (?, 1, ?, 'sse', ?)`, id, id, "https://"+id+".example/mcp")
+		require.NoError(t, err)
+		_, err = db.Exec(`INSERT INTO mcp_oauth_tokens
+			(id, tenant_id, user_id, principal_type, principal_id, service_id, access_token)
+			VALUES (?, 1, 'u1', 'web_user', 'u1', ?, 'access')`, "token-"+id, id)
+		require.NoError(t, err)
+	}
+
+	chdirAndRestore(t, repoRoot)
+	require.NoError(t, RunMigrationsWithOptions("sqlite3://unused", opts))
+	for _, id := range []string{"a", "b"} {
+		var serviceURL string
+		require.NoError(t, db.QueryRow(
+			`SELECT service_url FROM mcp_oauth_tokens WHERE id = ?`, "token-"+id,
+		).Scan(&serviceURL))
+		require.Equal(t, "https://"+id+".example/mcp", serviceURL)
+	}
+}

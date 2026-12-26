@@ -134,6 +134,7 @@ func newOAuthLifecycleFixture(
 		PrincipalID:   principal.ID,
 		UserID:        principal.StorageID(),
 		ServiceID:     "svc-1",
+		ServiceURL:    server.URL,
 		AccessToken:   "old-access",
 		RefreshToken:  "old-refresh",
 		TokenType:     "Bearer",
@@ -141,7 +142,7 @@ func newOAuthLifecycleFixture(
 		UpdatedAt:     time.Now().Add(-time.Hour),
 	}
 	repo.tokens[fakeOAuthKey(7, principal, "svc-1")] = row
-	store := newDBTokenStore(repo, 7, principal, "svc-1")
+	store := newDBTokenStore(repo, 7, principal, "svc-1", server.URL)
 	runtime := newOAuthRuntime(repo, 7, principal, "svc-1", server.URL, transport.OAuthConfig{
 		ClientID:              "client-1",
 		AuthServerMetadataURL: server.URL + "/metadata",

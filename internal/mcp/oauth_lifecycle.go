@@ -193,10 +193,14 @@ func tokenStatus(token *types.MCPOAuthToken, now time.Time) OAuthAuthorizationSt
 	return status
 }
 
+func (r *oauthRuntime) storedToken(ctx context.Context) (*types.MCPOAuthToken, error) {
+	return tokenForService(ctx, r.repo, r.tenantID, r.principal, r.serviceID, r.baseURL)
+}
+
 // ensureFresh refreshes the stored token when it is about to expire, or always
 // with force. resourceMetadataURL is the one a 401 advertised, if any.
 func (r *oauthRuntime) ensureFresh(ctx context.Context, force bool, resourceMetadataURL string) error {
-	row, err := r.repo.GetTokenForPrincipal(ctx, r.tenantID, r.principal, r.serviceID)
+	row, err := r.storedToken(ctx)
 	if err != nil {
 		return fmt.Errorf("load MCP OAuth token: %w", err)
 	}
@@ -246,7 +250,7 @@ func (r *oauthRuntime) refreshWithLease(
 			return ctx.Err()
 		case <-time.After(oauthRefreshPoll):
 		}
-		current, err := r.repo.GetTokenForPrincipal(ctx, r.tenantID, r.principal, r.serviceID)
+		current, err := r.storedToken(ctx)
 		if err != nil {
 			return fmt.Errorf("reload MCP OAuth token after concurrent refresh: %w", err)
 		}
@@ -275,7 +279,7 @@ func (r *oauthRuntime) refreshAsLeaseOwner(
 		}
 	}()
 
-	current, err := r.repo.GetTokenForPrincipal(ctx, r.tenantID, r.principal, r.serviceID)
+	current, err := r.storedToken(ctx)
 	if err != nil {
 		return fmt.Errorf("reload MCP OAuth token before refresh: %w", err)
 	}

@@ -261,6 +261,7 @@ func (l *liveOAuthService) saveToken(t *testing.T, principal types.Principal, ac
 		PrincipalType: principal.Type,
 		PrincipalID:   principal.ID,
 		ServiceID:     l.service.ID,
+		ServiceURL:    *l.service.URL,
 		AccessToken:   accessToken,
 		TokenType:     "Bearer",
 		ExpiresAt:     time.Now().Add(time.Hour),

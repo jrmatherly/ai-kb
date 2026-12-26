@@ -143,7 +143,7 @@ func (r *mcpOAuthRepository) SaveTokenForPrincipal(ctx context.Context, token *t
 			},
 			DoUpdates: clause.AssignmentColumns([]string{
 				"user_id", "access_token", "refresh_token", "token_type",
-				"issuer", "token_endpoint", "expires_at", "updated_at",
+				"issuer", "token_endpoint", "service_url", "expires_at", "updated_at",
 			}),
 		}).
 		Create(token).Error

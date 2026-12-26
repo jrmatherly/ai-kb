@@ -103,6 +103,10 @@ type MCPOAuthToken struct {
 	// refresh for rows saved before migration 000119.
 	Issuer        string `json:"issuer" gorm:"type:text"`
 	TokenEndpoint string `json:"token_endpoint" gorm:"type:text"`
+	// ServiceURL is the MCP service URL the token was issued for. The service can
+	// be pointed at another server while a token is being saved, so a token is
+	// only used for a service that still has this URL.
+	ServiceURL string `json:"service_url" gorm:"type:text"`
 }
 
 // TableName pins the table name (see MCPOAuthClient.TableName); the default

@@ -68,7 +68,7 @@ func (m *OAuthManager) newHandler(
 	cfg := transport.OAuthConfig{
 		RedirectURI:           redirectURI,
 		Scopes:                service.AuthConfig.Scopes,
-		TokenStore:            newDBTokenStore(m.repo, tenantID, principal, service.ID),
+		TokenStore:            newDBTokenStore(m.repo, tenantID, principal, service.ID, *service.URL),
 		PKCEEnabled:           true,
 		AuthServerMetadataURL: service.AuthConfig.AuthServerMetadataURL,
 		HTTPClient:            secutils.NewSSRFSafeHTTPClient(httpCfg),
@@ -176,6 +176,7 @@ func (m *OAuthManager) StartAuthorization(
 		RedirectURI:      redirectURI,
 		Issuer:           metadata.Issuer,
 		TokenEndpoint:    metadata.TokenEndpoint,
+		ServiceURL:       *service.URL,
 		FrontendRedirect: frontendRedirect,
 	}); err != nil {
 		return "", "", fmt.Errorf("failed to persist authorization state: %w", err)
@@ -266,6 +267,9 @@ func (m *OAuthManager) CompleteAuthorization(
 	if err != nil {
 		return result, err
 	}
+	if st.ServiceURL != *service.URL {
+		return result, fmt.Errorf("token exchange refused: the service URL changed during authorization")
+	}
 	// Re-prime the expected state so the library's CSRF check passes after
 	// reconstructing the handler in this separate request.
 	h.SetExpectedState(state)
@@ -330,7 +334,14 @@ func (m *OAuthManager) IsAuthorizationAttemptComplete(
 func (m *OAuthManager) AuthorizationStatus(
 	ctx context.Context, tenantID uint64, principal types.Principal, serviceID string,
 ) (OAuthAuthorizationStatus, error) {
-	tok, err := m.repo.GetTokenForPrincipal(ctx, tenantID, principal, serviceID)
+	service, err := m.serviceRepo.GetByID(ctx, tenantID, serviceID)
+	if err != nil {
+		return OAuthAuthorizationStatus{}, err
+	}
+	if service == nil || service.URL == nil {
+		return tokenStatus(nil, time.Now()), nil
+	}
+	tok, err := tokenForService(ctx, m.repo, tenantID, principal, serviceID, *service.URL)
 	if err != nil {
 		return OAuthAuthorizationStatus{}, err
 	}
