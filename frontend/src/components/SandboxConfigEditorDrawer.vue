@@ -1616,18 +1616,9 @@ function collectNetworkPolicy(): SandboxNetworkPolicy {
           .filter((inject) => inject.header.trim())
           .map((inject) => ({
             header: inject.header.trim(),
-            // Re-attach the placeholder only while the server-side lookup key
-            // remains the identity under which this credential was loaded.
-            secret: isStoredNetworkSecretRecoverable(
-              inject,
-              inject.originalRule,
-              inject.originalHeader,
-              cubeRuleIdentity(rule),
-              inject.header,
-            )
-              && inject.secret === ''
-              ? secretPlaceholder
-              : inject.secret,
+            // Also for an edited rule: the server then asks for the secret
+            // again, while an empty one would silently erase it.
+            secret: inject.stored && inject.secret === '' ? secretPlaceholder : inject.secret,
             format: inject.format?.trim() || undefined,
           })),
     }))
@@ -1638,16 +1629,7 @@ function collectNetworkPolicy(): SandboxNetworkPolicy {
       for (const header of rule.headers) {
         const name = header.name.trim()
         if (!name) continue
-        headers[name] = isStoredNetworkSecretRecoverable(
-          header,
-          header.originalHost,
-          header.originalName,
-          rule.host,
-          header.name,
-        )
-          && header.value === ''
-          ? secretPlaceholder
-          : header.value
+        headers[name] = header.stored && header.value === '' ? secretPlaceholder : header.value
       }
       return { host: rule.host.trim(), headers }
     })

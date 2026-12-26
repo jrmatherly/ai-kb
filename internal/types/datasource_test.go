@@ -261,14 +261,33 @@ func TestCredentialsLeaveServer(t *testing.T) {
 	}
 }
 
-func TestCredentialsLeaveServerChecksSelectedFeeds(t *testing.T) {
-	settings := map[string]interface{}{"feed_urls": "https://a.example/1"}
+func TestCredentialsLeaveServerIgnoresRemovedFeeds(t *testing.T) {
+	feeds := func(url string) map[string]interface{} { return map[string]interface{}{"feed_urls": url} }
 	stored := DataSourceConfig{
-		Credentials: map[string]interface{}{"auth_headers": "A: b"}, Settings: settings,
+		Credentials: map[string]interface{}{"auth_headers": "A: b"}, Settings: feeds("https://b.example/1"),
 		ResourceIDs: []string{"https://a.example/1"},
 	}
-	next := DataSourceConfig{Settings: settings, ResourceIDs: []string{"https://b.example/1"}}
-	if !stored.CredentialsLeaveServer(next, ConnectorTypeRSS) {
-		t.Fatal("a sync fetches resource_ids as feed URLs, with the stored headers")
+	if !stored.CredentialsLeaveServer(DataSourceConfig{Settings: feeds("https://a.example/1")}, ConnectorTypeRSS) {
+		t.Fatal("a feed that is only still selected does not get the headers, so adding it back is a move")
+	}
+}
+
+func TestHasUnusableServer(t *testing.T) {
+	for _, tc := range []struct {
+		kind, key, address string
+		want               bool
+	}{
+		{ConnectorTypeRSS, "feed_urls", "https://a.example/1\nb.example/2", true},
+		{ConnectorTypeRSS, "feed_urls", "a.example:8080/1", true},
+		{ConnectorTypeRSS, "feed_urls", "https://a.example/1,http://b.example/2", false},
+		{ConnectorTypeRSS, "feed_urls", " https://a.example/my feed.xml \r\n\n", false},
+		{ConnectorTypeNotion, "base_url", "a.example", true},
+		{ConnectorTypeNotion, "base_url", "", false},
+		{ConnectorTypeConfluence, "base_url", "a.example/wiki", false},
+	} {
+		c := DataSourceConfig{Settings: map[string]interface{}{tc.key: tc.address}}
+		if got := c.HasUnusableServer(tc.kind); got != tc.want {
+			t.Errorf("HasUnusableServer(%s, %q) = %v, want %v", tc.kind, tc.address, got, tc.want)
+		}
 	}
 }

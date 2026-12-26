@@ -130,7 +130,7 @@
         <div class="form-item">
           <label class="form-label required">{{ t('mcpServiceDialog.serviceUrl') }}</label>
           <t-input v-model="formData.url" :placeholder="t('mcpServiceDialog.serviceUrlPlaceholder')" />
-          <p v-if="serverChanged && credentialMeta.api_key?.configured" class="form-desc" role="status">{{ t('mcpServiceDialog.serverChangedHint') }}</p>
+          <p v-if="serverChanged && (credentialMeta.api_key?.configured || formData.auth_config.auth_type === 'api_key')" class="form-desc" role="status">{{ t('mcpServiceDialog.serverChangedHint') }}</p>
           <p v-if="serverChanged && formData.headers.length" class="form-desc" role="status">{{ t('mcpServiceDialog.headersMoveHint') }}</p>
         </div>
 
@@ -254,15 +254,14 @@
           </div>
 
           <CredentialResource
-            v-if="mode === 'edit' && currentService?.id && !serverChanged"
+            v-if="mode === 'edit' && currentService?.id && !serverChanged && !keyUnsaved"
             :api="credentialApi"
             :fields="credentialFields"
             :meta="credentialMeta"
           />
           <div v-else class="form-item">
-            <label class="form-label" for="mcp-service-secret">{{ t('mcpServiceDialog.credentialValue', 'Secret / Token') }}</label>
+            <label class="form-label">{{ t('mcpServiceDialog.credentialValue', 'Secret / Token') }}</label>
             <t-input
-              id="mcp-service-secret"
               v-model="formData.auth_config.api_key"
               type="password"
               autocomplete="new-password"
@@ -420,6 +419,8 @@ const serverChanged = computed(() => {
     return false // an unfinished URL cannot be saved
   }
 })
+// The new address is saved, but the key typed for it was refused.
+const keyUnsaved = ref(false)
 const step = ref(0)
 const metadataBusy = ref(false)
 const toolsSynced = ref(false)
@@ -854,6 +855,7 @@ watch(
     usageGeneration++
     generatingUsage.value = false
     savedService.value = service
+    keyUnsaved.value = false
     step.value = service?.id ? (props.initialStep ?? 0) : 0
     toolsSynced.value = false
     // Also reset the code import area, so pasted content/errors left from the previous service do not drift into the new form
@@ -956,20 +958,21 @@ async function saveConnection(): Promise<MCPService | null> {
     const id = currentService.value?.id
     // Read before the save: afterwards the saved URL is the new one.
     const { auth_type: authType, api_key: typed } = formData.value.auth_config
-    const secret = serverChanged.value && authType === 'api_key' ? typed.trim() : ''
+    const secret = (serverChanged.value || keyUnsaved.value) && authType === 'api_key' ? typed.trim() : ''
     let saved = id ? await updateMCPService(id, buildPayload(false)) : await createMCPService(buildPayload(true))
     if (id && secret) {
       try {
         saved = { ...saved, credentials: (await putMCPCredentials(id, { api_key: secret })).fields }
         formData.value.auth_config.api_key = ''
-      } catch {
-        // The address is saved; the credential card is back for another try.
+      } catch (error: any) {
         savedService.value = saved
+        keyUnsaved.value = true
         emit('created', saved)
-        MessagePlugin.error(t('credential.saveFailed'))
+        MessagePlugin.error(t('mcpServiceDialog.toasts.keyNotStored', { reason: error?.message || '' }))
         return null
       }
     }
+    keyUnsaved.value = false
     savedService.value = saved
     emit('created', saved)
     return saved

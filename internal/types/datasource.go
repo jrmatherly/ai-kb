@@ -3,11 +3,11 @@ package types
 import (
 	"encoding/json"
 	"log"
+	"net/url"
 	"path"
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jrmatherly/ai-kb/internal/utils"
@@ -286,8 +286,12 @@ func (c *DataSourceConfig) credentialServers(connectorType string) []string {
 		if feeds == "" {
 			feeds = value(c.Credentials, "feed_urls") // older rows
 		}
-		servers := strings.FieldsFunc(feeds, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
-		return append(servers, c.ResourceIDs...) // a sync fetches the selected feeds by these
+		// Split as the connector does (feedURLList): a feed URL may hold a space.
+		servers := strings.FieldsFunc(feeds, func(r rune) bool { return r == ',' || r == '\n' || r == '\r' })
+		for i := range servers {
+			servers[i] = strings.TrimSpace(servers[i])
+		}
+		return servers
 	case ConnectorTypeNotion:
 		return []string{value(c.Settings, "base_url")}
 	case ConnectorTypeConfluence:
@@ -300,18 +304,31 @@ func (c *DataSourceConfig) credentialServers(connectorType string) []string {
 	}
 }
 
+// withScheme reads an address as Confluence does: without a scheme it is https.
+func withScheme(address string) string {
+	if address != "" && !strings.Contains(address, "://") {
+		return "https://" + address
+	}
+	return address
+}
+
+// HasUnusableServer reports whether an address in this config is one that the
+// connector refuses to call.
+func (c *DataSourceConfig) HasUnusableServer(connectorType string) bool {
+	return slices.ContainsFunc(c.credentialServers(connectorType), func(address string) bool {
+		if connectorType == ConnectorTypeConfluence {
+			address = withScheme(address)
+		}
+		u, err := url.Parse(address)
+		return address != "" && (err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https"))
+	})
+}
+
 // CredentialsLeaveServer reports whether next would send the credentials stored
 // in c to a scheme, host or port they do not go to today.
 func (c *DataSourceConfig) CredentialsLeaveServer(next DataSourceConfig, connectorType string) bool {
 	if !c.HasConfiguredCredentials(connectorType) {
 		return false
-	}
-	// Confluence reads an address without a scheme as https; the others refuse it.
-	withScheme := func(address string) string {
-		if address != "" && !strings.Contains(address, "://") {
-			return "https://" + address
-		}
-		return address
 	}
 	next.Credentials = c.Credentials
 	current := c.credentialServers(connectorType)

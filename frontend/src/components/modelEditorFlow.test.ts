@@ -1322,3 +1322,8 @@ test('opening the model editor refreshes its catalog candidates', async () => {
     assert.equal(f.catalogEvents[0], 'refresh')
   } finally { f.close() }
 })
+
+test('the credential card, which saves at once, is hidden while the server changes', () => {
+  assert.match(descriptor.template!.content, /<CredentialResource v-if="[^"]*&& !serverChanged"/,
+    'a key saved there belongs to the old server and is removed by the save that follows')
+})

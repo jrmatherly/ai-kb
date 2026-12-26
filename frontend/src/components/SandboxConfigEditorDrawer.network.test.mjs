@@ -114,13 +114,13 @@ test('injected header values are password inputs and survive an untouched edit',
   )
   assert.match(
     payloadBlock,
-    /isStoredNetworkSecretRecoverable\(\s*inject,\s*inject\.originalRule,\s*inject\.originalHeader,\s*cubeRuleIdentity\(rule\),\s*inject\.header,\s*\)[\s\S]*?inject\.secret === ''[\s\S]*?\? secretPlaceholder/,
-    'Cube payload preservation must use the shared recoverability decision',
+    /secret: inject\.stored && inject\.secret === '' \? secretPlaceholder : inject\.secret,/,
+    'an edited Cube rule must not erase its stored secret without the server refusing it',
   )
   assert.match(
     payloadBlock,
-    /isStoredNetworkSecretRecoverable\(\s*header,\s*header\.originalHost,\s*header\.originalName,\s*rule\.host,\s*header\.name,\s*\)[\s\S]*?header\.value === ''[\s\S]*?\? secretPlaceholder/,
-    'E2B payload preservation must use the shared recoverability decision',
+    /header\.stored && header\.value === '' \? secretPlaceholder : header\.value/,
+    'an edited E2B rule must not erase its stored secret without the server refusing it',
   )
   assert.match(
     templateBlock,

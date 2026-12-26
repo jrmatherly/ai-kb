@@ -5560,7 +5560,7 @@ export default {
     addTitle: 'Add MCP Service',
     addDesc: 'Connect an external MCP service so agents can call its tools.',
     editTitle: 'Edit MCP Service',
-    serverChangedHint: 'The saved credential stays with the old server and is removed when you save. Enter the one for the new server.',
+    serverChangedHint: 'A saved credential stays with the old server and is removed when you save. Enter the one for the new server.',
     headersMoveHint: 'The custom headers below are sent to the new server. Remove the ones it must not get.',
     basicSection: 'Basic',
     connectionSection: 'Connection',
@@ -5604,6 +5604,7 @@ export default {
     toasts: {
       updated: 'MCP service updated',
       updateFailed: 'Failed to update MCP service',
+      keyNotStored: 'The new address was saved, but its key was not. {reason}',
       authorized: 'Authorization succeeded',
       authorizeFailed: 'Failed to start authorization',
       revoked: 'Authorization revoked',
@@ -6960,6 +6961,8 @@ export default {
       feedUrls: 'Feed URLs',
       feedUrlsHint: 'One RSS / Atom feed URL per line; multiple feeds are supported.',
       feedServerAddedHint: 'The saved headers stay with the feed servers they were entered for and are removed when you save. Enter the headers again if the feeds need them; every feed gets them.',
+      feedUrlInvalid: 'A feed URL must start with http:// or https://: {url}',
+      feedsSavedWithoutHeaders: 'The feeds were saved, but the headers were not. Correct them and save again.',
       authHeaders: 'Custom headers (optional)',
       authHeadersHint: 'For private feeds. One per line in "Name: Value" form, e.g. Authorization: Bearer xxxx'
     },

@@ -28,7 +28,7 @@ const props = defineProps<{
 }>()
 
 const visible = defineModel<boolean>('visible', { default: false })
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: []; changed: [] }>()
 const { t } = useI18n()
 
 const isEdit = computed(() => !!props.dataSource)
@@ -161,8 +161,13 @@ function removeRssAuthHeader(idx: number) {
 // feed on another one is added (CredentialsLeaveServer in internal/types/datasource.go).
 const savedFeedOrigins = ref<string[]>([])
 
+// Splits as the connector does (feedURLList): a feed URL may hold a space.
+function splitFeedUrls(urls: unknown): string[] {
+  return String(urls || '').split(/[\n\r,]/).map(url => url.trim()).filter(Boolean)
+}
+
 function feedOrigins(urls: unknown): string[] {
-  return String(urls || '').split(/[\s,]+/).filter(url => URL.canParse(url)).map(url => new URL(url).origin)
+  return splitFeedUrls(urls).filter(url => URL.canParse(url)).map(url => new URL(url).origin)
 }
 
 const feedServerAdded = computed(() =>
@@ -1168,6 +1173,12 @@ function validateRssFeedUrls(): boolean {
     MessagePlugin.warning(`${t('datasource.field.feedUrls')} ${t('datasource.isRequired')}`)
     return false
   }
+  const invalid = splitFeedUrls(form.value.config.settings.feed_urls)
+    .find(url => !URL.canParse(url) || !['http:', 'https:'].includes(new URL(url).protocol))
+  if (invalid) {
+    MessagePlugin.warning(t('datasource.field.feedUrlInvalid', { url: invalid }))
+    return false
+  }
   return true
 }
 
@@ -1309,6 +1320,10 @@ async function handleSubmit() {
         credentialsConfigured.value = false
       }
       if (!await commitCredentialsIfNeeded(id)) {
+        if (settingsFirst) {
+          emit('changed')
+          MessagePlugin.warning(t('datasource.field.feedsSavedWithoutHeaders'))
+        }
         submitting.value = false
         return
       }

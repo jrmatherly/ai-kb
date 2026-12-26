@@ -341,7 +341,8 @@
 
           <!--
             Secret extra fields the vendor declares (the SecretKey of LKEAP / Volcano Engine Rerank and so on):
-            create mode writes them to app_secret; edit mode manages them through the CredentialResource card above.
+            create mode, and an edit that moves the model to another server, write them to app_secret; any other edit
+            uses the CredentialResource card above.
           -->
           <div v-if="secretExtraField && (!isEdit || serverChanged) && formData.provider !== 'weknoracloud'" class="form-item">
             <label class="form-label" :class="{ required: secretExtraField.required }">{{ extraFieldDisplayLabel(secretExtraField) }}</label>

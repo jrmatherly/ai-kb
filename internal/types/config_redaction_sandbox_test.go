@@ -421,3 +421,69 @@ func TestMergeSandboxConfigForUpdateKeepsSecretsWithTheirDestination(t *testing.
 	}
 	require.Equal(t, "new", mustMergeSandbox(t, next, stored()).Cube.APIKey)
 }
+
+// Every field that decides where a secret goes binds it, for each backend.
+func TestMergeSandboxConfigForUpdateBindsSecretsToEveryAddressField(t *testing.T) {
+	cube := func() *TenantSandboxConfig {
+		return &TenantSandboxConfig{
+			SandboxType: "cube",
+			Cube:        &CubeSandboxConfig{APIURL: "https://old.example", SandboxDomain: "old.example", APIKey: "key"},
+			Network: &SandboxNetworkPolicy{CubeRules: []CubeEgressRule{{
+				Name: "one", Scheme: "https", SNI: "old.example", Host: "old.example", Methods: []string{"GET"},
+				Inject: []CubeHeaderInject{{Header: "X-Key", Secret: "header-secret"}},
+			}}},
+		}
+	}
+	e2b := func() *TenantSandboxConfig {
+		return &TenantSandboxConfig{
+			SandboxType: "e2b",
+			E2B:         &E2BSandboxConfig{APIURL: "https://old.example", SandboxDomain: "old.example", APIKey: "key"},
+		}
+	}
+	e2bRule := func() *TenantSandboxConfig {
+		return &TenantSandboxConfig{
+			SandboxType: "e2b",
+			E2B:         &E2BSandboxConfig{APIURL: "https://old.example"},
+			Network: &SandboxNetworkPolicy{E2BHostRules: []E2BHostRule{{
+				Host: "old.example", Headers: map[string]string{"X-Key": "header-secret"},
+			}}},
+		}
+	}
+	docker := func() *TenantSandboxConfig {
+		return &TenantSandboxConfig{
+			SandboxType: "docker",
+			Docker:      &DockerSandboxConfig{Host: "tcp://old.example:2376", TLSCertPath: "/old"},
+			EnvVars:     map[string]string{"TOKEN": "secret"},
+		}
+	}
+	for _, tc := range []struct {
+		name   string
+		stored func() *TenantSandboxConfig
+		edit   func(*TenantSandboxConfig)
+	}{
+		{"cube domain", cube, func(c *TenantSandboxConfig) { c.Cube.SandboxDomain = "new.example" }},
+		{"cube private endpoints", cube, func(c *TenantSandboxConfig) { c.AllowPrivateEndpoints = true }},
+		{"rule scheme", cube, func(c *TenantSandboxConfig) { c.Network.CubeRules[0].Scheme = "http" }},
+		{"rule SNI", cube, func(c *TenantSandboxConfig) { c.Network.CubeRules[0].SNI = "new.example" }},
+		{"rule method", cube, func(c *TenantSandboxConfig) { c.Network.CubeRules[0].Methods = []string{"POST"} }},
+		{"e2b address", e2b, func(c *TenantSandboxConfig) { c.E2B.APIURL = "https://new.example" }},
+		{"e2b address, empty key", e2b, func(c *TenantSandboxConfig) {
+			c.E2B.APIURL, c.E2B.APIKey = "https://new.example", ""
+		}},
+		{"e2b proxy", e2b, func(c *TenantSandboxConfig) { c.E2B.ProxyURL = "https://new.example" }},
+		{"e2b domain", e2b, func(c *TenantSandboxConfig) { c.E2B.SandboxDomain = "new.example" }},
+		{"e2b address, rule header", e2bRule, func(c *TenantSandboxConfig) { c.E2B.APIURL = "https://new.example" }},
+		{"e2b rule host", e2bRule, func(c *TenantSandboxConfig) { c.Network.E2BHostRules[0].Host = "new.example" }},
+		{"docker host", docker, func(c *TenantSandboxConfig) { c.Docker.Host = "tcp://new.example:2376" }},
+		{"docker certificates", docker, func(c *TenantSandboxConfig) { c.Docker.TLSCertPath = "/new" }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			next := SandboxConfigForResponse(tc.stored(), true)
+			require.Equal(t, tc.stored(), mustMergeSandbox(t, next, tc.stored()), "an unchanged form keeps its secrets")
+			next = SandboxConfigForResponse(tc.stored(), true)
+			tc.edit(next)
+			_, err := MergeSandboxConfigForUpdate(next, tc.stored())
+			require.Error(t, err)
+		})
+	}
+}

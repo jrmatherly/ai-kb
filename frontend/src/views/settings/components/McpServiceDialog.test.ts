@@ -161,7 +161,7 @@ test('a new server gets the key typed for it, after its address is saved', async
   } finally { f.close() }
 })
 
-test('a refused key leaves the saved address and the credential card', async () => {
+test('a refused key stays in the form and is sent again', async () => {
   const f = fixture()
   try {
     f.vm.formRef = { validate: async () => true, clearValidate() {} }
@@ -172,5 +172,14 @@ test('a refused key leaves the saved address and the credential card', async () 
     assert.equal(f.vm.serverChanged, false)
     assert.equal(f.vm.currentService.url, 'https://other.example/mcp')
     assert.equal(f.vm.submitting, false)
+    f.vm.formData.auth_config.api_key = 'typed-key'
+    assert.ok(await f.vm.saveConnection())
+    assert.equal(f.credentials.at(-1)?.patch.api_key, 'typed-key')
+    assert.equal(f.vm.keyUnsaved, false)
   } finally { f.close() }
+})
+
+test('the credential card, which saves at once, is hidden while the server changes', () => {
+  assert.match(descriptor.template!.content, /<CredentialResource\s+v-if="[^"]*&& !serverChanged && !keyUnsaved"/,
+    'a key saved there belongs to the old server and is removed by the save that follows')
 })

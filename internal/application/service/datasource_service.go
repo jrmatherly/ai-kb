@@ -200,10 +200,11 @@ func (s *DataSourceService) UpdateDataSource(
 	changedFields := []string{"settings"}
 
 	// Credentials NEVER flow through this endpoint - they live behind the
-	// /credentials subresource. Force-preserve the stored credentials map
-	// regardless of what the body says. Log a warning if a stale caller
-	// passes one so we can spot them and migrate later. Non-credential
-	// fields of Config (Type / ResourceIDs / Settings) flow through.
+	// /credentials subresource. Keep the stored credentials map, whatever the
+	// body says, unless the new settings would send it to another server. Log a
+	// warning if a stale caller passes one so we can spot them and migrate
+	// later. Non-credential fields of Config (Type / ResourceIDs / Settings)
+	// flow through.
 	var mergedCfg, existingParsedCfg *types.DataSourceConfig
 	if len(ds.Config) > 0 {
 		incomingCfg, parseIncErr := ds.ParseConfig()
@@ -218,6 +219,11 @@ func (s *DataSourceService) UpdateDataSource(
 			merged.Credentials = nil
 			if existingCfg != nil {
 				if existingCfg.CredentialsLeaveServer(merged, ds.Type) {
+					// A typo must not cost the credentials.
+					if merged.HasUnusableServer(ds.Type) {
+						return nil, apperrors.NewBadRequestError(
+							"every server or feed address must start with http:// or https://")
+					}
 					changedFields = append(changedFields, "credentials")
 				} else {
 					merged.Credentials = existingCfg.Credentials

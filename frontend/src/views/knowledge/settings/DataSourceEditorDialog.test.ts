@@ -741,3 +741,16 @@ test('a feed on a new server is saved before the headers entered for it', async 
     assert.deepEqual(plain(f.calls[2].args[1]), { auth_headers: 'X-Key: new' })
   } finally { f.close() }
 })
+
+test('a feed URL without a scheme is refused before anything is saved', async () => {
+  const f = await fixture({ type: 'rss', settings: { feed_urls: 'https://a.example/feed' } })
+  try {
+    for (const typo of ['b.example/feed', 'b.example:8080/feed']) {
+      f.vm.form.config.settings.feed_urls = `https://a.example/feed\n${typo}`
+      await f.vm.testConnection()
+      assert.equal(f.calls.length, 0, 'the saved headers would be lost')
+    }
+    f.vm.form.config.settings.feed_urls = 'https://a.example/my feed.xml'
+    assert.equal(f.vm.validateRssFeedUrls(), true)
+  } finally { f.close() }
+})

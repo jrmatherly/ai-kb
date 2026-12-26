@@ -389,3 +389,49 @@ func TestSavingAHiddenConnectionKeepsIt(t *testing.T) {
 	assert.Contains(t, home.received(), "Bearer "+workspaceKey)
 	assert.Contains(t, home.received(), "X-Team: rag")
 }
+
+// A caller that cannot see the headers and the spec keeps them with their
+// server, and does not carry them to another one.
+func TestHiddenModelHeadersStayWithTheirServer(t *testing.T) {
+	scoped := modelCaller{apiKey: true}
+	for _, tc := range []struct {
+		name string
+		body func(home, other string) gin.H
+		kept bool
+	}{
+		{"other path", func(home, _ string) gin.H {
+			return gin.H{"parameters": gin.H{"base_url": home + "/v2", "provider": "generic"}}
+		}, true},
+		{"parameters omitted", func(_, _ string) gin.H { return gin.H{"display_name": "New"} }, true},
+		{"other server", func(_, other string) gin.H {
+			return gin.H{"parameters": gin.H{"base_url": other + "/v1", "provider": "generic"}}
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			home, other := newRecordingServer(t), newRecordingServer(t)
+			m := storedModel("stored", home.URL+"/v1", workspaceKey, false)
+			m.Parameters.CustomHeaders = map[string]string{"X-Team": "rag"}
+			call := newModelRoutes(t, m)
+
+			rec := call(scoped, "PUT /models/stored", tc.body(home.URL, other.URL))
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			rec = call(modelCaller{}, "GET /models/stored", nil)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			assert.Equal(t, tc.kept, strings.Contains(rec.Body.String(), "X-Team"), rec.Body.String())
+		})
+	}
+}
+
+// With a blank base URL the vendor decides the server, so a new vendor is a move.
+func TestHiddenModelHeadersDoNotFollowAnotherVendor(t *testing.T) {
+	m := storedModel("stored", "", workspaceKey, false)
+	m.Parameters.Provider = "deepseek"
+	m.Parameters.CustomHeaders = map[string]string{"X-Team": "rag"}
+	call := newModelRoutes(t, m)
+
+	rec := call(modelCaller{apiKey: true}, "PUT /models/stored",
+		gin.H{"parameters": gin.H{"base_url": "", "provider": "moonshot"}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	rec = call(modelCaller{}, "GET /models/stored", nil)
+	assert.NotContains(t, rec.Body.String(), "X-Team")
+}

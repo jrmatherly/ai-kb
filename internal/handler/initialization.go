@@ -1952,6 +1952,7 @@ func (h *InitializationHandler) resolveTenantWeKnoraCloudCreds(ctx context.Conte
 // @Param        request  body      RemoteModelCheckRequest  true  "Model check request"
 // @Success      200      {object}  map[string]interface{}   "Check result"
 // @Failure      400      {object}  errors.ErrorResponse          "Invalid request parameters"
+// @Failure      403      {object}  errors.ErrorResponse          "Built-in model: system administrators only"
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @Router       /initialization/remote/check [post]
@@ -2012,6 +2013,7 @@ func (h *InitializationHandler) CheckRemoteModel(c *gin.Context) {
 // @Param        request  body      handler.ModelTestRequest  true  "Embedding test request"
 // @Success      200      {object}  map[string]interface{}  "Test result"
 // @Failure      400      {object}  errors.ErrorResponse         "Invalid request parameters"
+// @Failure      403      {object}  errors.ErrorResponse         "Built-in model: system administrators only"
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @Router       /initialization/embedding/test [post]
@@ -2210,6 +2212,7 @@ func (h *InitializationHandler) checkRerankModelConnection(
 // @Param        request  body      handler.ModelTestRequest  true  "Rerank check request"
 // @Success      200      {object}  map[string]interface{}  "Check result"
 // @Failure      400      {object}  errors.ErrorResponse         "Invalid request parameters"
+// @Failure      403      {object}  errors.ErrorResponse         "Built-in model: system administrators only"
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @Router       /initialization/rerank/check [post]
@@ -2278,6 +2281,7 @@ func (h *InitializationHandler) CheckRerankModel(c *gin.Context) {
 // @Param        request  body      handler.ModelTestRequest  true  "ASR check request"
 // @Success      200      {object}  map[string]interface{}  "Check result"
 // @Failure      400      {object}  errors.ErrorResponse         "Invalid request parameters"
+// @Failure      403      {object}  errors.ErrorResponse         "Built-in model: system administrators only"
 // @Security     Bearer
 // @Security     ApiKeyAuth
 // @Router       /initialization/asr/check [post]

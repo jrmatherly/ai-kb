@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -116,7 +117,7 @@ func (c *Connector) ListResources(
 }
 
 // FetchAll performs a full sync of the specified feeds (or all configured feeds
-// when resourceIDs is empty).
+// when resourceIDs names none of them).
 func (c *Connector) FetchAll(
 	ctx context.Context, config *types.DataSourceConfig, resourceIDs []string,
 ) ([]types.FetchedItem, error) {
@@ -187,10 +188,14 @@ func (c *Connector) walk(
 		return nil, nil, err
 	}
 
-	// Default to all configured feeds when no explicit selection was made.
-	feedURLs := resourceIDs
-	if len(feedURLs) == 0 {
-		feedURLs = cfg.feedURLList()
+	// The selection can still name a feed that was removed from the settings.
+	// Fetching it would send that server the headers entered for the others.
+	feedURLs := cfg.feedURLList()
+	selected := slices.DeleteFunc(slices.Clone(feedURLs), func(feedURL string) bool {
+		return !slices.Contains(resourceIDs, feedURL)
+	})
+	if len(selected) > 0 {
+		feedURLs = selected
 	}
 
 	cli := newClient(cfg.parseHeaders())

@@ -354,6 +354,7 @@ onBeforeUnmount(stopPolling)
       :kb-id="kbId"
       :data-source="editingDs"
       @saved="onEditorSaved"
+      @changed="loadList"
     />
 
     <DataSourceSyncLogs

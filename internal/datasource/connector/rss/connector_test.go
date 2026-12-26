@@ -479,3 +479,22 @@ func TestResolveItemKeepsRicherArticle(t *testing.T) {
 		t.Errorf("expected the article text to win over the feed summary, got: %q", content)
 	}
 }
+
+func TestConnector_FetchAll_SkipsRemovedFeed(t *testing.T) {
+	var removedHits atomic.Int32
+	removed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { removedHits.Add(1) }))
+	t.Cleanup(removed.Close)
+	f := newFakeFeed(t)
+
+	cfg := makeConfig(f.feedURL(), "X-Key: entered-for-the-new-server")
+	items, err := NewConnector().FetchAll(context.Background(), cfg, []string{removed.URL + "/feed.xml"})
+	if err != nil {
+		t.Fatalf("FetchAll: %v", err)
+	}
+	if len(items) == 0 {
+		t.Error("the configured feed was not fetched")
+	}
+	if removedHits.Load() != 0 {
+		t.Error("a feed that was removed from the settings received a request")
+	}
+}

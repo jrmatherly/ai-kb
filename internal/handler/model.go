@@ -795,21 +795,17 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 		return
 	}
 
+	// GET hides the connection from this caller, so what it leaves out is that
+	// answer sent back, not an edit. It still does not follow a move.
+	keepOmitted := !dto.CanViewIntegrationSecrets(ctx) && (!model.IsBuiltin || !types.IsSystemAdminFromContext(ctx))
 	if req.Parameters == nil {
 		// Omitted means unchanged. Zero parameters would erase the connection.
 		current := model.Parameters
+		current.CustomHeaders, current.Spec = nil, nil // filled in below
 		req.Parameters = &current
-	} else if req.Parameters.BaseURL == "" && !dto.CanViewIntegrationSecrets(ctx) &&
-		(!model.IsBuiltin || !types.IsSystemAdminFromContext(ctx)) {
-		// GET hides the connection from this caller, so a blank one is that
-		// answer sent back, not a move to the vendor's default server.
+		keepOmitted = true
+	} else if keepOmitted && req.Parameters.BaseURL == "" {
 		req.Parameters.BaseURL = model.Parameters.BaseURL
-		if req.Parameters.CustomHeaders == nil {
-			req.Parameters.CustomHeaders = model.Parameters.CustomHeaders
-		}
-		if req.Parameters.Spec == nil {
-			req.Parameters.Spec = model.Parameters.Spec
-		}
 	}
 
 	// Update model fields if they are provided in the request
@@ -845,6 +841,15 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 	if effectiveType == "" {
 		effectiveType = model.Type
 	}
+	kept, dropped := parametersForServer(model, req.Parameters.Provider, req.Parameters.BaseURL, effectiveType)
+	if keepOmitted {
+		if req.Parameters.CustomHeaders == nil {
+			req.Parameters.CustomHeaders = kept.CustomHeaders
+		}
+		if req.Parameters.Spec == nil {
+			req.Parameters.Spec = kept.Spec
+		}
+	}
 	if err := validateCatalogParameters(effectiveName, effectiveType, req.Parameters); err != nil {
 		_ = c.Error(errors.NewBadRequestError(err.Error()))
 		return
@@ -856,7 +861,6 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 	// clobber a stored credential. Log a warning to spot stale callers.
 	// They do not follow the model to another server, where whoever edits it
 	// could read them.
-	kept, dropped := parametersForServer(model, req.Parameters.Provider, req.Parameters.BaseURL, effectiveType)
 	storedAPIKey := kept.APIKey
 	storedAppSecret := kept.AppSecret
 	if req.Parameters.APIKey != "" && req.Parameters.APIKey != storedAPIKey {

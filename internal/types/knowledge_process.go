@@ -34,7 +34,7 @@ type KnowledgeProcessOverrides struct {
 // included, so an address accepted here would receive them.
 func IsDocumentParserOption(key string) bool {
 	switch key {
-	case "pdf_force_scanned", "xlsx_first_row_as_header",
+	case "pdf_force_scanned", "xlsx_first_row_as_header", "anydoc_extract_images",
 		"mineru_enable_formula", "mineru_enable_table", "mineru_enable_ocr",
 		"mineru_parse_method", "mineru_language",
 		"mineru_cloud_enable_formula", "mineru_cloud_enable_table", "mineru_cloud_enable_ocr",

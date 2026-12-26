@@ -17,7 +17,8 @@ that introduced the CLI.
 ### Fixed
 - `model update` keeps the model's type and source, and `--api-key-stdin`
   stores the key (the server ignored it before). When `--base-url` moves to
-  another server, a warning says that the stored key was removed.
+  another server, a warning says that the stored key was removed. An older CLI
+  does not store the new key and reports success, so update it with the server.
 - Flag help no longer renders a referenced command as the flag's value name
   (`--kb`, `--chat-model`, `session resume` and `session stop`, `api`,
   `kb config set`, `model create`).

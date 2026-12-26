@@ -100,6 +100,12 @@ func TestUpdateDataSourceKeepsCredentialsWithTheirServer(t *testing.T) {
 			require.Positive(t, oldHits.Load())
 			require.True(t, configured())
 
+			if tc.kind != types.ConnectorTypeConfluence { // reads it as https
+				_, err = svc.UpdateDataSource(ctx, row(nil, tc.settings("feeds.example.test/x")))
+				require.ErrorContains(t, err, "http://")
+				require.True(t, configured(), "a typo must not cost the credentials")
+			}
+
 			_, err = svc.UpdateDataSource(ctx, row(nil, tc.settings(newURL)))
 			require.NoError(t, err, "nothing is left to check")
 			require.Zero(t, newHits.Load())

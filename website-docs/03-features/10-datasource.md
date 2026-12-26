@@ -269,7 +269,7 @@ Routes are registered in `RegisterDataSourceRoutes` in `internal/router/routes_i
 | `POST /api/v1/datasource` | Admin | Create a data source (check the KB belongs to the workspace, check the connector type, online Validate, persist, register the cron entry) |
 | `GET /api/v1/datasource?kb_id=` | Viewer | List the data sources of a knowledge base (with the latest SyncLog) |
 | `GET /api/v1/datasource/:id` | Viewer | Detail |
-| `PUT /api/v1/datasource/:id` | Admin | Update (credential fields are ignored; online validation runs only when the configuration actually changed and credentials exist; the cron entry is updated) |
+| `PUT /api/v1/datasource/:id` | Admin | Update (credential fields in the body are ignored; stored credentials are removed when the new settings would send them to another server; `type` cannot change; online validation runs only when the configuration actually changed and credentials exist; the cron entry is updated) |
 | `DELETE /api/v1/datasource/:id` | Admin | Soft delete, remove the cron entry, cancel pending and running SyncLogs |
 | `PUT /api/v1/datasource/:id/credentials` | Admin | Replace the credentials atomically (see [Credential encryption and storage](#credential-encryption-and-storage)) |
 | `DELETE /api/v1/datasource/:id/credentials/:field` | Admin | Clear the credentials (`field` accepts only `credentials`) |
