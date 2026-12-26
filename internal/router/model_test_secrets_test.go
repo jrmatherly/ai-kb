@@ -140,7 +140,7 @@ func newModelRoutes(t *testing.T, models ...*types.Model) func(modelCaller, stri
 	v1 := engine.Group("/api/v1")
 	v1.Use(g.apiKeyAuthorizer.Middleware())
 	RegisterInitializationRoutes(v1,
-		handler.NewInitializationHandler(cfg, nil, svc, nil, nil, nil, nil, nil, nil, nil), g)
+		handler.NewInitializationHandler(cfg, nil, svc, nil, nil, nil, nil, nil, nil), g)
 	RegisterModelRoutes(v1, handler.NewModelHandler(svc, nil), handler.NewModelCredentialsHandler(svc, nil), g)
 
 	return func(as modelCaller, path string, payload any) *httptest.ResponseRecorder {
@@ -434,4 +434,9 @@ func TestHiddenModelHeadersDoNotFollowAnotherVendor(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	rec = call(modelCaller{}, "GET /models/stored", nil)
 	assert.NotContains(t, rec.Body.String(), "X-Team")
+}
+
+func TestMultimodalTestRouteIsGone(t *testing.T) {
+	rec := newModelRoutes(t)(modelCaller{systemAdmin: true}, "/initialization/multimodal/test", gin.H{})
+	assert.Equal(t, http.StatusNotFound, rec.Code, rec.Body.String())
 }

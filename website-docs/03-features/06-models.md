@@ -436,7 +436,7 @@ Two mechanisms, both holding credentials on the server and never returning plain
    - `POST /initialization/embedding/test` for embedding (`TestEmbeddingModel`)
    - `POST /initialization/rerank/check` for rerank (`CheckRerankModel`)
    - `POST /initialization/asr/check` for ASR (`CheckASRModel`)
-   - `POST /initialization/multimodal/test` for reading a test image with the document reader (`TestMultimodalFunction`); it does not call the vision model
+   - Storage has its own checks: `POST /system/storage-engine-check` and the storage backend tests
 
    The `ModelTestRequest` body may carry a `modelId`: `fillSecretsFromStoredModel` fills a missing `APIKey` / `AppSecret`, `extraConfig` and `spec` from the stored model (decrypted), so the frontend neither needs nor can obtain the plaintext key. A stored secret is only used while the base URL keeps the scheme, host and port it was saved with; a test against another server needs the credentials for that server in the request. Saving follows the same rule: `PUT /models/:id` removes the stored credentials when the server changes, and the audit row names them. LKEAP rerank always calls Tencent's fixed host, so switching a reranker to or from LKEAP counts as another server too. Built-in models can only be tested by system administrators. `buildTestModel` turns the request into a temporary `*types.Model` that is **never persisted** and shares the `ConfigFromModel` mapping with the production path.
 

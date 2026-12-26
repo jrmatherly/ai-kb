@@ -31,7 +31,7 @@ All notable changes to this project will be documented in this file.
 - **FIXED**: The knowledge base setup (`POST /initialization/initialize/:kbId`) no longer registers another copy of the rerank model on every run. It reuses the workspace's own model with the same name, URL and key.
 - **FIXED**: A vision model that refuses an image no longer answers without it. Before, the server resent only the text, and invented image descriptions could be stored with documents and chat messages. Such an image now stays without a description, the error is in the document's processing trace, and the document still completes. Check knowledge bases whose vision model cannot read images, choose another model and parse their documents again. Ordinary chat still falls back to text. Adopted in part from Tencent/WeKnora@175747df9.
 - **FIXED**: "Test connection" for a vision model sends a small picture and shows what the model says about it. Before, it sent only text and reported a model that cannot read images as connected. `POST /initialization/remote/check` does this for `"modelType":"VLLM"`; without it the chat check runs as before. Adopted in part from Tencent/WeKnora@db548e054.
-- **BREAKING**: Go SDK: `TestMultimodalFunction` takes the file name and content of the test image and sends the form that the server reads. Before, the server refused every call.
+- **BREAKING**: `POST /initialization/multimodal/test` and the Go SDK's `TestMultimodalFunction` are removed. The endpoint reported success without calling the vision model or the storage. Use `POST /initialization/remote/check` with `"modelType":"VLLM"` for the model and `POST /system/storage-engine-check` for the storage.
 
 ### Changes
 

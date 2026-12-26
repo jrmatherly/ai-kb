@@ -362,18 +362,6 @@ curl -X POST $BASE/api/v1/initialization/remote/check -H "Authorization: Bearer 
   -H 'Content-Type: application/json' -d '{"modelName":"gpt-4o-mini","baseUrl":"https://api.openai.com/v1","apiKey":"sk-..."}'
 ```
 
-### POST /api/v1/initialization/multimodal/test
-
-Purpose: send a test image through the document reader. The vision model and storage fields are required, but the server calls neither, and `caption` and `ocr` are empty. Permission: Admin+. multipart fields: `image` (required), `vlm_model`, `vlm_base_url` (required), `vlm_api_key`, `vlm_interface_type`, `storage_type` (`cos|minio`, required) with the matching `cos_*`/`minio_*` fields, `chunk_size` and `chunk_overlap` (required), `separators`.
-
-Response: 200 `{"success":true,"data":{"success","caption","ocr","processing_time"}}`
-
-```bash
-curl -X POST $BASE/api/v1/initialization/multimodal/test -H "Authorization: Bearer $TOKEN" \
-  -F 'image=@demo.png' -F 'vlm_model=qwen-vl' -F 'vlm_base_url=http://x' \
-  -F 'storage_type=minio' -F 'minio_bucket_name=images' -F 'chunk_size=512' -F 'chunk_overlap=50'
-```
-
 ### POST /api/v1/initialization/extract/text-relation
 
 Purpose: test graph extraction on text. Permission: Admin+. Body: `text` (required, at most 5000 characters), `tags` (required, at least one), `model_id` (required).
