@@ -353,6 +353,12 @@ func TestRerankWireFormatPerVendor(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			up := newUpstream(t)
+			if tc.provider == "weknoracloud" {
+				// Its credentials only go to the cloud's own address.
+				require.NoError(t, modelruntime.ApplyOverlay(
+					[]byte(`{"providers":{"weknoracloud":{"base_urls":{"rerank":"`+up.url+`"}}}}`), ""))
+				t.Cleanup(func() { require.NoError(t, modelruntime.Reload([]byte(`{}`), "")) })
+			}
 			docs := tc.docs
 			if docs == nil {
 				docs = three

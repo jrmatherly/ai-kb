@@ -346,7 +346,7 @@ The body is always a `ModelTestRequest`:
 | `dimension` / `supportsDimensionOverride` | int / bool | No | Embedding dimension; whether the dimension is sent in the request |
 | `customHeaders` / `extraConfig` | map | No | Extensions |
 | `spec` | object | No | Per-row catalog override, same shape as the model's `parameters.spec` |
-| `modelId` | string | No | ID of a stored model: secrets, `extraConfig` and `spec` missing from the request are filled in from that model |
+| `modelId` | string | No | ID of a stored model: secrets, `extraConfig` and `spec` missing from the request are filled in from that model. Stored secrets are only used when `baseUrl` has the scheme, host and port of the stored base URL; otherwise, if the model has stored secrets and the request has neither `apiKey` nor `appSecret`, it gets 400. A built-in model gets 403 unless the caller is a system administrator |
 
 | Endpoint | Purpose | Response data |
 | --- | --- | --- |

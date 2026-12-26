@@ -8,6 +8,7 @@ import (
 	"github.com/jrmatherly/ai-kb/internal/models"
 	"github.com/jrmatherly/ai-kb/internal/models/api"
 	"github.com/jrmatherly/ai-kb/internal/types"
+	secutils "github.com/jrmatherly/ai-kb/internal/utils"
 )
 
 // AuthStyle names how a vendor expects credentials.
@@ -208,8 +209,11 @@ type Definition struct {
 	Validate func(cfg *Config) error
 	// Headers are static headers sent on every request (vendor betas).
 	Headers map[string]string
+	// DeploymentHeaders come from config/models.json and may carry secrets, so
+	// like DefaultAPIKey they are only sent to the vendor's own origins.
+	DeploymentHeaders map[string]string
 	// DefaultAPIKey is a deployment-level key from config/models.json used
-	// when the model row stores none.
+	// when the model row stores none and points at one of the vendor's origins.
 	DefaultAPIKey string
 }
 
@@ -237,6 +241,18 @@ func (v *Definition) GetDefaultURL(modelType types.ModelType) string {
 		return url
 	}
 	return ""
+}
+
+// OwnsURL reports whether rawURL is on the origin of one of the vendor's
+// configured endpoints. Secrets that belong to the vendor rather than to the
+// model row must not be sent anywhere else.
+func (v *Definition) OwnsURL(rawURL string) bool {
+	for _, own := range v.DefaultBaseURLs {
+		if secutils.SameHTTPOrigin(own, rawURL) {
+			return true
+		}
+	}
+	return false
 }
 
 // SupportsType reports whether the vendor lists the model type.

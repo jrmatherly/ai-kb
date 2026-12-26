@@ -12,6 +12,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jrmatherly/ai-kb/internal/logger"
+	"github.com/jrmatherly/ai-kb/internal/models/providers"
+	modelruntime "github.com/jrmatherly/ai-kb/internal/models/runtime"
 	"github.com/jrmatherly/ai-kb/internal/models/utils"
 )
 
@@ -39,6 +41,9 @@ func NewWeKnoraCloudVLM(config *Config) (*WeKnoraCloudVLM, error) {
 	baseURL := strings.TrimRight(config.BaseURL, "/")
 	if err := validateVLMBaseURL(baseURL); err != nil {
 		return nil, err
+	}
+	if cloud, ok := modelruntime.Get(providers.WeKnoraCloudID); !ok || !cloud.OwnsURL(baseURL) {
+		return nil, fmt.Errorf("WeKnoraCloud VLM: credentials are only sent to the provider's own address")
 	}
 	remoteModelName := ""
 	if config.Extra != nil {

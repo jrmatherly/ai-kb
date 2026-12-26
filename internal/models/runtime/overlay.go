@@ -221,7 +221,7 @@ func applyOverlayProvider(v *Provider, p OverlayProvider, baseDir string) error 
 		for k, val := range p.Headers {
 			headers[k] = interpolateEnv(val)
 		}
-		v.Headers = headers
+		v.DeploymentHeaders = headers
 	}
 	if p.Auth != "" {
 		v.Auth = p.Auth

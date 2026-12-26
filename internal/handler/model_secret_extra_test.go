@@ -68,6 +68,7 @@ func storedSecretExtraModel() *types.Model {
 		Source: types.ModelSourceRemote,
 		Parameters: types.ModelParameters{
 			Provider: secretExtraProvider,
+			BaseURL:  "https://rerank.example/v1",
 			APIKey:   "AKID-public-id",
 			ExtraConfig: map[string]string{
 				"secret_key": "cam-secret-stored",
@@ -197,13 +198,14 @@ func TestFillSecretsFromStoredModel_FillsRedactedSecretExtra(t *testing.T) {
 	}
 	req := &ModelTestRequest{
 		ModelID:     "m-rerank",
+		BaseURL:     stored.Parameters.BaseURL,
 		Provider:    secretExtraProvider,
 		APIKey:      "AKID-typed-by-user",
 		AppSecret:   "unused",
 		ExtraConfig: map[string]string{"region": "ap-beijing"},
 	}
 
-	h.fillSecretsFromStoredModel(context.Background(), req)
+	require.NoError(t, h.fillSecretsFromStoredModel(context.Background(), req, types.ModelTypeRerank))
 
 	assert.Equal(t, "cam-secret-stored", req.ExtraConfig["secret_key"])
 	assert.Equal(t, "ap-beijing", req.ExtraConfig["region"])
@@ -222,11 +224,12 @@ func TestFillSecretsFromStoredModel_SkipsSecretExtraOfAnotherVendor(t *testing.T
 	}
 	req := &ModelTestRequest{
 		ModelID:     "m-rerank",
+		BaseURL:     stored.Parameters.BaseURL,
 		Provider:    plainExtraProvider,
 		ExtraConfig: map[string]string{"api": "openai_completions"},
 	}
 
-	h.fillSecretsFromStoredModel(context.Background(), req)
+	require.NoError(t, h.fillSecretsFromStoredModel(context.Background(), req, types.ModelTypeRerank))
 
 	assert.NotContains(t, req.ExtraConfig, "secret_key")
 	assert.Equal(t, "AKID-public-id", req.APIKey, "the api_key still comes from the stored row")

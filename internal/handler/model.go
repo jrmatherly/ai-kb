@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -366,7 +367,10 @@ func redactedDebugConfig(config map[string]string) map[string]string {
 	return out
 }
 
-func modelDebugRequestPreview(model *types.Model, input string, documents []string, opts ModelDebugOptions, fileName string, fileSize int64) gin.H {
+func modelDebugRequestPreview(
+	ctx context.Context, model *types.Model, input string, documents []string,
+	opts ModelDebugOptions, fileName string, fileSize int64,
+) gin.H {
 	preview := gin.H{
 		"model_id":   model.ID,
 		"model_name": model.Name,
@@ -381,6 +385,9 @@ func modelDebugRequestPreview(model *types.Model, input string, documents []stri
 	}
 	if fileName != "" {
 		preview["file"] = gin.H{"name": fileName, "size": fileSize}
+	}
+	if model.IsBuiltin && !types.IsSystemAdminFromContext(ctx) {
+		return preview
 	}
 	if model.Parameters.ExtraConfig != nil {
 		preview["model_extra_config"] = redactedDebugConfig(model.Parameters.ExtraConfig)
@@ -553,7 +560,7 @@ func (h *ModelHandler) DebugModel(c *gin.Context) {
 		}
 	}
 
-	requestPreview := modelDebugRequestPreview(model, input, documents, opts, fileName, fileSize)
+	requestPreview := modelDebugRequestPreview(ctx, model, input, documents, opts, fileName, fileSize)
 	observations := gin.H{}
 
 	switch model.Type {

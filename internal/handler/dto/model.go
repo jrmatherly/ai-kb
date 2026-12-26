@@ -90,6 +90,22 @@ func redactedSecretPlaceholder(v string) bool {
 	return t == "" || strings.Trim(t, "*•·●") == ""
 }
 
+// WithoutSecretExtras returns extra without any value that some registered
+// vendor declares secret. The input is not changed.
+func WithoutSecretExtras(extra map[string]string) map[string]string {
+	secret := AllSecretExtraConfigKeys()
+	if len(secret) == 0 || len(extra) == 0 {
+		return extra
+	}
+	out := make(map[string]string, len(extra))
+	for k, v := range extra {
+		if !secret[k] {
+			out[k] = v
+		}
+	}
+	return out
+}
+
 // PreserveStoredSecretExtras merges the stored secret extra_config values
 // into an incoming map.
 //
@@ -276,15 +292,7 @@ func NewModelResponse(ctx context.Context, m *types.Model) *ModelResponse {
 	// credential just because its current vendor declares no secret field.
 	secretKeys := SecretExtraConfigKeys(m.Parameters.Provider, m.Parameters.BaseURL)
 	redactKeys := AllSecretExtraConfigKeys()
-	if len(redactKeys) > 0 && len(params.ExtraConfig) > 0 {
-		sanitized := make(map[string]string, len(params.ExtraConfig))
-		for k, v := range params.ExtraConfig {
-			if !redactKeys[k] {
-				sanitized[k] = v
-			}
-		}
-		params.ExtraConfig = sanitized
-	}
+	params.ExtraConfig = WithoutSecretExtras(params.ExtraConfig)
 	var creds map[string]CredentialFieldMetadata
 	if !m.IsBuiltin || canManageBuiltin {
 		creds = map[string]CredentialFieldMetadata{

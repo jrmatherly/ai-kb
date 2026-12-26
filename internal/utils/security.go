@@ -700,12 +700,31 @@ func DefaultSSRFSafeHTTPClientConfig() SSRFSafeHTTPClientConfig {
 // ErrSSRFRedirectBlocked is returned when a redirect target is blocked due to SSRF protection
 var ErrSSRFRedirectBlocked = fmt.Errorf("redirect blocked: target URL failed SSRF validation")
 
-// sameHTTPOrigin reports whether two URLs share scheme and host (port-aware).
+// SameHTTPOrigin reports whether two HTTP(S) URLs share scheme, host and port.
+// A URL that does not parse or names no host matches nothing.
+func SameHTTPOrigin(a, b string) bool {
+	ua, errA := url.Parse(strings.TrimSpace(a))
+	ub, errB := url.Parse(strings.TrimSpace(b))
+	return errA == nil && errB == nil && sameHTTPOrigin(ua, ub)
+}
+
 func sameHTTPOrigin(a, b *url.URL) bool {
-	if a == nil || b == nil {
+	if a == nil || b == nil || a.Hostname() == "" {
 		return false
 	}
-	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Host, b.Host)
+	return strings.EqualFold(a.Scheme, b.Scheme) && strings.EqualFold(a.Hostname(), b.Hostname()) &&
+		httpPort(a) == httpPort(b)
+}
+
+func httpPort(u *url.URL) string {
+	switch {
+	case u.Port() != "":
+		return u.Port()
+	case strings.EqualFold(u.Scheme, "https"):
+		return "443"
+	default:
+		return "80"
+	}
 }
 
 // stripRedirectSensitiveHeaders removes credentials that must not follow a

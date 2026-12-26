@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/jrmatherly/ai-kb/internal/models/api"
+	"github.com/jrmatherly/ai-kb/internal/models/api/tencentlkeap"
 	"github.com/jrmatherly/ai-kb/internal/models/providers"
 	"github.com/jrmatherly/ai-kb/internal/types"
 )
@@ -20,12 +21,32 @@ type Connection struct {
 	Client      *http.Client
 }
 
+// ProviderID is the vendor a model row resolves to: the named one in any
+// spelling, or for a legacy row without a name the one its URL points at.
+func ProviderID(provider, baseURL string) string {
+	return Default().selectProvider(provider, baseURL).ID
+}
+
+// ServerURL is the address a model row's credentials are sent to.
+func ServerURL(provider, baseURL string, kind types.ModelType) string {
+	v := Default().selectProvider(provider, baseURL)
+	if kind == types.ModelTypeRerank && v.RerankAPI == api.RerankTencentLKEAP {
+		// Its SDK calls a fixed host and ignores the row's base URL.
+		return "https://" + tencentlkeap.LKEAPRerankEndpoint
+	}
+	if strings.TrimSpace(baseURL) != "" {
+		return baseURL
+	}
+	return v.GetDefaultURL(kind)
+}
+
 // Endpoint assembles authentication, headers and vendor endpoint routing for
 // every capability. Protocol clients receive the result without knowing vendors.
 func (r *Resolved) Endpoint(kind types.ModelType, c Connection) (api.Endpoint, error) {
 	v := r.Vendor
 	creds := c.Credentials
-	if creds.APIKey == "" {
+	ownURL := v.OwnsURL(r.BaseURL)
+	if creds.APIKey == "" && ownURL {
 		creds.APIKey = v.DefaultAPIKey
 	}
 	protocol := v.API
@@ -34,6 +55,10 @@ func (r *Resolved) Endpoint(kind types.ModelType, c Connection) (api.Endpoint, e
 		protocol, label = r.API, "provider"
 	}
 	if v.AuthStyleFor(protocol) == providers.AuthSigned {
+		if !ownURL {
+			return api.Endpoint{}, fmt.Errorf(
+				"%s %s: credentials are only sent to the provider's own address", v.Name, label)
+		}
 		if creds.AppID == "" {
 			return api.Endpoint{}, fmt.Errorf("%s %s: AppID is required", v.Name, label)
 		}
@@ -44,12 +69,17 @@ func (r *Resolved) Endpoint(kind types.ModelType, c Connection) (api.Endpoint, e
 		(kind == types.ModelTypeKnowledgeQA || kind == types.ModelTypeVLLM) && strings.TrimSpace(creds.APIKey) == "" {
 		return api.Endpoint{}, fmt.Errorf("%s provider: API key is required", v.Name)
 	}
-	headers := make(map[string]string, len(v.Headers)+len(c.Headers))
-	for k, val := range v.Headers {
-		headers[k] = val
+	layers := []map[string]string{v.Headers, c.Headers}
+	if ownURL {
+		layers = []map[string]string{v.Headers, v.DeploymentHeaders, c.Headers}
 	}
-	for k, val := range c.Headers {
-		headers[k] = val
+	headers := map[string]string{}
+	for _, layer := range layers {
+		for k, val := range layer {
+			// Canonical, so that a later layer replaces an earlier one's
+			// header whatever its spelling.
+			headers[http.CanonicalHeaderKey(k)] = val
+		}
 	}
 	ep := api.Endpoint{
 		BaseURL: r.BaseURL, Model: r.RemoteModel, ModelID: c.ModelID,

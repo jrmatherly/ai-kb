@@ -79,3 +79,24 @@ func TestSSRFSafeClientSameOriginOnlyBlocksCrossOriginRedirect(t *testing.T) {
 		t.Fatal("cross-origin redirect target was reached")
 	}
 }
+
+func TestSameHTTPOrigin(t *testing.T) {
+	const base = "https://models.example/v1"
+	for other, want := range map[string]bool{
+		"https://MODELS.example:443/v2?x=1":             true,
+		"http://models.example/v1":                      false,
+		"https://models.example:8443/v1":                false,
+		"https://models.example@other.example/v1":       false,
+		"https://models.example.other.example/v1":       false,
+		"https://other.example/#https://models.example": false,
+		"models.example/v1":                             false,
+		"":                                              false,
+	} {
+		if got := SameHTTPOrigin(base, other); got != want {
+			t.Errorf("SameHTTPOrigin(%q, %q) = %v, want %v", base, other, got, want)
+		}
+	}
+	if SameHTTPOrigin("", "") || SameHTTPOrigin("https://", "https://") {
+		t.Error("URLs without a host must not match")
+	}
+}

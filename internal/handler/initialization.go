@@ -31,6 +31,7 @@ import (
 	"github.com/jrmatherly/ai-kb/internal/models/embedding"
 	"github.com/jrmatherly/ai-kb/internal/models/providers"
 	"github.com/jrmatherly/ai-kb/internal/models/rerank"
+	modelruntime "github.com/jrmatherly/ai-kb/internal/models/runtime"
 	"github.com/jrmatherly/ai-kb/internal/models/utils/ollama"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/jrmatherly/ai-kb/internal/types/interfaces"
@@ -1760,9 +1761,10 @@ type ModelTestRequest struct {
 	// record before assembling the test client. This lets the "Test
 	// connection" button work on existing models without making the
 	// frontend reload - and ship - the plaintext API key. Other fields
-	// (BaseURL, ModelName, etc.) on this request still override the
-	// stored values, so a user can validate a new endpoint against the
-	// existing credentials in one click.
+	// (ModelName, Provider, etc.) on this request still override the
+	// stored values. Stored secrets are only used while BaseURL stays on
+	// the stored server (scheme, host and port); built-in models can only
+	// be tested by system administrators.
 	ModelID string `json:"modelId,omitempty"`
 }
 
@@ -1777,9 +1779,16 @@ type ModelTestRequest struct {
 // actively typing a new key they want to verify. Missing or inaccessible
 // model is treated as a no-op (the connection test will fail downstream
 // with a clearer "missing apiKey" error than we could produce here).
-func (h *InitializationHandler) fillSecretsFromStoredModel(ctx context.Context, req *ModelTestRequest) {
+//
+// The caller picks the server, so a stored secret is only filled in when the
+// request stays on the server it was saved for. Otherwise the test would hand
+// out a key that the API never returns, and for a built-in model one that
+// belongs to the platform rather than to the caller's workspace.
+func (h *InitializationHandler) fillSecretsFromStoredModel(
+	ctx context.Context, req *ModelTestRequest, testType types.ModelType,
+) error {
 	if req == nil || req.ModelID == "" {
-		return
+		return nil
 	}
 	// A request that already carries every secret needs no lookup - but a
 	// secret stored in extra_config (LKEAP / Volcengine secret_key) is
@@ -1787,32 +1796,49 @@ func (h *InitializationHandler) fillSecretsFromStoredModel(ctx context.Context, 
 	// complete.
 	if req.APIKey != "" && req.AppSecret != "" && req.ExtraConfig != nil && req.Spec != nil &&
 		dto.HasAllSecretExtras(req.Provider, req.BaseURL, req.ExtraConfig) {
-		return
+		return nil
 	}
 	stored, err := h.modelService.GetModelByID(ctx, req.ModelID)
 	if err != nil || stored == nil {
 		logger.Warnf(ctx, "test-connection: stored model %s not found, leaving secrets empty: %v",
 			utils.SanitizeForLog(req.ModelID), err)
-		return
+		return nil
 	}
-	if req.Spec == nil && req.Provider == stored.Parameters.Provider {
-		req.Spec = stored.Parameters.Spec
+	if stored.IsBuiltin && !types.IsSystemAdminFromContext(ctx) {
+		return errors.NewForbiddenError("Only system administrators can test built-in models")
+	}
+	params := stored.Parameters
+	if !utils.SameHTTPOrigin(
+		modelruntime.ServerURL(params.Provider, params.BaseURL, stored.Type),
+		modelruntime.ServerURL(req.Provider, req.BaseURL, testType),
+	) {
+		plainExtras := dto.WithoutSecretExtras(params.ExtraConfig)
+		hasSecret := params.APIKey != "" || params.AppSecret != "" || len(plainExtras) < len(params.ExtraConfig)
+		if hasSecret && req.APIKey == "" && req.AppSecret == "" {
+			return errors.NewBadRequestError("The stored credentials are only sent to the server they were saved " +
+				"for. Save the new base URL first, then test the connection")
+		}
+		params.APIKey, params.AppSecret, params.ExtraConfig = "", "", plainExtras
+	}
+	if req.Spec == nil && req.Provider == params.Provider {
+		req.Spec = params.Spec
 	}
 	if req.APIKey == "" {
-		req.APIKey = stored.Parameters.APIKey
+		req.APIKey = params.APIKey
 	}
 	if req.AppSecret == "" {
-		req.AppSecret = stored.Parameters.AppSecret
+		req.AppSecret = params.AppSecret
 	}
 	// Same contract as PUT /models/{id}: an absent or masked secret extra
 	// falls back to the stored value, a real one the user just typed wins -
 	// and a test against a different vendor gets no stored credential, which
 	// belongs to the integration the row is being moved away from.
 	req.ExtraConfig = dto.PreserveStoredSecretExtras(
-		stored.Parameters.ExtraConfig, req.ExtraConfig,
-		dto.VendorRef{Provider: stored.Parameters.Provider, BaseURL: stored.Parameters.BaseURL},
+		params.ExtraConfig, req.ExtraConfig,
+		dto.VendorRef{Provider: params.Provider, BaseURL: params.BaseURL},
 		dto.VendorRef{Provider: req.Provider, BaseURL: req.BaseURL},
 	)
+	return nil
 }
 
 // RemoteModelCheckRequest keeps the old swagger definition.
@@ -1904,7 +1930,10 @@ func (h *InitializationHandler) CheckRemoteModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
+	if err := h.fillSecretsFromStoredModel(ctx, &req, types.ModelTypeKnowledgeQA); err != nil {
+		_ = c.Error(err)
+		return
+	}
 
 	if req.ModelName == "" || req.BaseURL == "" {
 		logger.Error(ctx, "Model name and base URL are required")
@@ -1961,7 +1990,10 @@ func (h *InitializationHandler) TestEmbeddingModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
+	if err := h.fillSecretsFromStoredModel(ctx, &req, types.ModelTypeEmbedding); err != nil {
+		_ = c.Error(err)
+		return
+	}
 	if req.Source == "" {
 		req.Source = string(types.ModelSourceRemote)
 	}
@@ -2156,7 +2188,10 @@ func (h *InitializationHandler) CheckRerankModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
+	if err := h.fillSecretsFromStoredModel(ctx, &req, types.ModelTypeRerank); err != nil {
+		_ = c.Error(err)
+		return
+	}
 
 	if req.ModelName == "" || req.BaseURL == "" {
 		logger.Error(ctx, "Model name and base URL are required")
@@ -2178,9 +2213,9 @@ func (h *InitializationHandler) CheckRerankModel(c *gin.Context) {
 	}
 
 	model := h.buildTestModel(&req, types.ModelTypeRerank, types.ModelSourceRemote)
-	// LKEAP and Volcengine rerank sign with a key pair stored on the row
-	// itself, not with the tenant's AI KB Cloud credentials.
-	if p := model.Parameters.Provider; p == providers.LkeapID || p == providers.VolcengineID {
+	// Only AI KB Cloud signs with the tenant's credentials. LKEAP and
+	// Volcengine rerank use a key pair stored on the row itself.
+	if modelruntime.ProviderID(req.Provider, req.BaseURL) != providers.WeKnoraCloudID {
 		appID = ""
 		appSecret = decryptModelAppSecret(model.Parameters.AppSecret)
 	}
@@ -2221,7 +2256,10 @@ func (h *InitializationHandler) CheckASRModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	h.fillSecretsFromStoredModel(ctx, &req)
+	if err := h.fillSecretsFromStoredModel(ctx, &req, types.ModelTypeASR); err != nil {
+		_ = c.Error(err)
+		return
+	}
 
 	if req.ModelName == "" || req.BaseURL == "" {
 		logger.Error(ctx, "Model name and base URL are required for ASR check")

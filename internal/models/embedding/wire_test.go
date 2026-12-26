@@ -12,6 +12,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	modelruntime "github.com/jrmatherly/ai-kb/internal/models/runtime"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	secutils "github.com/jrmatherly/ai-kb/internal/utils"
 	"github.com/stretchr/testify/assert"
@@ -461,6 +462,12 @@ func TestEmbeddingWireFormatPerVendor(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			up := newUpstream(t)
+			if tc.provider == "weknoracloud" {
+				// Its credentials only go to the cloud's own address.
+				require.NoError(t, modelruntime.ApplyOverlay(
+					[]byte(`{"providers":{"weknoracloud":{"base_urls":{"embedding":"`+up.url+`"}}}}`), ""))
+				t.Cleanup(func() { require.NoError(t, modelruntime.Reload([]byte(`{}`), "")) })
+			}
 			input := tc.texts
 			if input == nil {
 				input = three

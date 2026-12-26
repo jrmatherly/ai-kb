@@ -5034,7 +5034,7 @@ export default {
       unsupportedModelType: 'Unsupported model type',
       saveAndClose: 'Save and close',
       testDraftHint: 'Test the current connection settings without saving first.',
-      testDraftEditHint: 'Test the current connection settings using the API key saved separately.',
+      testDraftEditHint: 'Test the current connection settings using the API key saved separately. To test against another server, save the new Base URL first.',
       testStale: 'Settings changed. Run the test again.',
       connectionSuccess: 'Connection succeeded',
       connectionFailed: 'Connection failed',
