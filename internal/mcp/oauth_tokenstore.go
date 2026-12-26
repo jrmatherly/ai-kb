@@ -46,6 +46,23 @@ func (s *managedTokenStore) GetToken(ctx context.Context) (*transport.Token, err
 	return token, nil
 }
 
+type authServerKey struct{}
+
+// withAuthServer tells the token store which server the coming token request
+// goes to. A saved token keeps that server's endpoint, which mcp-go's Token has
+// no field for. A row from before issuers were stored is read with its issuer;
+// the row itself changes only when a new token is saved.
+func withAuthServer(ctx context.Context, metadata *transport.AuthServerMetadata) context.Context {
+	return context.WithValue(ctx, authServerKey{}, metadata)
+}
+
+func authServerFrom(ctx context.Context) transport.AuthServerMetadata {
+	if metadata, ok := ctx.Value(authServerKey{}).(*transport.AuthServerMetadata); ok {
+		return *metadata
+	}
+	return transport.AuthServerMetadata{}
+}
+
 // newDBTokenStore creates a per-principal, per-service token store.
 func newDBTokenStore(
 	repo interfaces.MCPOAuthRepository, tenantID uint64, principal types.Principal, serviceID string,
@@ -71,7 +88,12 @@ func (s *dbTokenStore) GetToken(ctx context.Context) (*transport.Token, error) {
 	if row == nil || row.AccessToken == "" {
 		return nil, transport.ErrNoToken
 	}
+	issuer := row.Issuer
+	if issuer == "" {
+		issuer = authServerFrom(ctx).Issuer
+	}
 	return &transport.Token{
+		Issuer:       issuer,
 		AccessToken:  row.AccessToken,
 		RefreshToken: row.RefreshToken,
 		TokenType:    row.TokenType,
@@ -104,6 +126,8 @@ func (s *dbTokenStore) SaveToken(ctx context.Context, token *transport.Token) er
 		AccessToken:   token.AccessToken,
 		RefreshToken:  token.RefreshToken,
 		TokenType:     token.TokenType,
+		Issuer:        token.Issuer,
+		TokenEndpoint: authServerFrom(ctx).TokenEndpoint,
 		ExpiresAt:     expiresAt,
 	})
 }

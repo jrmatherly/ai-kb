@@ -30,6 +30,10 @@ type OAuthState struct {
 	CodeVerifier string          `json:"code_verifier"`
 	ClientID     string          `json:"client_id"`
 	RedirectURI  string          `json:"redirect_uri"`
+	// Issuer and TokenEndpoint identify the authorization server the flow started
+	// with. Empty for a flow started by a version that did not record them.
+	Issuer        string `json:"issuer,omitempty"`
+	TokenEndpoint string `json:"token_endpoint,omitempty"`
 	// FrontendRedirect is where the backend callback redirects the browser
 	// after completing (or failing) the exchange.
 	FrontendRedirect string `json:"frontend_redirect"`
