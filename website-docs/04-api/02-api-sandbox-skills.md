@@ -38,7 +38,7 @@ ConfigResponse is `{id,name,description,sandbox_type,config,created_at,updated_a
 | `default_timeout_sec` | int | Execution timeout; 0 uses the built-in default |
 | `terminal_idle_disconnect_sec` | int | How long a terminal or desktop may sit idle before disconnecting; 0 means the default 900 seconds; effective range 60 seconds to 24 hours |
 | `desktop_enabled` | bool | Declares that the selected template is a Cube/E2B desktop template; cannot be switched once skills are installed |
-| `allow_private_endpoints` | bool | Allows private-network cluster addresses; link-local and cloud-metadata addresses stay blocked |
+| `allow_private_endpoints` | bool | Allows private-network cluster addresses; link-local and cloud-metadata addresses stay blocked. Refused with 400 unless the deployment allows it (`sandbox.allow_private_endpoints`) |
 | `env_vars` | map[string]string | Environment for this sandbox config; values are stored encrypted |
 | `skill_rollout` | string | `next_turn` (default) or `new_session` |
 | `network` | object | Cube/E2B network policy, see below |

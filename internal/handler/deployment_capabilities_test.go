@@ -45,7 +45,7 @@ func TestBuildDeploymentCapabilitiesIncludesAllKeys(t *testing.T) {
 	}
 }
 
-func TestOverlayLiveDockerSandboxCapabilityIgnoresStartupSnapshot(t *testing.T) {
+func TestOverlayLiveSandboxCapabilitiesIgnoresStartupSnapshot(t *testing.T) {
 	sandbox.ClearDockerBackendEnabledOverride()
 	t.Cleanup(sandbox.ClearDockerBackendEnabledOverride)
 	t.Setenv(sandbox.DockerBackendEnabledEnv, "")
@@ -54,7 +54,7 @@ func TestOverlayLiveDockerSandboxCapabilityIgnoresStartupSnapshot(t *testing.T) 
 		Sandbox:       true,
 		SandboxDocker: true,
 	})
-	live := overlayLiveDockerSandboxCapability(snapshot)
+	live := overlayLiveSandboxCapabilities(snapshot)
 	docker := live.Capabilities["settings.sandbox.docker"]
 	if docker.Supported {
 		t.Fatal("live env off must hide docker even if the startup snapshot was on")
@@ -64,9 +64,27 @@ func TestOverlayLiveDockerSandboxCapabilityIgnoresStartupSnapshot(t *testing.T) 
 	}
 
 	t.Setenv(sandbox.DockerBackendEnabledEnv, "true")
-	enabled := overlayLiveDockerSandboxCapability(snapshot)
+	enabled := overlayLiveSandboxCapabilities(snapshot)
 	if !enabled.Capabilities["settings.sandbox.docker"].Supported {
 		t.Fatal("live env true must expose docker")
+	}
+}
+
+func TestOverlayLiveSandboxCapabilitiesTracksPrivateEndpoints(t *testing.T) {
+	sandbox.ClearPrivateEndpointsOverride()
+	t.Cleanup(sandbox.ClearPrivateEndpointsOverride)
+	t.Setenv(sandbox.PrivateEndpointsEnv, "")
+	const key = "settings.sandbox.private_endpoints"
+
+	snapshot := BuildDeploymentCapabilities("standard", DeploymentFeatureAvailability{Sandbox: true})
+	off := overlayLiveSandboxCapabilities(snapshot).Capabilities[key]
+	if off.Supported || off.Reason != "private_endpoints_disabled" {
+		t.Fatalf("switch off: got %+v", off)
+	}
+
+	sandbox.SetPrivateEndpointsAllowed(true)
+	if on := overlayLiveSandboxCapabilities(snapshot).Capabilities[key]; !on.Supported {
+		t.Fatalf("switch on: got %+v", on)
 	}
 }
 

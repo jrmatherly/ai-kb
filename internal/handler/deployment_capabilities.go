@@ -23,6 +23,7 @@ var DeploymentCapabilityKeys = []string{
 	"settings.storage",
 	"settings.sandbox",
 	"settings.sandbox.docker",
+	"settings.sandbox.private_endpoints",
 	"settings.sandbox.host",
 	"settings.sandbox.remote",
 	"settings.weknoracloud",
@@ -60,10 +61,24 @@ type DeploymentFeatureAvailability struct {
 	Storage       bool
 	Sandbox       bool
 	SandboxDocker bool
-	SandboxHost   bool
-	SandboxRemote bool
-	WeKnoraCloud  bool
-	Ollama        bool
+	// SandboxPrivateEndpoints: workspace configs may opt in to private addresses.
+	SandboxPrivateEndpoints bool
+	SandboxHost             bool
+	SandboxRemote           bool
+	WeKnoraCloud            bool
+	Ollama                  bool
+}
+
+// sandboxSwitchCapability describes a sandbox feature behind a system setting.
+func sandboxSwitchCapability(sandboxRoutes, enabled bool, disabledReason string) DeploymentCapability {
+	switch {
+	case !sandboxRoutes:
+		return DeploymentCapability{Reason: "route_not_registered"}
+	case !enabled:
+		return DeploymentCapability{Reason: disabledReason}
+	default:
+		return DeploymentCapability{Supported: true}
+	}
 }
 
 func supportedDeploymentCapability(supported bool) DeploymentCapability {
@@ -92,14 +107,10 @@ func BuildDeploymentCapabilities(
 		organizations.Reason = "not_supported_in_lite"
 	}
 
-	sandboxDocker := DeploymentCapability{
-		Supported: available.Sandbox && available.SandboxDocker,
-	}
-	if available.Sandbox && !available.SandboxDocker {
-		sandboxDocker.Reason = "docker_backend_disabled"
-	} else if !available.Sandbox {
-		sandboxDocker.Reason = "route_not_registered"
-	}
+	sandboxDocker := sandboxSwitchCapability(
+		available.Sandbox, available.SandboxDocker, "docker_backend_disabled")
+	sandboxPrivateEndpoints := sandboxSwitchCapability(
+		available.Sandbox, available.SandboxPrivateEndpoints, "private_endpoints_disabled")
 
 	sandboxHost := DeploymentCapability{
 		Supported: available.Sandbox && available.SandboxHost,
@@ -131,22 +142,23 @@ func BuildDeploymentCapabilities(
 		Edition:     edition,
 		IMPlatforms: imPlatforms,
 		Capabilities: map[string]DeploymentCapability{
-			"organizations":           organizations,
-			"agents":                  supportedDeploymentCapability(available.Agents),
-			"integrations.im":         imCap,
-			"integrations.embed":      supportedDeploymentCapability(available.Embed),
-			"integrations.api":        supportedDeploymentCapability(available.API),
-			"integrations.mcpserver":  supportedDeploymentCapability(available.MCPServer),
-			"settings.mcp":            supportedDeploymentCapability(available.MCP),
-			"settings.websearch":      supportedDeploymentCapability(available.WebSearch),
-			"settings.vectorstore":    supportedDeploymentCapability(available.VectorStore),
-			"settings.storage":        supportedDeploymentCapability(available.Storage),
-			"settings.sandbox":        supportedDeploymentCapability(available.Sandbox),
-			"settings.sandbox.docker": sandboxDocker,
-			"settings.sandbox.host":   sandboxHost,
-			"settings.sandbox.remote": sandboxRemote,
-			"settings.weknoracloud":   deploymentToggle(available.WeKnoraCloud),
-			"settings.ollama":         deploymentToggle(available.Ollama),
+			"organizations":                      organizations,
+			"agents":                             supportedDeploymentCapability(available.Agents),
+			"integrations.im":                    imCap,
+			"integrations.embed":                 supportedDeploymentCapability(available.Embed),
+			"integrations.api":                   supportedDeploymentCapability(available.API),
+			"integrations.mcpserver":             supportedDeploymentCapability(available.MCPServer),
+			"settings.mcp":                       supportedDeploymentCapability(available.MCP),
+			"settings.websearch":                 supportedDeploymentCapability(available.WebSearch),
+			"settings.vectorstore":               supportedDeploymentCapability(available.VectorStore),
+			"settings.storage":                   supportedDeploymentCapability(available.Storage),
+			"settings.sandbox":                   supportedDeploymentCapability(available.Sandbox),
+			"settings.sandbox.docker":            sandboxDocker,
+			"settings.sandbox.private_endpoints": sandboxPrivateEndpoints,
+			"settings.sandbox.host":              sandboxHost,
+			"settings.sandbox.remote":            sandboxRemote,
+			"settings.weknoracloud":              deploymentToggle(available.WeKnoraCloud),
+			"settings.ollama":                    deploymentToggle(available.Ollama),
 		},
 	}
 }
@@ -168,28 +180,23 @@ func (h *SystemHandler) GetDeploymentCapabilities(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"code": 0,
 		"msg":  "success",
-		"data": overlayLiveDockerSandboxCapability(h.deploymentCapabilities),
+		"data": overlayLiveSandboxCapabilities(h.deploymentCapabilities),
 	})
 }
 
-// overlayLiveDockerSandboxCapability replaces the startup snapshot's Docker
-// flag with the live 3-tier value so a System Settings toggle is visible
-// without restarting the process.
-func overlayLiveDockerSandboxCapability(data DeploymentCapabilitiesData) DeploymentCapabilitiesData {
+// overlayLiveSandboxCapabilities replaces the startup snapshot's Docker and
+// private-endpoint flags with the live 3-tier values so a System Settings
+// toggle is visible without restarting the process.
+func overlayLiveSandboxCapabilities(data DeploymentCapabilitiesData) DeploymentCapabilitiesData {
 	caps := make(map[string]DeploymentCapability, len(data.Capabilities))
 	for key, capability := range data.Capabilities {
 		caps[key] = capability
 	}
-	sandboxCap := caps["settings.sandbox"]
-	docker := DeploymentCapability{
-		Supported: sandboxCap.Supported && sandbox.DockerBackendEnabled(),
-	}
-	if sandboxCap.Supported && !docker.Supported {
-		docker.Reason = "docker_backend_disabled"
-	} else if !sandboxCap.Supported {
-		docker.Reason = "route_not_registered"
-	}
-	caps["settings.sandbox.docker"] = docker
+	routes := caps["settings.sandbox"].Supported
+	caps["settings.sandbox.docker"] = sandboxSwitchCapability(
+		routes, sandbox.DockerBackendEnabled(), "docker_backend_disabled")
+	caps["settings.sandbox.private_endpoints"] = sandboxSwitchCapability(
+		routes, sandbox.PrivateEndpointsAllowed(), "private_endpoints_disabled")
 	data.Capabilities = caps
 	return data
 }

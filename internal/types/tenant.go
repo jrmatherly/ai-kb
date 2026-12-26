@@ -672,7 +672,7 @@ type TenantSandboxConfig struct {
 
 	// AllowPrivateEndpoints permits this workspace config to reach RFC1918 or
 	// loopback cluster endpoints. Link-local/cloud-metadata addresses remain
-	// blocked. It is explicit in the UI instead of hidden in process env.
+	// blocked. The deployment must allow it too (sandbox.allow_private_endpoints).
 	AllowPrivateEndpoints bool `json:"allow_private_endpoints,omitempty"`
 
 	// EnvVars are additional environment variables injected into every

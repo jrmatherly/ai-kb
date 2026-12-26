@@ -122,12 +122,12 @@
           -->
               <div class="setting-control-row">
                 <t-popconfirm v-if="hasEnum(item) && isHighRiskKey(item.key)"
-                  v-model:visible="highRiskPopconfirm.visible" :content="highRiskPopconfirm.content"
-                  :theme="highRiskPopconfirm.theme" :confirm-btn="highRiskPopconfirm.confirmBtn"
+                  v-model:visible="highRiskPopconfirms[item.key].visible" :content="highRiskPopconfirms[item.key].content"
+                  :theme="highRiskPopconfirms[item.key].theme" :confirm-btn="highRiskPopconfirms[item.key].confirmBtn"
                   :cancel-btn="t('system.globalSettings.confirm.cancelBtn')"
                   :popup-props="PROGRAMMATIC_POPCONFIRM_PROPS" placement="left"
-                  @confirm="highRiskPopconfirm.finish(true)" @cancel="highRiskPopconfirm.finish(false)"
-                  @visible-change="highRiskPopconfirm.onVisibleChange">
+                  @confirm="highRiskPopconfirms[item.key].finish(true)" @cancel="highRiskPopconfirms[item.key].finish(false)"
+                  @visible-change="highRiskPopconfirms[item.key].onVisibleChange">
                   <div class="setting-control-anchor">
                     <t-select v-model="(editValues[item.key] as SelectValue)" :options="enumOptions(item)"
                       :aria-label="keyLabel(item.key)" :disabled="savingKey === item.key" class="setting-input"
@@ -138,12 +138,12 @@
                   :aria-label="keyLabel(item.key)" :disabled="savingKey === item.key" class="setting-input"
                   @change="onChange(item)" />
                 <t-popconfirm v-else-if="item.value_type === 'bool' && isHighRiskKey(item.key)"
-                  v-model:visible="highRiskPopconfirm.visible" :content="highRiskPopconfirm.content"
-                  :theme="highRiskPopconfirm.theme" :confirm-btn="highRiskPopconfirm.confirmBtn"
+                  v-model:visible="highRiskPopconfirms[item.key].visible" :content="highRiskPopconfirms[item.key].content"
+                  :theme="highRiskPopconfirms[item.key].theme" :confirm-btn="highRiskPopconfirms[item.key].confirmBtn"
                   :cancel-btn="t('system.globalSettings.confirm.cancelBtn')"
                   :popup-props="PROGRAMMATIC_POPCONFIRM_PROPS" placement="left"
-                  @confirm="highRiskPopconfirm.finish(true)" @cancel="highRiskPopconfirm.finish(false)"
-                  @visible-change="highRiskPopconfirm.onVisibleChange">
+                  @confirm="highRiskPopconfirms[item.key].finish(true)" @cancel="highRiskPopconfirms[item.key].finish(false)"
+                  @visible-change="highRiskPopconfirms[item.key].onVisibleChange">
                   <div class="setting-control-anchor">
                     <t-switch v-model="(editValues[item.key] as SwitchValue)" :aria-label="keyLabel(item.key)"
                       :disabled="savingKey === item.key" @change="onHighRiskBoolChange(item)" />
@@ -291,6 +291,7 @@ function settingDescription(item: { key: string; description?: string }): string
 const HIGH_RISK_KEYS = new Set<string>([
   'auth.registration_mode',
   'sandbox.docker_enabled',
+  'sandbox.allow_private_endpoints',
 ])
 
 const HIGH_IMPACT_KEYS = new Set<string>([
@@ -298,6 +299,7 @@ const HIGH_IMPACT_KEYS = new Set<string>([
   'tenant.auto_create_api_key',
   'ssrf.whitelist',
   'sandbox.docker_enabled',
+  'sandbox.allow_private_endpoints',
   'oidc.system_admin_groups',
   'oidc.group_role_map',
 ])
@@ -362,7 +364,10 @@ function createInlinePopconfirm() {
 }
 
 const ssrfPopconfirm = createInlinePopconfirm()
-const highRiskPopconfirm = createInlinePopconfirm()
+// One per key: rows that shared a popconfirm would all open it.
+const highRiskPopconfirms = Object.fromEntries(
+  [...HIGH_RISK_KEYS].map((key) => [key, createInlinePopconfirm()]),
+)
 
 // Friendly labels for enum options live in i18n
 // (system.globalSettings.enumLabels.<key>.<value>). Falls back to the
@@ -412,7 +417,7 @@ const SETTINGS_SECTION_KEYS: Record<Exclude<SettingsSection, 'other' | 'users'>,
     'asynq.wiki_concurrency',
     'model.max_concurrency',
   ],
-  security: ['ssrf.whitelist', 'sandbox.docker_enabled'],
+  security: ['ssrf.whitelist', 'sandbox.docker_enabled', 'sandbox.allow_private_endpoints'],
 }
 
 const activeSettingsSection = ref<SettingsSection>('access')
@@ -660,7 +665,7 @@ async function onHighRiskSelectChange(item: SystemSettingItem) {
   // visible; re-apply only after the inline popconfirm is confirmed.
   editValues[item.key] = currentItem.value
 
-  const ok = await highRiskPopconfirm.ask({
+  const ok = await highRiskPopconfirms[item.key].ask({
     content: highRiskConfirmBody(currentItem, newValue),
     theme: 'danger',
     confirmBtn: {
@@ -687,8 +692,10 @@ async function onHighRiskBoolChange(item: SystemSettingItem) {
     return
   }
 
-  const ok = await highRiskPopconfirm.ask({
-    content: t('system.globalSettings.confirm.bodySandboxDockerEnabled'),
+  const ok = await highRiskPopconfirms[item.key].ask({
+    content: t(item.key === 'sandbox.allow_private_endpoints'
+      ? 'system.globalSettings.confirm.bodySandboxPrivateEndpoints'
+      : 'system.globalSettings.confirm.bodySandboxDockerEnabled'),
     theme: 'danger',
     confirmBtn: {
       content: t('system.globalSettings.confirm.confirmBtn'),
@@ -807,8 +814,8 @@ function hasBulkAction(item: SystemSettingItem): boolean {
   return item.key === 'tenant.default_storage_quota_gb'
 }
 
-async function refreshSandboxDockerCapability(key: string) {
-  if (key !== 'sandbox.docker_enabled') return
+async function refreshSandboxCapability(key: string) {
+  if (key !== 'sandbox.docker_enabled' && key !== 'sandbox.allow_private_endpoints') return
   await deploymentCapabilities.ensureLoaded(true)
 }
 
@@ -858,7 +865,7 @@ async function resetSetting(item: SystemSettingItem) {
     await loadSettings()
     markSettingSaved(item)
     MessagePlugin.success(t('system.globalSettings.reset.success'))
-    await refreshSandboxDockerCapability(item.key)
+    await refreshSandboxCapability(item.key)
   } catch (err: any) {
     const msg = err?.message || t('system.globalSettings.reset.failed')
     saveAnnouncement.value = msg
@@ -885,7 +892,7 @@ async function persistSetting(item: SystemSettingItem) {
       : updated.value
     markSettingSaved(updated)
     MessagePlugin.success(t('system.globalSettings.messages.saveSuccess'))
-    await refreshSandboxDockerCapability(item.key)
+    await refreshSandboxCapability(item.key)
   } catch (err: any) {
     const msg = err?.message || t('system.globalSettings.messages.saveFailed')
     saveAnnouncement.value = msg

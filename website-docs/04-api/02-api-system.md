@@ -16,7 +16,7 @@ Viewer+; any API key can read it. Returns `{code:0,data:{edition,capabilities,im
 curl "$BASE/api/v1/system/capabilities" -H "Authorization: Bearer $TOKEN"
 ```
 
-`settings.sandbox.host` in `capabilities` says whether this deployment can use the local operating-system sandbox. Today it is only supported in the native macOS desktop application (other platforms report `platform_unsupported`). `settings.sandbox.docker` is read live, so a System Settings toggle shows up without a restart. `settings.weknoracloud` says whether the deployment opted in to WeKnoraCloud through `AIKB_WEKNORACLOUD_ENABLED`; when off it reports `supported: false` with reason `disabled_by_deployment`, and the frontend hides the AI KB Cloud settings section. `settings.ollama` follows `AIKB_OLLAMA_ENABLED` the same way (off by default, reason `disabled_by_deployment`), and the frontend hides the Ollama settings section while it is off. `integrations.im` reports `supported: false` with reason `no_platform_enabled` when `AIKB_IM_PLATFORMS` leaves no known platform enabled, which hides the IM tab.
+`settings.sandbox.host` in `capabilities` says whether this deployment can use the local operating-system sandbox. Today it is only supported in the native macOS desktop application (other platforms report `platform_unsupported`). `settings.sandbox.docker` and `settings.sandbox.private_endpoints` (reason `private_endpoints_disabled`) are read live, so a System Settings toggle shows up without a restart. `settings.weknoracloud` says whether the deployment opted in to WeKnoraCloud through `AIKB_WEKNORACLOUD_ENABLED`; when off it reports `supported: false` with reason `disabled_by_deployment`, and the frontend hides the AI KB Cloud settings section. `settings.ollama` follows `AIKB_OLLAMA_ENABLED` the same way (off by default, reason `disabled_by_deployment`), and the frontend hides the Ollama settings section while it is off. `integrations.im` reports `supported: false` with reason `no_platform_enabled` when `AIKB_IM_PLATFORMS` leaves no known platform enabled, which hides the IM tab.
 
 ### GET /api/v1/system/links
 
@@ -238,7 +238,7 @@ curl $BASE/api/v1/system/admin/settings -H "Authorization: Bearer $TOKEN"
 
 ### PUT /api/v1/system/admin/settings/:key
 
-Purpose: update a setting (platform key: `system_settings_manage`). Request body: `{"value":<any JSON, validated against the registry type>}` (required). Most keys take effect on the next read; `ssrf.whitelist`, `model.max_concurrency` and the Docker sandbox switch are pushed to their subsystems at once, and the `asynq.*_concurrency` worker pool sizes need a process restart.
+Purpose: update a setting (platform key: `system_settings_manage`). Request body: `{"value":<any JSON, validated against the registry type>}` (required). Most keys take effect on the next read; `ssrf.whitelist`, `model.max_concurrency` and the two sandbox switches (`sandbox.docker_enabled`, `sandbox.allow_private_endpoints`) are pushed to their subsystems at once, and the `asynq.*_concurrency` worker pool sizes need a process restart.
 
 Response: 200 `SystemSetting`; 400 for an unknown key or a type mismatch.
 

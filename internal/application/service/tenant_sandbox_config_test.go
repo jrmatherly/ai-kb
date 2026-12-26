@@ -1049,6 +1049,9 @@ func TestUpdateRefusesDNSChangeWhenSkillSnapshotExists(t *testing.T) {
 }
 
 func TestUpdateRefusesPrivateEndpointChangeWhenSkillSnapshotExists(t *testing.T) {
+	sandbox.ClearPrivateEndpointsOverride()
+	t.Cleanup(sandbox.ClearPrivateEndpointsOverride)
+	t.Setenv(sandbox.PrivateEndpointsEnv, "true")
 	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))
 	stored := e2bCfg("key-a", "https://api.e2b.app", "e2b.app", "t1", 300)
 	stored.SkillImage = &types.SkillImageConfig{SnapshotID: "snap-1"}
@@ -2206,3 +2209,31 @@ var (
 	_ sandboxConfigSkillStore     = (*deleteSkillStore)(nil)
 	_ sandboxConfigBundleResolver = (*deleteBundleResolver)(nil)
 )
+
+// While the deployment does not allow private endpoints, a config that uses
+// them can be neither saved nor used, but it can still be removed.
+func TestPrivateEndpointsNeedDeploymentOptIn(t *testing.T) {
+	t.Setenv("SYSTEM_AES_KEY", strings.Repeat("k", 32))
+	sandbox.ClearPrivateEndpointsOverride()
+	t.Cleanup(sandbox.ClearPrivateEndpointsOverride)
+	t.Setenv(sandbox.PrivateEndpointsEnv, "")
+	private := e2bCfg("key-a", "http://10.0.0.5:3000", "sandbox.example.com", "t1", 300)
+	private.AllowPrivateEndpoints = true
+	repo := &fakeConfigRepo{entity: &types.TenantSandboxConfigEntity{
+		ID: "cfg-a", TenantID: 7, Name: "prod", SandboxType: "e2b", Config: private,
+	}}
+	svc := newTestConfigService(t, repo, &stubProviderClient{}, stubAgentRepo{})
+	ctx := context.Background()
+
+	_, err := svc.Create(ctx, 7, CreateSandboxConfigInput{Name: "new", Config: private})
+	require.ErrorIs(t, err, sandbox.ErrPrivateEndpointsDisabled)
+	_, err = svc.QueryTemplates(ctx, 7, SandboxTemplateQueryInput{ConfigID: "cfg-a"})
+	require.ErrorIs(t, err, sandbox.ErrPrivateEndpointsDisabled)
+	_, err = svc.Update(ctx, 7, "cfg-a", UpdateSandboxConfigInput{
+		Config: e2bCfg("key-b", "http://93.184.216.34", "sandbox.example.com", "t1", 300),
+	})
+	require.NoError(t, err, "moving to a public address needs no permission")
+	repo.entity.Config = private
+	require.ErrorIs(t, svc.Delete(ctx, 7, "cfg-a", false), ErrSandboxInventoryUnverifiable)
+	require.NoError(t, svc.Delete(ctx, 7, "cfg-a", true))
+}

@@ -42,6 +42,9 @@ func ResolveEffectiveConfig(
 	if global == nil {
 		return nil, fmt.Errorf("sandbox: global config is required")
 	}
+	if err := ensurePrivateEndpointsAllowed(tenantCfg); err != nil {
+		return nil, err
+	}
 	effective := *global
 	if tenantCfg == nil {
 		effective.Network = resolveNetworkPolicy(nil)

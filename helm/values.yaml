@@ -126,6 +126,9 @@ app:
     # Leave false unless this is a private single-node install that also mounts
     # the daemon socket or points at a remote tcp:// daemon with TLS.
     AIKB_SANDBOX_DOCKER_ENABLED: "false"
+    # Lets workspace admins point a sandbox at private or loopback addresses,
+    # which lets them reach the network this pod runs in.
+    AIKB_SANDBOX_ALLOW_PRIVATE_ENDPOINTS: "false"
 
   # -- Docs base URL the UI links to (AIKB_DOCS_URL). Empty: the in-chart website at
   # https://<ingress.host>/docs/ when website and ingress are both enabled, else the app default.

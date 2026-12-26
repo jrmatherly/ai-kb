@@ -24712,7 +24712,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "allow_private_endpoints": {
-                    "description": "AllowPrivateEndpoints permits this workspace config to reach RFC1918 or\nloopback cluster endpoints. Link-local/cloud-metadata addresses remain\nblocked. It is explicit in the UI instead of hidden in process env.",
+                    "description": "AllowPrivateEndpoints permits this workspace config to reach RFC1918 or\nloopback cluster endpoints. Link-local/cloud-metadata addresses remain\nblocked. The deployment must allow it too (sandbox.allow_private_endpoints).",
                     "type": "boolean"
                 },
                 "cube": {

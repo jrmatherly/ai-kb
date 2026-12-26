@@ -1665,6 +1665,8 @@ export default {
       },
       allowPrivateEndpoints: 'Allow private cluster endpoints',
       allowPrivateEndpointsHint: 'Use for self-hosted private control planes. Link-local and cloud metadata addresses remain blocked.',
+      privateEndpointsDisabledHint: 'Private addresses are not allowed on this deployment. A system admin can allow them under Settings → System settings → Network security.',
+      privateEndpointsDisabledCard: 'This config allows private endpoints, but this deployment does not; it cannot start sandboxes, and chats that use it fail',
       howToBuildTemplate: 'Sandbox cluster setup and template guide',
       noEnvVars: 'No additional environment variables.',
       fieldRequired: 'Required',
@@ -4338,7 +4340,7 @@ export default {
         },
         security: {
           title: 'Network security',
-          description: 'Manage the SSRF allowlist and whether the Docker sandbox is allowed (a local docker.sock is equivalent to root on the host).'
+          description: 'Manage the SSRF allowlist, and whether workspaces may use the Docker sandbox and private sandbox endpoints.'
         },
         other: {
           title: 'Other settings',
@@ -4567,7 +4569,8 @@ export default {
           whitelist: 'SSRF protection allowlist'
         },
         sandbox: {
-          docker_enabled: 'Enable Docker sandbox'
+          docker_enabled: 'Enable Docker sandbox',
+          allow_private_endpoints: 'Allow private sandbox endpoints'
         },
         tenant: {
           max_owned_per_user: 'Max workspaces owned per user',
@@ -4603,7 +4606,8 @@ export default {
           whitelist: 'SSRF protection allowlist. Accepts entries such as example.com / *.foo.com / 10.0.0.0/8 / 2001:db8::1. Takes effect immediately after saving. The SSRF_WHITELIST_EXTRA environment variable is still maintained by the deployer and is not overridden here.'
         },
         sandbox: {
-          docker_enabled: 'Allow the Docker sandbox backend. A local docker.sock is equivalent to root on the host, so this stays off by default. Only a system admin can turn it on; the change takes effect immediately. Enable it only on a private single-node install that mounts the daemon socket or uses a TLS-protected remote tcp:// endpoint.'
+          docker_enabled: 'Allow the Docker sandbox backend. A local docker.sock is equivalent to root on the host, so this stays off by default. Only a system admin can turn it on; the change takes effect immediately. Enable it only on a private single-node install that mounts the daemon socket or uses a TLS-protected remote tcp:// endpoint.',
+          allow_private_endpoints: 'Allow workspace admins to point a sandbox at private or loopback addresses. Off by default, because it lets them reach the network this server runs in. The change takes effect immediately. While it is off, saved sandbox configs that allow private endpoints do not work. Link-local and cloud metadata addresses stay blocked either way.'
         },
         tenant: {
           max_owned_per_user: 'Maximum number of workspaces a non-superuser may own via self-service creation. Read on every workspace creation and takes effect immediately after saving. 0 uses the built-in default of 10; a negative value disables the cap entirely (not recommended on public deployments).',
@@ -4642,7 +4646,8 @@ export default {
         cancelBtn: 'Cancel',
         emptyValue: '(empty)',
         bodyAuthRegistrationMode: 'About to change "{label}" to: {value}\n\nIf switched to self_serve, anyone on the public internet can register an account. Please confirm this is intended.',
-        bodySandboxDockerEnabled: 'Once on, workspace admins can point a sandbox at the local Docker daemon. A local docker.sock is equivalent to root on the host. Use this only on a private single-node install that mounts the daemon or uses a TLS-protected remote tcp:// endpoint.'
+        bodySandboxDockerEnabled: 'Once on, workspace admins can point a sandbox at the local Docker daemon. A local docker.sock is equivalent to root on the host. Use this only on a private single-node install that mounts the daemon or uses a TLS-protected remote tcp:// endpoint.',
+        bodySandboxPrivateEndpoints: 'Once on, any workspace admin can make this server connect to private and loopback addresses through a sandbox config. Everyone who can create a workspace is an admin there. Use this only when you trust all of them.'
       },
       listConfirm: {
         ssrf: {

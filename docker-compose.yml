@@ -99,6 +99,8 @@ services:
       # The Docker sandbox is off by default: the local docker.sock equals root on the host.
       # A system administrator can also turn it on in Settings → System Settings (takes effect at once). This variable is read when no value is stored in the database.
       - AIKB_SANDBOX_DOCKER_ENABLED=${AIKB_SANDBOX_DOCKER_ENABLED:-false}
+      # Lets workspace admins point a sandbox at private or loopback addresses. Same precedence as the Docker switch above.
+      - AIKB_SANDBOX_ALLOW_PRIVATE_ENDPOINTS=${AIKB_SANDBOX_ALLOW_PRIVATE_ENDPOINTS:-false}
       # Outbound dial timeout (Go duration, default 5s): external endpoints such as models and connectors fail if they cannot connect within this time. Empty uses the default.
       - AIKB_OUTBOUND_DIAL_TIMEOUT=${AIKB_OUTBOUND_DIAL_TIMEOUT:-}
       # Proxy CIDRs that gin trusts (comma-separated). An explicit empty string disables proxy trust.
