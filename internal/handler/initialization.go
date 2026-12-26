@@ -1824,6 +1824,9 @@ type ModelTestRequest struct {
 	// the stored server (scheme, host and port); built-in models can only
 	// be tested by system administrators.
 	ModelID string `json:"modelId,omitempty"`
+	// ModelType selects the check that /initialization/remote/check runs. Empty
+	// means KnowledgeQA; VLLM sends a picture. The other endpoints ignore it.
+	ModelType types.ModelType `json:"modelType,omitempty" enums:"KnowledgeQA,VLLM"`
 }
 
 // fillSecretsFromStoredModel mutates req in place: if req.ModelID is set
@@ -1851,8 +1854,9 @@ func (h *InitializationHandler) fillSecretsFromStoredModel(
 	// A request that already carries every secret needs no lookup - but a
 	// secret stored in extra_config (LKEAP / Volcengine secret_key) is
 	// redacted by GET, so "extraConfig is present" does not mean it is
-	// complete.
-	if req.APIKey != "" && req.AppSecret != "" && req.ExtraConfig != nil && req.Spec != nil &&
+	// complete. The interface of a stored vision model is only known here.
+	needsInterface := testType == types.ModelTypeVLLM && req.InterfaceType == ""
+	if !needsInterface && req.APIKey != "" && req.AppSecret != "" && req.ExtraConfig != nil && req.Spec != nil &&
 		dto.HasAllSecretExtras(req.Provider, req.BaseURL, req.ExtraConfig) {
 		return nil
 	}
@@ -1869,6 +1873,9 @@ func (h *InitializationHandler) fillSecretsFromStoredModel(
 	if len(dropped) > 0 && req.APIKey == "" && req.AppSecret == "" {
 		return errors.NewBadRequestError("The stored credentials are only sent to the server they were saved " +
 			"for. Enter the credentials for the new server")
+	}
+	if needsInterface && stored.Type == types.ModelTypeVLLM {
+		req.InterfaceType = params.InterfaceType
 	}
 	if req.Spec == nil && req.Provider == params.Provider {
 		req.Spec = params.Spec
@@ -1994,7 +2001,8 @@ func (h *InitializationHandler) resolveTenantWeKnoraCloudCreds(ctx context.Conte
 
 // CheckRemoteModel godoc
 // @Summary      Check remote model
-// @Description  Check that a remote API model is reachable
+// @Description  Check that a remote API model is reachable. With modelType VLLM the check sends a generated picture,
+// @Description  needs an answer, and returns that answer in message.
 // @Tags         Initialization
 // @Accept       json
 // @Produce      json
@@ -2016,7 +2024,14 @@ func (h *InitializationHandler) CheckRemoteModel(c *gin.Context) {
 		c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
-	if err := h.fillSecretsFromStoredModel(ctx, &req, types.ModelTypeKnowledgeQA); err != nil {
+	if req.ModelType == "" {
+		req.ModelType = types.ModelTypeKnowledgeQA
+	}
+	if req.ModelType != types.ModelTypeKnowledgeQA && req.ModelType != types.ModelTypeVLLM {
+		_ = c.Error(errors.NewBadRequestError("modelType must be KnowledgeQA or VLLM"))
+		return
+	}
+	if err := h.fillSecretsFromStoredModel(ctx, &req, req.ModelType); err != nil {
 		_ = c.Error(err)
 		return
 	}
@@ -2039,8 +2054,12 @@ func (h *InitializationHandler) CheckRemoteModel(c *gin.Context) {
 		return
 	}
 
-	model := h.buildTestModel(&req, types.ModelTypeKnowledgeQA, types.ModelSourceRemote)
-	available, message := h.checkChatModelConnection(ctx, model, appID, appSecret)
+	model := h.buildTestModel(&req, req.ModelType, types.ModelSourceRemote)
+	check := h.checkChatModelConnection
+	if req.ModelType == types.ModelTypeVLLM {
+		check = h.checkVisionModelConnection
+	}
+	available, message := check(ctx, model, appID, appSecret)
 
 	logger.Infof(ctx, "Remote model check completed, available: %v, message: %s", available, message)
 

@@ -323,12 +323,15 @@ export function checkRemoteModel(modelConfig: {
     // When editing an existing model, send modelId and the backend fills in the apiKey from storage
     // (the frontend no longer shows the plaintext key, so the connection test must use this backfill path)
     modelId?: string;
+    // VLLM sends a picture and returns the model's answer in message; the default is the chat check
+    modelType?: 'KnowledgeQA' | 'VLLM';
 } & BaseModelTestPayload): Promise<{
     available: boolean;
     message?: string;
 }> {
     return new Promise((resolve, reject) => {
-        post('/api/v1/initialization/remote/check', modelConfig)
+        // The server gives a vision model 60 seconds to answer, longer than the default request timeout
+        post('/api/v1/initialization/remote/check', modelConfig, modelConfig.modelType === 'VLLM' ? { timeout: 65000 } : undefined)
             .then((response: any) => {
                 resolve(response.data || {});
             })

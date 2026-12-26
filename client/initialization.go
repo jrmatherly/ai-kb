@@ -382,7 +382,9 @@ func (c *Client) ListOllamaDownloadTasks(ctx context.Context) ([]*DownloadTask, 
 	return result.Data, nil
 }
 
-// CheckRemoteModel checks if a remote model API is accessible
+// CheckRemoteModel checks if a remote model API is accessible. With "modelType"
+// set to "VLLM" the server sends a picture and returns the model's answer in
+// the result's message; without it the chat check runs.
 func (c *Client) CheckRemoteModel(ctx context.Context, params map[string]string) (*ModelCheckResult, error) {
 	resp, err := c.doRequest(ctx, http.MethodPost, "/api/v1/initialization/remote/check", params, nil)
 	if err != nil {

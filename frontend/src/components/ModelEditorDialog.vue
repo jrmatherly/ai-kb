@@ -39,6 +39,9 @@
           </div>
           <div class="connection-result__details" tabindex="0">{{ remoteMessage }}</div>
         </div>
+        <div v-if="remoteChecked && remoteAvailable && activeModelType === 'vllm'" class="connection-result success">
+          <div class="connection-result__details" tabindex="0">{{ remoteMessage }}</div>
+        </div>
       </div>
     </template>
 
@@ -1988,9 +1991,8 @@ const checkRemoteAPI = async () => {
         break
 
       case 'vllm':
-        // VLLM model (multimodal)
-        // VLLM uses checkRemoteModel for a basic connection test
         result = await checkRemoteModel({
+          modelType: 'VLLM',
           modelName: formData.value.modelName,
           baseUrl: formData.value.baseUrl || '',
           apiKey: formData.value.apiKey || '',
@@ -2023,7 +2025,7 @@ const checkRemoteAPI = async () => {
     remoteChecked.value = true
     remoteAvailable.value = result.available || false
     remoteMessage.value = result.available
-      ? t('model.editor.connectionSuccess')
+      ? (activeModelType.value === 'vllm' && result.message) || t('model.editor.connectionSuccess')
       : result.message || t('model.editor.connectionFailed')
   } catch (error: any) {
     if (revision !== connectionRevision) return
@@ -2486,6 +2488,12 @@ const handleCancel = () => {
   color: var(--td-error-color);
   font-size: var(--app-text-sm);
   text-align: left;
+
+  &.success {
+    border-color: var(--td-component-border);
+    background: var(--td-bg-color-secondarycontainer);
+    color: var(--td-text-color-primary);
+  }
 
   &__header {
     display: flex;

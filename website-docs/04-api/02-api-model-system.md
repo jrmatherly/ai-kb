@@ -342,6 +342,7 @@ The body is always a `ModelTestRequest`:
 | --- | --- | --- | --- |
 | `source` | string | No | Default `remote` |
 | `modelName` | string | Yes | Model name |
+| `modelType` | string | No | Read by `remote/check` only: `KnowledgeQA` (default) or `VLLM`; anything else gets 400 |
 | `baseUrl` / `apiKey` / `appSecret` | string | No | Connection parameters |
 | `provider` / `interfaceType` | string | No | Provider / interface type |
 | `dimension` / `supportsDimensionOverride` | int / bool | No | Embedding dimension; whether the dimension is sent in the request |
@@ -351,7 +352,7 @@ The body is always a `ModelTestRequest`:
 
 | Endpoint | Purpose | Response data |
 | --- | --- | --- |
-| `POST /api/v1/initialization/remote/check` | LLM remote connectivity | `{available,message}` |
+| `POST /api/v1/initialization/remote/check` | LLM remote connectivity. With `modelType` `VLLM` it sends a generated picture (a red square on white), waits up to 60 seconds, and `message` holds what the model says about it | `{available,message}` |
 | `POST /api/v1/initialization/embedding/test` | Embedding test | `{available,message,dimension}` |
 | `POST /api/v1/initialization/rerank/check` | Rerank test | `{available,message}` |
 | `POST /api/v1/initialization/asr/check` | ASR test | `{available,message}` |

@@ -3823,7 +3823,7 @@ const docTemplate = `{
                         "ApiKeyAuth": []
                     }
                 ],
-                "description": "Check that a remote API model is reachable",
+                "description": "Check that a remote API model is reachable. With modelType VLLM the check sends a generated picture,\nneeds an answer, and returns that answer in message.",
                 "consumes": [
                     "application/json"
                 ],
@@ -27030,6 +27030,18 @@ const docTemplate = `{
                 "modelName": {
                     "type": "string"
                 },
+                "modelType": {
+                    "description": "ModelType selects the check that /initialization/remote/check runs. Empty\nmeans KnowledgeQA; VLLM sends a picture. The other endpoints ignore it.",
+                    "enum": [
+                        "KnowledgeQA",
+                        "VLLM"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_types.ModelType"
+                        }
+                    ]
+                },
                 "provider": {
                     "type": "string"
                 },
@@ -27300,6 +27312,18 @@ const docTemplate = `{
                 },
                 "modelName": {
                     "type": "string"
+                },
+                "modelType": {
+                    "description": "ModelType selects the check that /initialization/remote/check runs. Empty\nmeans KnowledgeQA; VLLM sends a picture. The other endpoints ignore it.",
+                    "enum": [
+                        "KnowledgeQA",
+                        "VLLM"
+                    ],
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_types.ModelType"
+                        }
+                    ]
                 },
                 "provider": {
                     "type": "string"

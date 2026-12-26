@@ -432,6 +432,7 @@ Two mechanisms, both holding credentials on the server and never returning plain
 
 1. **Test connection** (`internal/handler/initialization.go`, behind the editor's "Test connection" button):
    - `POST /initialization/remote/check` for chat models (`CheckRemoteModel` / `checkChatModelConnection`)
+   - The same endpoint with `modelType` `VLLM` for vision models (`checkVisionModelConnection`): it sends a generated picture, a red square on white, and shows what the model says about it. Read the answer: some servers ignore a picture without an error, and only the answer shows whether the model saw it. A model that refuses images fails the test
    - `POST /initialization/embedding/test` for embedding (`TestEmbeddingModel`)
    - `POST /initialization/rerank/check` for rerank (`CheckRerankModel`)
    - `POST /initialization/asr/check` for ASR (`CheckASRModel`)

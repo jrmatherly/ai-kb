@@ -6308,6 +6308,15 @@ definitions:
         type: string
       modelName:
         type: string
+      modelType:
+        allOf:
+        - $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_types.ModelType'
+        description: |-
+          ModelType selects the check that /initialization/remote/check runs. Empty
+          means KnowledgeQA; VLLM sends a picture. The other endpoints ignore it.
+        enum:
+        - KnowledgeQA
+        - VLLM
       provider:
         type: string
       source:
@@ -6504,6 +6513,15 @@ definitions:
         type: string
       modelName:
         type: string
+      modelType:
+        allOf:
+        - $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_types.ModelType'
+        description: |-
+          ModelType selects the check that /initialization/remote/check runs. Empty
+          means KnowledgeQA; VLLM sends a picture. The other endpoints ignore it.
+        enum:
+        - KnowledgeQA
+        - VLLM
       provider:
         type: string
       source:
@@ -10023,7 +10041,9 @@ paths:
     post:
       consumes:
       - application/json
-      description: Check that a remote API model is reachable
+      description: |-
+        Check that a remote API model is reachable. With modelType VLLM the check sends a generated picture,
+        needs an answer, and returns that answer in message.
       parameters:
       - description: Model check request
         in: body

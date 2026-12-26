@@ -303,12 +303,31 @@ for (const type of ['chat', 'embedding', 'rerank', 'vllm', 'asr']) {
       assert.equal(f.requests[0].modelName, 'draft-model')
       assert.equal(f.requests[0].apiKey, 'draft-key')
       assert.equal(f.requests[0].customHeaders['X-Test'], 'draft')
+      assert.equal(f.requests[0].modelType, type === 'vllm' ? 'VLLM' : undefined)
       assert.equal(f.saves.length, 0)
       assert.equal(f.props.visible, true)
       assert.equal(f.vm.remoteAvailable, true)
     } finally { f.close() }
   })
 }
+
+test('a vision check shows what the model says about the picture', async () => {
+  const message = 'Connected. The model says: a red square'
+  for (const [type, want] of [['vllm', message], ['chat', 'model.editor.connectionSuccess']]) {
+    const f = await fixture({ type, check: async () => ({ available: true, message }) })
+    try {
+      await f.vm.checkRemoteAPI()
+      assert.equal(f.vm.remoteMessage, want)
+    } finally { f.close() }
+  }
+  // The harness renders nothing, so match the block and the timeout in the source.
+  assert.match(
+    descriptor.template!.content,
+    /v-if="remoteChecked && remoteAvailable && activeModelType === 'vllm'"[^>]*>\s*<div class="connection-result__details"[^>]*>\{\{ remoteMessage \}\}/,
+  )
+  const api = readFileSync(new URL('../api/initialization/index.ts', import.meta.url), 'utf8')
+  assert.match(api, /remote\/check'[^;]*timeout: 65000/)
+})
 
 test('editing keeps the saved-key fallback and invalidates results after credential changes', async () => {
   const f = await fixture({ edit: true })
