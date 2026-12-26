@@ -103,7 +103,7 @@ func (s *modelService) CreateModel(ctx context.Context, model *types.Model) erro
 	logger.Infof(ctx, "Creating model: %s, type: %s, source: %s", model.Name, model.Type, model.Source)
 
 	// Handle remote models (e.g., OpenAI, Azure)
-	if model.Source == types.ModelSourceRemote {
+	if model.Source != types.ModelSourceLocal {
 		logger.Info(ctx, "Remote model detected, setting status to active")
 		model.Status = types.ModelStatusActive
 

@@ -82,7 +82,7 @@ func interpolateBuiltinModelEnv(s string) string {
 //     is_default on any other built-in rows in the same (tenant_id, type)
 //     bucket, mirroring the invariant enforced by the API path. The default
 //     that the owning workspace picked for itself stays, and a built-in
-//     default set at runtime wins over the file. Multiple entries
+//     default edited at runtime wins over the file. Multiple entries
 //     with is_default=true for the same bucket result in last-one-wins with
 //     a warning.
 //
@@ -156,7 +156,7 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 			continue
 		}
 
-		// A default that an administrator set at runtime wins over the file.
+		// A default that an administrator edited at runtime wins over the file.
 		if m.IsDefault {
 			var overrides int64
 			if err := db.WithContext(ctx).Model(&Model{}).
@@ -166,7 +166,11 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 				log.Printf("[builtin-models] WARN: read runtime default for tenant=%d type=%s failed: %v; continuing",
 					m.TenantID, m.Type, err)
 			}
-			m.IsDefault = overrides == 0
+			if overrides > 0 {
+				log.Printf("[builtin-models] WARN: %s is not made the default for type=%s: "+
+					"a built-in default that was edited at runtime stays", m.ID, m.Type)
+				m.IsDefault = false
+			}
 		}
 
 		// Mirror the API path's "single built-in default per (tenant_id, type)"

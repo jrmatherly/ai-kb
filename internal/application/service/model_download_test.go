@@ -90,6 +90,16 @@ func TestFinishedDownloadKeepsNewerDefault(t *testing.T) {
 	assert.True(t, f.model(t, "newer").IsDefault)
 }
 
+// The API and the SDK also accept a vendor as the source. Ollama has nothing to
+// download for it.
+func TestCreateModelDownloadsOnlyLocalModels(t *testing.T) {
+	stopped := httptest.NewServer(http.NotFoundHandler())
+	stopped.Close()
+	f := newDownloadFixture(t, stopped.URL)
+	f.createDefault(t, "vendor", types.ModelSource("jina"))
+	assert.Equal(t, types.ModelStatusActive, f.model(t, "vendor").Status)
+}
+
 func TestFailedDownloadKeepsWorkingDefault(t *testing.T) {
 	refusing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
