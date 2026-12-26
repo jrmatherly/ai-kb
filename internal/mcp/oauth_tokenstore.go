@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jrmatherly/ai-kb/internal/logger"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/jrmatherly/ai-kb/internal/types/interfaces"
 	"github.com/mark3labs/mcp-go/client/transport"
@@ -33,8 +34,16 @@ func tokenForService(
 	tenantID uint64, principal types.Principal, serviceID, serviceURL string,
 ) (*types.MCPOAuthToken, error) {
 	row, err := repo.GetTokenForPrincipal(ctx, tenantID, principal, serviceID)
-	if err != nil || row == nil || row.ServiceURL != serviceURL {
+	if err != nil || row == nil {
 		return nil, err
+	}
+	if row.ServiceURL != serviceURL {
+		// Names no URL: a path or query can hold a secret.
+		logger.GetLogger(ctx).Warnf(
+			"MCP OAuth token ignored, it was issued for another service URL: tenant=%d service=%s url_recorded=%t",
+			tenantID, serviceID, row.ServiceURL != "",
+		)
+		return nil, nil
 	}
 	return row, nil
 }

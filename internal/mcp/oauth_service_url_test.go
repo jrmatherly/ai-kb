@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/stretchr/testify/require"
@@ -101,8 +102,11 @@ func TestCallbackDuringServiceEditStaysWithTheOldServer(t *testing.T) {
 	require.NoError(t, err)
 	f.duringRequest = f.edit
 	_, err = f.manager.CompleteAuthorization(ctx, state, "code", "")
-	require.NoError(t, err)
+	require.ErrorIs(t, err, errServiceURLChanged)
 	require.EqualValues(t, 1, f.tokenRequests.Load())
+	completed, err := f.manager.IsAuthorizationAttemptComplete(ctx, 7, f.principal, "svc-1", state)
+	require.NoError(t, err)
+	require.False(t, completed, "the user would be told that the sign-in worked")
 	f.requireNothingFollows(t)
 }
 
@@ -118,13 +122,13 @@ func TestCallbackAfterServiceEditIsRefused(t *testing.T) {
 	f.edit()
 	require.NoError(t, f.repo.SaveClient(ctx, registered))
 	_, err = f.manager.CompleteAuthorization(ctx, state, "code", "")
-	require.ErrorContains(t, err, "service URL changed")
+	require.ErrorIs(t, err, errServiceURLChanged)
 	require.Zero(t, f.tokenRequests.Load())
 	f.requireNothingFollows(t)
 }
 
 // A connection that another replica built before the edit must not take the
-// token of the new server to the old one, or delete it.
+// token of the new server to the old one, or delete it before a refresh.
 func TestOldConnectionLeavesTheNewServersToken(t *testing.T) {
 	f := newServiceEditFixture(t)
 	ctx := context.Background()
@@ -140,4 +144,86 @@ func TestOldConnectionLeavesTheNewServersToken(t *testing.T) {
 	authorized, err := f.manager.IsAuthorized(ctx, 7, f.principal, "svc-1")
 	require.NoError(t, err)
 	require.True(t, authorized)
+}
+
+// leaseHookRepo runs a step between the first read of the token and the lease.
+type leaseHookRepo struct {
+	*lockedOAuthRepo
+	onLease func() (denied bool)
+}
+
+func (r *leaseHookRepo) TryAcquireTokenRefreshLease(
+	ctx context.Context, tenantID uint64, principal types.Principal, serviceID, leaseID string, until time.Time,
+) (bool, error) {
+	if hook := r.onLease; hook != nil {
+		r.onLease = nil
+		if hook() {
+			return false, nil
+		}
+	}
+	return r.lockedOAuthRepo.TryAcquireTokenRefreshLease(ctx, tenantID, principal, serviceID, leaseID, until)
+}
+
+// The service moves and the user signs in to the new server after an old
+// connection has read the old token.
+func TestRefreshNeverTakesTheNewServersToken(t *testing.T) {
+	for name, tc := range map[string]struct {
+		denied    bool
+		expiresIn time.Duration
+	}{
+		"as lease owner":              {false, -time.Minute}, // expired, or the refresh ends before /token
+		"waiting for another replica": {true, time.Hour},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newServiceEditFixture(t)
+			ctx := context.Background()
+			f.client.oauth.repo = &leaseHookRepo{lockedOAuthRepo: f.repo, onLease: func() bool {
+				f.edit()
+				require.NoError(t, f.repo.SaveTokenForPrincipal(ctx, &types.MCPOAuthToken{
+					TenantID: 7, PrincipalType: f.principal.Type, PrincipalID: f.principal.ID, ServiceID: "svc-1",
+					ServiceURL: *f.services.service.URL, AccessToken: "access-of-new-server",
+					RefreshToken: "refresh-of-new-server", ExpiresAt: time.Now().Add(tc.expiresIn),
+				}))
+				return tc.denied
+			}}
+			var reauth *OAuthReauthorizationRequiredError
+			require.ErrorAs(t, f.client.oauth.ensureFresh(ctx, false, ""), &reauth)
+			require.Zero(t, f.tokenRequests.Load(), "the old server received the new server's refresh token")
+			row, err := f.repo.GetTokenForPrincipal(ctx, 7, f.principal, "svc-1")
+			require.NoError(t, err)
+			require.Equal(t, "access-of-new-server", row.AccessToken)
+		})
+	}
+}
+
+// The previous version records no URL, neither on a token nor in a sign-in that
+// it started. Unlike an unrecorded issuer, that must not match anything.
+func TestUnrecordedServiceURLIsRefused(t *testing.T) {
+	f := newServiceEditFixture(t)
+	ctx := context.Background()
+	row, err := f.repo.GetTokenForPrincipal(ctx, 7, f.principal, "svc-1")
+	require.NoError(t, err)
+	row.ServiceURL, row.ExpiresAt = "", time.Now().Add(time.Hour)
+	require.NoError(t, f.repo.SaveTokenForPrincipal(ctx, row))
+	_, err = f.client.oauth.cfg.TokenStore.GetToken(ctx)
+	require.Error(t, err)
+
+	require.NoError(t, f.manager.states.Put(ctx, "state", OAuthState{
+		TenantID: 7, Principal: f.principal, ServiceID: "svc-1", CodeVerifier: "verifier",
+	}))
+	_, err = f.manager.CompleteAuthorization(ctx, "state", "code", "")
+	require.ErrorIs(t, err, errServiceURLChanged)
+	require.Zero(t, f.tokenRequests.Load())
+}
+
+func TestStatusWithoutServiceOrURL(t *testing.T) {
+	f := newServiceEditFixture(t)
+	noURL := *f.original
+	noURL.URL = nil
+	for _, service := range []*types.MCPService{nil, &noURL} {
+		f.services.service = service
+		authorized, err := f.manager.IsAuthorized(context.Background(), 7, f.principal, "svc-1")
+		require.NoError(t, err)
+		require.False(t, authorized)
+	}
 }

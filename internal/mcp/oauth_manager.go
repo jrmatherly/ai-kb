@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -25,6 +26,8 @@ const clientRegistrationName = "AI KB"
 // public callback route. The Gin request context is canceled once the client
 // receives the redirect, so CompleteAuthorization must detach from it.
 const oauthCallbackTimeout = 60 * time.Second
+
+var errServiceURLChanged = errors.New("the service URL changed during authorization")
 
 // OAuthManager orchestrates the MCP OAuth2 authorization-code flow:
 // discovery, dynamic client registration, the authorize redirect, and the
@@ -268,7 +271,7 @@ func (m *OAuthManager) CompleteAuthorization(
 		return result, err
 	}
 	if st.ServiceURL != *service.URL {
-		return result, fmt.Errorf("token exchange refused: the service URL changed during authorization")
+		return result, errServiceURLChanged
 	}
 	// Re-prime the expected state so the library's CSRF check passes after
 	// reconstructing the handler in this separate request.
@@ -297,6 +300,15 @@ func (m *OAuthManager) CompleteAuthorization(
 		return result, fmt.Errorf("token exchange failed: %w", err)
 	}
 	recordClientServer(ctx, m.repo, st.TenantID, st.ServiceID, h.GetClientID(), metadata)
+	// The service can change during the exchange. The token is then of no use to
+	// it, so the user must not be told that the sign-in worked.
+	service, err = m.serviceRepo.GetByID(ctx, st.TenantID, st.ServiceID)
+	if err != nil {
+		return result, fmt.Errorf("failed to reload MCP service: %w", err)
+	}
+	if service == nil || service.URL == nil || *service.URL != st.ServiceURL {
+		return result, errServiceURLChanged
+	}
 	if err := m.states.CompleteAttempt(ctx, state); err != nil {
 		return result, fmt.Errorf("failed to record authorization completion: %w", err)
 	}
