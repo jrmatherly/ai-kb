@@ -83,7 +83,9 @@ def extract_markdown_from_html(html: str) -> Optional[str]:
     )
     if not md_text or not md_text.strip():
         return None
-    return md_text
+    # trafilatura adds the crawl date to the header, where it reads like the
+    # date of the article.
+    return re.sub(r"\A(---\n(?:(?!---\n).*\n)*?)filedate: .*\n", r"\1", md_text)
 
 
 def build_visible_text_fallback(visible_text: str, page_title: str = "") -> Optional[str]:

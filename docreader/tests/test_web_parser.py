@@ -42,6 +42,18 @@ class TestWebParserHelpers(unittest.TestCase):
         self.assertIsNotNone(md)
         self.assertIn("Hello", md)
 
+    def test_extract_markdown_leaves_out_the_crawl_date(self):
+        html = (
+            '<html><head><title>T</title><meta property="article:published_time" content="2020-01-02">'
+            "</head><body><article><h1>T</h1><p>filedate: stays in the text.</p>"
+            + "<p>World paragraph with enough text for extraction.</p>" * 5
+            + "</article></body></html>"
+        )
+        md = extract_markdown_from_html(html)
+        self.assertIn('date: "2020-01-02"', md)
+        self.assertNotIn('filedate: "', md)
+        self.assertIn("filedate: stays in the text.", md)
+
     def test_build_fallback_too_short(self):
         self.assertIsNone(build_visible_text_fallback("short"))
         self.assertIsNone(build_visible_text_fallback(""))
