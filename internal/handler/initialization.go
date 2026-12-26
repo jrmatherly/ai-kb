@@ -566,12 +566,8 @@ func (h *InitializationHandler) InitializeByKB(c *gin.Context) {
 		return
 	}
 
-	logger.Infof(
-		ctx,
-		"Starting knowledge base configuration update, kbId: %s, request: %s",
-		utils.SanitizeForLog(kbIdStr),
-		utils.SanitizeForLog(utils.ToJSON(req)),
-	)
+	// Not the request: it carries API keys and storage secrets.
+	logger.Infof(ctx, "Starting knowledge base configuration update, kbId: %s", kbIdStr)
 
 	kb, err := h.getKnowledgeBaseForInitialization(ctx, kbIdStr)
 	if err != nil {
@@ -1015,6 +1011,7 @@ func (h *InitializationHandler) applyKnowledgeBaseInitialization(
 
 	if req.NodeExtract.Enabled {
 		kb.ExtractConfig = &types.ExtractConfig{
+			Enabled:   true,
 			Text:      req.NodeExtract.Text,
 			Tags:      req.NodeExtract.Tags,
 			Nodes:     make([]*types.GraphNode, 0),

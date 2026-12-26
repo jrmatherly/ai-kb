@@ -217,6 +217,15 @@ func TestInitializeByKB_ResponseDoesNotEchoStoredAPIKey(t *testing.T) {
 	assert.Contains(t, w.Body.String(), stored.ID, "the model ids the caller needs are still returned")
 }
 
+func TestInitializationEnablesNodeExtract(t *testing.T) {
+	req := newTenantStampRequest()
+	req.NodeExtract.Enabled = true
+	kb := &types.KnowledgeBase{}
+	(&InitializationHandler{}).applyKnowledgeBaseInitialization(kb, req, nil)
+	require.NotNil(t, kb.ExtractConfig)
+	assert.True(t, kb.ExtractConfig.Enabled)
+}
+
 // A rerank row is never reached by this path at all: the KB has no rerank
 // slot, so findExistingModelID has nothing to return and every run creates a
 // fresh row. Pinning it keeps the reasoning above honest if a slot is added.

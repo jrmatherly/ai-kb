@@ -8,14 +8,106 @@ import (
 	"time"
 )
 
-// InitializationConfig is the WRITE payload for InitializeByKB / UpdateKBConfig
-// (the server's write endpoint accepts these flat model ids). It is NOT the
-// shape the read endpoint returns - see KBModelConfigView / GetInitializationConfig.
+// InitializationConfig is the write payload for InitializeByKB. It describes
+// the models by name and connection; to bind models that are already registered,
+// use SetKBModelConfig. LLM, Embedding and DocumentSplitting are required.
+// It is NOT the shape the read endpoint returns - see KBModelConfigView.
 type InitializationConfig struct {
-	ChatModelID      string `json:"chat_model_id,omitempty"`
-	EmbeddingModelID string `json:"embedding_model_id,omitempty"`
-	RerankModelID    string `json:"rerank_model_id,omitempty"`
-	MultimodalID     string `json:"multimodal_id,omitempty"`
+	LLM               InitModelConfig       `json:"llm"`
+	Embedding         InitEmbeddingConfig   `json:"embedding"`
+	Rerank            InitRerankConfig      `json:"rerank,omitzero"`
+	Multimodal        InitMultimodalConfig  `json:"multimodal,omitzero"`
+	DocumentSplitting InitDocumentSplitting `json:"documentSplitting"`
+	NodeExtract       InitNodeExtractConfig `json:"nodeExtract,omitzero"`
+}
+
+// InitModelConfig is the chat model. Source is "local" or "remote".
+type InitModelConfig struct {
+	Source    string `json:"source"`
+	ModelName string `json:"modelName"`
+	BaseURL   string `json:"baseUrl,omitempty"`
+	APIKey    string `json:"apiKey,omitempty"`
+}
+
+// InitEmbeddingConfig is the embedding model. Source is "local" or "remote".
+type InitEmbeddingConfig struct {
+	Source    string `json:"source"`
+	ModelName string `json:"modelName"`
+	BaseURL   string `json:"baseUrl,omitempty"`
+	APIKey    string `json:"apiKey,omitempty"`
+	Dimension int    `json:"dimension,omitempty"`
+}
+
+// InitRerankConfig is the rerank model.
+type InitRerankConfig struct {
+	Enabled   bool   `json:"enabled"`
+	ModelName string `json:"modelName,omitempty"`
+	BaseURL   string `json:"baseUrl,omitempty"`
+	APIKey    string `json:"apiKey,omitempty"`
+}
+
+// InitMultimodalConfig sets the vision model and the image storage.
+// StorageType is "cos" or "minio" and names the storage field to fill.
+type InitMultimodalConfig struct {
+	Enabled     bool              `json:"enabled"`
+	VLM         *InitVLMConfig    `json:"vlm,omitempty"`
+	StorageType string            `json:"storageType,omitempty"`
+	COS         *InitCOSStorage   `json:"cos,omitempty"`
+	Minio       *InitMinioStorage `json:"minio,omitempty"`
+}
+
+// InitVLMConfig is the vision model. InterfaceType is "ollama" or "openai".
+type InitVLMConfig struct {
+	ModelName     string `json:"modelName"`
+	BaseURL       string `json:"baseUrl,omitempty"`
+	APIKey        string `json:"apiKey,omitempty"`
+	InterfaceType string `json:"interfaceType,omitempty"`
+}
+
+// InitCOSStorage is a Tencent Cloud COS bucket for images.
+type InitCOSStorage struct {
+	SecretID   string `json:"secretId"`
+	SecretKey  string `json:"secretKey"`
+	Region     string `json:"region"`
+	BucketName string `json:"bucketName"`
+	AppID      string `json:"appId"`
+	PathPrefix string `json:"pathPrefix,omitempty"`
+}
+
+// InitMinioStorage is a bucket on the server's own MinIO for images.
+type InitMinioStorage struct {
+	BucketName string `json:"bucketName"`
+	PathPrefix string `json:"pathPrefix,omitempty"`
+}
+
+// InitDocumentSplitting sets the chunking. The server requires a ChunkSize from
+// 100 to 10000 and at least one separator.
+type InitDocumentSplitting struct {
+	ChunkSize    int      `json:"chunkSize"`
+	ChunkOverlap int      `json:"chunkOverlap"`
+	Separators   []string `json:"separators"`
+}
+
+// InitNodeExtractConfig sets the knowledge graph extraction example.
+type InitNodeExtractConfig struct {
+	Enabled   bool                `json:"enabled"`
+	Text      string              `json:"text,omitempty"`
+	Tags      []string            `json:"tags,omitempty"`
+	Nodes     []InitGraphNode     `json:"nodes,omitempty"`
+	Relations []InitGraphRelation `json:"relations,omitempty"`
+}
+
+// InitGraphNode is an example entity.
+type InitGraphNode struct {
+	Name       string   `json:"name"`
+	Attributes []string `json:"attributes,omitempty"`
+}
+
+// InitGraphRelation is an example relation between two entities.
+type InitGraphRelation struct {
+	Node1 string `json:"node1"`
+	Node2 string `json:"node2"`
+	Type  string `json:"type"`
 }
 
 // KBModelConfigView is the secret-free, read-only model configuration of a
@@ -76,6 +168,22 @@ type ModelCheckResult struct {
 	Message string `json:"message,omitempty"`
 }
 
+// UnmarshalJSON reads the "available" that the model checks answer as Success.
+// The multimodal test answers "success".
+func (r *ModelCheckResult) UnmarshalJSON(data []byte) error {
+	var wire struct {
+		Available bool   `json:"available"`
+		Success   bool   `json:"success"`
+		Message   string `json:"message"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	r.Success = wire.Available || wire.Success
+	r.Message = wire.Message
+	return nil
+}
+
 // GetInitializationConfig returns a knowledge base's model configuration as a
 // secret-free KBModelConfigView. The server response nests config under
 // embedding/llm/rerank/multimodal and includes provider apiKey/baseUrl; this
@@ -122,22 +230,12 @@ func (c *Client) GetInitializationConfig(ctx context.Context, kbID string) (*KBM
 	return view, nil
 }
 
-// InitializeByKB initializes a knowledge base with model configuration
+// InitializeByKB sets up a knowledge base's models and chunking. Leaving out
+// Multimodal switches it off; leaving out NodeExtract keeps the stored setting.
+// If the knowledge base already has models, those models are changed in place,
+// for everything else that uses them too.
 func (c *Client) InitializeByKB(ctx context.Context, kbID string, config *InitializationConfig) error {
 	resp, err := c.doRequest(ctx, http.MethodPost, fmt.Sprintf("/api/v1/initialization/initialize/%s", kbID), config, nil)
-	if err != nil {
-		return err
-	}
-	return parseResponse(resp, nil)
-}
-
-// UpdateKBConfig updates the model configuration for a knowledge base.
-//
-// Deprecated: the PUT /initialization/config endpoint binds KBModelConfigRequest
-// (fields llmModelId / embeddingModelId), not InitializationConfig, so this
-// method sends a shape the server rejects. Use SetKBModelConfig instead.
-func (c *Client) UpdateKBConfig(ctx context.Context, kbID string, config *InitializationConfig) error {
-	resp, err := c.doRequest(ctx, http.MethodPut, fmt.Sprintf("/api/v1/initialization/config/%s", kbID), config, nil)
 	if err != nil {
 		return err
 	}
