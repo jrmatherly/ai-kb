@@ -115,7 +115,7 @@ curl $BASE/api/v1/tenants/kv/retrieval-config -H "Authorization: Bearer $TOKEN"
 
 ### PUT /api/v1/tenants/kv/:key
 
-Purpose: update a workspace-level KV configuration. Permission: Admin+; API key `manage_tenant_settings` or full access. Request body: the JSON configuration object for `:key`. For `memory-config`, an unknown `write_mode` (anything but `explicit_only` or `auto`) returns 400 and `extract_delay_seconds` must be 0 to 3600. Handler: `internal/handler/tenant.go`
+Purpose: update a workspace-level KV configuration. Permission: Admin+; API key `manage_tenant_settings` or full access. Request body: the JSON configuration object for `:key`. For `memory-config`, an unknown `write_mode` (anything but `explicit_only` or `auto`) returns 400 and `extract_delay_seconds` must be 0 to 3600. A secret sent as `***` keeps its stored value. Parser and storage secrets do not move to another server: `parser-engine-config` returns 400 when `mineru_endpoint` gets another scheme, host or port and `mineru_server_api_key` is still `***` (empty means the new server needs no key), and `storage-engine-config` returns 400 when a provider's location (endpoint, region, bucket, their temporary counterparts, or TLS switched off) changes while its access keys are `***` or empty (for S3 only `***`; empty S3 keys select the AWS default credentials). Handler: `internal/handler/tenant.go`
 
 Response: 200 `{"success":true,"message":"Configuration updated"}`
 

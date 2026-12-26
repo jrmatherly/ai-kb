@@ -58,7 +58,7 @@ curl $BASE/api/v1/system/parser-engines -H "Authorization: Bearer $TOKEN"
 
 Purpose: probe the parser engines with the given configuration (`types.ParserEngineConfig` request body, merged over the stored workspace configuration). Permission: Admin+.
 
-Response: 200, same shape as above.
+Response: 200, same shape as above. 400 when `mineru_endpoint` names another server than the stored one and `mineru_server_api_key` is still `***`.
 
 ```bash
 curl -X POST $BASE/api/v1/system/parser-engines/check -H "Authorization: Bearer $TOKEN" \
@@ -67,7 +67,7 @@ curl -X POST $BASE/api/v1/system/parser-engines/check -H "Authorization: Bearer 
 
 ### POST /api/v1/system/docreader/reconnect
 
-Purpose: reconnect DocReader. Permission: Admin+. Request body: `{"addr":"host:port"}` (`binding:"required"`); the address goes through the SSRF check (400 when rejected).
+Purpose: change the DocReader address of the whole server. Permission: system administrator; API keys get 403. Request body: `{"addr":"host:port"}` (`binding:"required"`); the address goes through the SSRF check (400 when rejected).
 
 Response: 200 `{"code":0,"msg":"...","data":[...],"docreader_addr","docreader_transport","connected":true}`. A failed connection also returns 200, with `code:1` and the error in `msg`.
 

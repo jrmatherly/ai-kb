@@ -16805,6 +16805,7 @@ const docTemplate = `{
         },
         "/system/docreader/reconnect": {
             "post": {
+                "description": "Changes the document reader of the whole server. System administrators only; API keys are refused.",
                 "consumes": [
                     "application/json"
                 ],
@@ -16832,6 +16833,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Missing or disallowed address",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Not a system administrator",
                         "schema": {
                             "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse"
                         }
@@ -21864,7 +21871,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "parser_engine_overrides": {
-                    "description": "ParserEngineOverrides passes key-value configuration to docreader parsers\n(e.g. pdf_force_scanned=true). Merged with workspace-level overrides in the\nparse pipeline; per-upload values take priority on conflict.",
+                    "description": "ParserEngineOverrides passes key-value configuration to docreader parsers\n(e.g. pdf_force_scanned=true). Merged with workspace-level overrides in the\nparse pipeline. Only document options count (IsDocumentParserOption).",
                     "type": "object",
                     "additionalProperties": {
                         "type": "string"

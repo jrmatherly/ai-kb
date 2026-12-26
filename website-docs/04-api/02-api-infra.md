@@ -149,7 +149,7 @@ curl $BASE/api/v1/storage-backends/sb-1 -H "Authorization: Bearer $TOKEN"
 
 ### PUT /api/v1/storage-backends/:id
 
-Purpose: update the mutable fields (name, credentials, status). `provider` is ignored and kept from the stored row; endpoint, region, bucket and path prefix are immutable (400, use storage migration instead); backends with `source: "env"` are read-only (400); masked credential placeholders keep the stored secrets; a backend that is the workspace default or is bound to a knowledge base or active resources cannot be set to `disabled` (400). The connection test runs again before saving. Permission: Admin+. Response: 200 `{"success":true,"data":{StorageBackend}}`
+Purpose: update the mutable fields (name, credentials, status). `provider` is ignored and kept from the stored row; endpoint, region, bucket and path prefix are immutable (400, use storage migration instead); backends with `source: "env"` are read-only (400); masked credential placeholders keep the stored secrets, but a new temporary bucket or region, or switching TLS off, needs the access keys again (400); a backend that is the workspace default or is bound to a knowledge base or active resources cannot be set to `disabled` (400). The connection test runs again before saving. Permission: Admin+. Response: 200 `{"success":true,"data":{StorageBackend}}`
 
 ```bash
 curl -X PUT $BASE/api/v1/storage-backends/sb-1 -H "Authorization: Bearer $TOKEN" \

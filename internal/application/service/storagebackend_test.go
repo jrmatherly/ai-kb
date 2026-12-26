@@ -79,3 +79,43 @@ func TestResolveFileServiceFallsBackToEnvWhenWorkspaceHasNoBackend(t *testing.T)
 	assert.Equal(t, "local", provider)
 	require.NotNil(t, svc)
 }
+
+// The location is immutable, but the temporary bucket and TLS also decide where
+// the stored keys are used.
+func TestStorageBackendUpdateKeepsKeysWithTheirServers(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	require.NoError(t, db.AutoMigrate(&types.StorageBackend{}))
+	repo := repository.NewStorageBackendRepository(db)
+	stored := types.StorageBackendConfig{
+		Region: "ap-guangzhou", BucketName: "b", AccessKeyID: "id", SecretAccessKey: "secret",
+		TempBucketName: "t", TempRegion: "ap-guangzhou", UseSSL: true,
+	}
+	backend := &types.StorageBackend{
+		TenantID: 7, Name: "COS", Provider: "cos", Config: stored, Status: types.StorageBackendStatusActive,
+	}
+	require.NoError(t, repo.Create(context.Background(), backend))
+	svc := service.NewStorageBackendService(repo, db)
+
+	for name, edit := range map[string]func(*types.StorageBackendConfig){
+		"temporary region": func(c *types.StorageBackendConfig) { c.TempRegion = "evil.example/?" },
+		"temporary bucket": func(c *types.StorageBackendConfig) { c.TempBucketName = "other" },
+		"TLS off":          func(c *types.StorageBackendConfig) { c.UseSSL = false },
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, key := range []string{"", types.RedactedSecretPlaceholder} {
+				config := stored
+				config.AccessKeyID, config.SecretAccessKey = key, key
+				edit(&config)
+				err := svc.Update(context.Background(), &types.StorageBackend{
+					ID: backend.ID, TenantID: 7, Name: "COS", Config: config,
+				})
+				require.ErrorContains(t, err, "enter the access keys again")
+			}
+		})
+	}
+	require.True(t, stored.MaskSensitiveFields().SameServers(stored, "cos"))
+	noTemp := stored
+	noTemp.TempBucketName, noTemp.TempRegion = "", ""
+	require.True(t, noTemp.SameServers(stored, "cos"), "no temporary bucket is no new server")
+}

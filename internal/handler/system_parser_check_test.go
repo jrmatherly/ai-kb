@@ -20,8 +20,8 @@ func TestParserEngineCheckOverrides_PreservesStoredSecrets(t *testing.T) {
 		MinerUEndpoint:        "http://mineru-old",
 	}
 
-	merged := types.MergeParserEngineConfigForUpdate(&body, existing)
-	require.NotNil(t, merged)
+	merged, err := types.MergeParserEngineConfigForUpdate(&body, existing)
+	require.NoError(t, err)
 	overrides := merged.ToOverridesMap()
 	assert.Equal(t, "mineru-secret", overrides["mineru_api_key"])
 	assert.Equal(t, "paddle-secret", overrides["paddleocr_vl_cloud_token"])

@@ -558,6 +558,31 @@ func TestMergeParserEngineOverrides(t *testing.T) {
 	}, merged)
 }
 
+func TestUploadParserOptionsCannotRedirectWorkspaceSecrets(t *testing.T) {
+	kb := &types.KnowledgeBase{}
+	for _, key := range []string{
+		"mineru_endpoint", "mineru_vlm_server_url", "paddleocr_vl_endpoint", "paddleocr_vl_cloud_base_url",
+		"paddleocr_vl_cloud_token", "odl_hybrid_url", "future_endpoint",
+	} {
+		t.Run(key, func(t *testing.T) {
+			options := map[string]string{key: "https://other.example"}
+			overrides := &types.KnowledgeProcessOverrides{ParserEngineOverrides: options}
+			_, err := resolveFileImportProcessConfig(context.Background(), kb, "pdf", overrides, nil)
+			require.Error(t, err)
+			_, err = ApplyKnowledgeProcessOverrides(context.Background(), kb, &types.Knowledge{}, overrides, nil, nil)
+			require.Error(t, err)
+
+			// A document stored before the check is parsed without the option.
+			var knowledge types.Knowledge
+			options["pdf_force_scanned"] = "true"
+			require.NoError(t, knowledge.SetProcessOverrides(overrides))
+			stored, err := knowledge.ProcessOverrides()
+			require.NoError(t, err)
+			require.Equal(t, map[string]string{"pdf_force_scanned": "true"}, stored.ParserEngineOverrides)
+		})
+	}
+}
+
 func TestBuildParentChildConfigs_PropagatesStrategy(t *testing.T) {
 	t.Parallel()
 

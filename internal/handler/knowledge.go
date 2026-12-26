@@ -3221,6 +3221,13 @@ func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 		c.Error(errors.NewBadRequestError("invalid batch reparse knowledge request parameters"))
 		return
 	}
+	if req.ProcessConfig != nil {
+		// The worker checks again, but the caller would never see its answer.
+		if err := service.ValidateUploadParserOptions(req.ProcessConfig.ParserEngineOverrides); err != nil {
+			_ = c.Error(err)
+			return
+		}
+	}
 
 	seen := make(map[string]struct{}, len(req.IDs))
 	ids := make([]string, 0, len(req.IDs))

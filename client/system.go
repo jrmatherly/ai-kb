@@ -140,7 +140,8 @@ func (c *Client) CheckParserEngines(ctx context.Context, config any) ([]ParserEn
 	return result.Data, nil
 }
 
-// ReconnectDocReader reconnects the document parser service to a new address
+// ReconnectDocReader changes the document parser address of the whole server.
+// It needs a system administrator's session (WithBearerToken); API keys are refused.
 func (c *Client) ReconnectDocReader(ctx context.Context, addr string) error {
 	req := map[string]string{"addr": addr}
 	resp, err := c.doRequest(ctx, http.MethodPost, "/api/v1/system/docreader/reconnect", req, nil)

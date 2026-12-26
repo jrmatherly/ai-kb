@@ -28,7 +28,7 @@ An ID from another workspace grants no access. The personal-variable endpoints d
 | PUT | `/sandbox-configs/workspace-policy` | `{"scripts_disabled":true}`; returns `success` and `workspace_scripts_disabled` |
 | POST | `/sandbox-configs/templates/query` | `{config,config_id?,ensure_standard?,replace_standard?,ensure_desktop?,replace_desktop?}`; queries the remote templates and can create or replace the standard or desktop template; `replace_*` requires `config_id` |
 
-ConfigResponse is `{id,name,description,sandbox_type,config,created_at,updated_at}` with credentials redacted. An edit is applied on top of the saved config: a redacted placeholder keeps the old credential, and `skill_image` is maintained by the install service, so a client cannot replace it.
+ConfigResponse is `{id,name,description,sandbox_type,config,created_at,updated_at}` with credentials redacted. An edit is applied on top of the saved config: a redacted placeholder keeps the old credential while the destination stays the same (see the network policy below), and `skill_image` is maintained by the install service, so a client cannot replace it.
 
 ### config fields
 
@@ -80,7 +80,7 @@ Changing the backend identity and deleting a config both check the remote instan
 | `e2b_host_rules` | E2B rules with `host` and `headers`; the host must also be in `allow_out` |
 | `allow_public_inbound` | Accepted for compatibility and cleared on save; inbound always requires credentials |
 
-`cube_rules[].inject` is `[{header,secret,format}]` and `e2b_host_rules[].headers` maps header to secret; secret fields are stored encrypted and returned redacted. Docker uses `docker.network_mode` and does not support these L7 rules.
+`cube_rules[].inject` is `[{header,secret,format}]` and `e2b_host_rules[].headers` maps header to secret; secret fields are stored encrypted and returned redacted. A redacted or empty secret keeps the stored value only while the backend, its addresses and `allow_private_endpoints` stay the same, and an injected Cube header only while its rule matches the same requests. Otherwise saving, `POST /system/sandbox-check` and the template query return 400, and the API key, `env_vars` and injected headers have to be entered again. An empty Cube `api_key` with a new address means that the server needs no key. Docker uses `docker.network_mode` and does not support these L7 rules.
 
 ```json
 {
@@ -92,7 +92,7 @@ Changing the backend identity and deleting a config both check the remote instan
 
 ### POST /system/sandbox-check
 
-Request `{config,config_id?,deep?}`; `config_id` restores the saved, redacted credentials. `deep=false` runs connection checks only; `true` also runs a temporary script, and a remote backend really creates and destroys a sandbox, which may incur backend usage. Admin+.
+Request `{config,config_id?,deep?}`; `config_id` restores the saved, redacted credentials while the destination is unchanged (400 otherwise). `deep=false` runs connection checks only; `true` also runs a temporary script, and a remote backend really creates and destroys a sandbox, which may incur backend usage. Admin+.
 
 A completed probe returns `{success:true,data:{ok,provider,checks,capabilities}}`. A failed probe can still be HTTP 200, so check `data.ok`; a parameter error returns 400 with `code` and `msg`. Each check carries `name`, `ok`, `message`, `reason` and `latency_ms`; `ok=null` means skipped, with `reason` as a stable code (`needs_deep_check`, `control_plane_unreachable`, `sandbox_not_created`, `sandbox_exec_failed`, `egress_restricted_by_policy`). For example, with deny-by-default egress the external probe is skipped by policy (`egress_restricted_by_policy`), which is not the same as verified external access.
 

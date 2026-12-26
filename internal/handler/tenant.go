@@ -1594,7 +1594,11 @@ func (h *TenantHandler) updateTenantParserEngineConfigInternal(c *gin.Context) {
 		c.Error(errors.NewBadRequestError("Workspace is empty"))
 		return
 	}
-	merged := types.MergeParserEngineConfigForUpdate(&cfg, tenant.ParserEngineConfig)
+	merged, err := types.MergeParserEngineConfigForUpdate(&cfg, tenant.ParserEngineConfig)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
 	if err := validateParserEngineOutboundURLs(merged); err != nil {
 		c.Error(errors.NewValidationError(err.Error()))
 		return
@@ -1664,7 +1668,11 @@ func (h *TenantHandler) updateTenantStorageEngineConfigInternal(c *gin.Context) 
 		c.Error(errors.NewBadRequestError("Workspace is empty"))
 		return
 	}
-	merged := types.MergeStorageEngineConfigForUpdate(&cfg, tenant.StorageEngineConfig)
+	merged, err := types.MergeStorageEngineConfigForUpdate(&cfg, tenant.StorageEngineConfig)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
 	tenant.StorageEngineConfig = merged
 	updatedTenant, err := h.service.UpdateTenant(ctx, tenant)
 	if err != nil {

@@ -208,7 +208,8 @@ func TestSandboxIdentityChangedAfterMaskMerge(t *testing.T) {
 	stored := e2bCfg("real-key", "https://api.e2b.app", "e2b.app", "t1", 300)
 	incoming := e2bCfg(types.RedactedSecretPlaceholder, "https://api.e2b.app", "e2b.app", "t1", 300)
 
-	merged := types.MergeSandboxConfigForUpdate(incoming, stored)
+	merged, err := types.MergeSandboxConfigForUpdate(incoming, stored)
+	require.NoError(t, err)
 
 	require.False(t,
 		SandboxIdentityChanged(stored, merged),

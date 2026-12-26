@@ -3,6 +3,7 @@ package types
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"time"
@@ -508,6 +509,8 @@ func (k *Knowledge) ProcessOverrides() (*KnowledgeProcessOverrides, error) {
 	if err := json.Unmarshal(bytes, &overrides); err != nil {
 		return nil, err
 	}
+	// Rows stored before uploads were checked can hold any key.
+	maps.DeleteFunc(overrides.ParserEngineOverrides, func(key, _ string) bool { return !IsDocumentParserOption(key) })
 	return &overrides, nil
 }
 

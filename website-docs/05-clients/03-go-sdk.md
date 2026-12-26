@@ -341,7 +341,7 @@ The server resolves invitation candidates only by **full workspace ID**, never b
 | `GetSystemInfo` | Returns system information (version and more) |
 | `GetDeploymentCapabilities` | Returns the deployment capability snapshot (`GET /api/v1/system/capabilities`: the edition, and `supported` / `reason` for each capability) |
 | `ListParserEngines` / `CheckParserEngines` | Lists and checks document parser engines |
-| `ReconnectDocReader` | Reconnects the DocReader service |
+| `ReconnectDocReader` | Changes the DocReader address of the whole server; needs a system administrator's session |
 | `GetStorageEngineStatus` / `CheckStorageEngine` | Storage engine status and check |
 
 ### Other

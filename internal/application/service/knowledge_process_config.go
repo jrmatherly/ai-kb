@@ -186,6 +186,10 @@ func ValidateProcessOverrides(
 		return nil
 	}
 
+	if err := ValidateUploadParserOptions(overrides.ParserEngineOverrides); err != nil {
+		return err
+	}
+
 	hasImage := false
 	hasAudio := false
 	for _, ft := range fileTypes {
@@ -338,6 +342,19 @@ func mergeExtractConfig(base types.ExtractConfig, override *types.ExtractConfig)
 		result.CustomInstructions = override.CustomInstructions
 	}
 	return result
+}
+
+// ValidateUploadParserOptions refuses parser options that a single document may
+// not set. Options stored before this check are dropped by
+// types.Knowledge.ProcessOverrides.
+func ValidateUploadParserOptions(options map[string]string) error {
+	for key := range options {
+		if !types.IsDocumentParserOption(key) {
+			return werrors.NewBadRequestError("Unsupported per-document parser option. " +
+				"Configure parser addresses and credentials in the workspace settings.")
+		}
+	}
+	return nil
 }
 
 // MergeParserEngineOverrides merges upload overrides on top of tenant overrides safely.
