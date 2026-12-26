@@ -101,6 +101,10 @@ func TestVisionCheck(t *testing.T) {
 		{"reads the image", completion(" A red square\n"), 200, true, "Connected. The model says: A red square"},
 		{"refuses images", refused, 400, false, "The model does not accept images: "},
 		{"unknown model", `{"error":{"message":"model not found"}}`, 400, false, "model not found"},
+		{
+			"unknown model named vision", `{"error":{"message":"Invalid model name passed in model=qwen-vision"}}`,
+			400, false, "Connection failed: ",
+		},
 		{"wrong key", `{"error":{"message":"invalid api key"}}`, 401, false, "Authentication failed"},
 		{"empty answer", completion("  "), 200, false, "The vision model gave no answer"},
 		{"no answer in time", "", 0, false, "Connection timed out"},

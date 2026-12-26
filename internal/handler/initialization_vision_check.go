@@ -55,7 +55,8 @@ func (h *InitializationHandler) checkVisionModelConnection(
 	answer, err := instance.Predict(ctx, [][]byte{picture}, visionCheckPrompt)
 	if err != nil {
 		hint := classifyConnectionError(err.Error())
-		if modelapi.IsMultimodalNotSupportedError(err) {
+		// The helper alone also matches a 400 that only names a "vision" model.
+		if modelapi.IsMultimodalNotSupportedError(err) && strings.Contains(err.Error(), "support") {
 			hint = "The model does not accept images"
 		}
 		return false, fmt.Sprintf("%s: %v", hint, err)
