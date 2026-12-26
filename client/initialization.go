@@ -156,7 +156,7 @@ type KBModelConfig struct {
 // SetKBModelConfig binds a knowledge base to already-registered models via PUT
 // /initialization/config/:kbId. Register models first with CreateModel; the
 // server rejects unknown model ids and refuses to change the embedding model of
-// a KB that already has documents.
+// a KB that already has documents. All other settings stay as they are.
 func (c *Client) SetKBModelConfig(ctx context.Context, kbID string, cfg *KBModelConfig) error {
 	resp, err := c.doRequest(ctx, http.MethodPut, fmt.Sprintf("/api/v1/initialization/config/%s", kbID), cfg, nil)
 	if err != nil {

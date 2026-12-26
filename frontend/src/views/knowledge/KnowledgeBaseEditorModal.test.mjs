@@ -50,3 +50,7 @@ test('edit mode forwards image_processing_config in the update payload', () => {
   assert.ok(editBranch, 'expected to find the edit-mode update block')
   assert.match(editBranch, /if \(data\.image_processing_config\) \{\s*updateConfig\.image_processing_config = data\.image_processing_config\s*\}/)
 })
+
+test('saving sends cleared parser rules as an empty list, since omitted means unchanged', () => {
+  assert.match(source, /parserEngineRules: data\.chunking_config\.parser_engine_rules \|\| \[\],/)
+})

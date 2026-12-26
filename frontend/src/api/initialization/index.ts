@@ -122,6 +122,7 @@ export interface KBModelConfigRequest {
         chunkSize: number
         chunkOverlap: number
         separators: string[]
+        // Omitted = no change, [] = clear.
         parserEngineRules?: {
             file_types: string[]
             engine: string
