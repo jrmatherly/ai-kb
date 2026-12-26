@@ -1428,9 +1428,17 @@ const validateForm = (): boolean => {
     return false
   }
 
-  if (formData.value.multimodalConfig.enabled && !formData.value.multimodalConfig.vllmModelId) {
+  // The FAQ editor has no vision or speech settings.
+  const isDocument = formData.value.type !== 'faq'
+  if (isDocument && formData.value.multimodalConfig.enabled && !formData.value.multimodalConfig.vllmModelId) {
     MessagePlugin.warning(t('knowledgeEditor.messages.multimodalInvalid'))
     currentSection.value = 'multimodal'
+    return false
+  }
+
+  if (isDocument && formData.value.asrConfig.enabled && !formData.value.asrConfig.modelId) {
+    MessagePlugin.warning(t('knowledgeEditor.messages.asrInvalid'))
+    currentSection.value = 'asr'
     return false
   }
 
@@ -1481,9 +1489,13 @@ const buildSubmitData = () => {
     data.vector_store_id = formData.value.vectorStoreId
   }
 
+  // Only an FAQ knowledge base, which has no vision or speech settings to correct,
+  // gets here with one switched on and no model. The server refuses that, so send off.
+  const visionEnabled = formData.value.multimodalConfig.enabled && !!formData.value.multimodalConfig.vllmModelId
+  const speechEnabled = !!formData.value.asrConfig?.enabled && !!formData.value.asrConfig.modelId
   data.vlm_config = {
-    enabled: formData.value.multimodalConfig.enabled,
-    model_id: formData.value.multimodalConfig.enabled
+    enabled: visionEnabled,
+    model_id: visionEnabled
       ? (formData.value.multimodalConfig.vllmModelId || '')
       : '',
     description_language: formData.value.multimodalConfig.descriptionLanguage || '',
@@ -1506,8 +1518,8 @@ const buildSubmitData = () => {
   }
 
   data.asr_config = {
-    enabled: formData.value.asrConfig?.enabled || false,
-    model_id: formData.value.asrConfig?.enabled
+    enabled: speechEnabled,
+    model_id: speechEnabled
       ? (formData.value.asrConfig?.modelId || '')
       : '',
     language: formData.value.asrConfig?.language || ''

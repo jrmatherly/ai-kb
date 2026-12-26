@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	apperrors "github.com/jrmatherly/ai-kb/internal/errors"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/jrmatherly/ai-kb/internal/types/interfaces"
 	"github.com/stretchr/testify/assert"
@@ -138,11 +139,31 @@ func TestUpdateKBConfigRefusesWhatItCannotCheck(t *testing.T) {
 		`{"asr_config":{"enabled":true,"model_id":"missing"}}`,
 		`{"embeddingModelId":"count-fails"}`,
 		`{"storageBackendId":"count-fails"}`,
+		`{"vlm_config":{"enabled":true}}`,
+		`{"multimodal":{"enabled":true},"vlm_config":{"enabled":true,"model_id":""}}`,
+		`{"asr_config":{"enabled":true}}`,
 	} {
 		updated, errs := putKBConfig(t, configuredKB(), body)
-		assert.NotEmpty(t, errs, body)
+		require.NotEmpty(t, errs, body)
 		assert.Nil(t, updated, body)
+		want := http.StatusBadRequest
+		if strings.Contains(body, "count-fails") {
+			want = http.StatusInternalServerError
+		}
+		var appErr *apperrors.AppError
+		require.ErrorAs(t, errs[0].Err, &appErr, body)
+		assert.Equal(t, want, appErr.HTTPCode, body)
 	}
+}
+
+// The GET config reports multimodal.enabled as true for any non-local storage,
+// so sending it back must not fail when there is no vision model.
+func TestUpdateKBConfigAcceptsReportedMultimodalFlag(t *testing.T) {
+	kb := configuredKB()
+	kb.VLMConfig = types.VLMConfig{}
+	updated, errs := putKBConfig(t, kb, `{"multimodal":{"enabled":true}}`)
+	require.Empty(t, errs)
+	assert.Empty(t, updated.VLMConfig)
 }
 
 // putKBConfig sends body, plus the required chat model, and returns the row

@@ -54,3 +54,15 @@ test('edit mode forwards image_processing_config in the update payload', () => {
 test('saving sends cleared parser rules as an empty list, since omitted means unchanged', () => {
   assert.match(source, /parserEngineRules: data\.chunking_config\.parser_engine_rules \|\| \[\],/)
 })
+
+test('vision or speech without a model is refused for documents and sent as off for FAQ', () => {
+  const validate = source.match(/const validateForm = [\s\S]*?^\}/m)?.[0]
+  assert.ok(validate, 'expected to find validateForm')
+  assert.match(validate, /isDocument && formData\.value\.multimodalConfig\.enabled && !formData\.value\.multimodalConfig\.vllmModelId\) \{[^}]*return false/)
+  assert.match(validate, /isDocument && formData\.value\.asrConfig\.enabled && !formData\.value\.asrConfig\.modelId\) \{[^}]*return false/)
+  assert.match(validate, /const isDocument = formData\.value\.type !== 'faq'/)
+  assert.match(source, /const visionEnabled = formData\.value\.multimodalConfig\.enabled && !!formData\.value\.multimodalConfig\.vllmModelId/)
+  assert.match(source, /const speechEnabled = !!formData\.value\.asrConfig\?\.enabled && !!formData\.value\.asrConfig\.modelId/)
+  assert.match(source, /data\.vlm_config = \{\s*enabled: visionEnabled,/)
+  assert.match(source, /data\.asr_config = \{\s*enabled: speechEnabled,/)
+})

@@ -19,6 +19,12 @@ type stubTenantStampModelService struct {
 	created      []*types.Model
 	updated      []*types.Model
 	getModelByID func(ctx context.Context, id string) (*types.Model, error)
+	listed       []*types.Model
+	listErr      error
+}
+
+func (s *stubTenantStampModelService) ListModels(context.Context) ([]*types.Model, error) {
+	return s.listed, s.listErr
 }
 
 func (s *stubTenantStampModelService) GetModelByID(ctx context.Context, id string) (*types.Model, error) {
@@ -111,5 +117,75 @@ func TestProcessInitializationModelsKeepsExistingModelTenant(t *testing.T) {
 	}
 	if !foundReuse {
 		t.Fatal("existing model not returned by the reuse path")
+	}
+}
+
+// A knowledge base has no rerank slot, so setup finds the workspace's model by
+// its connection instead of registering a copy on every run.
+func TestProcessInitializationModelsReusesRerankModel(t *testing.T) {
+	stored := func(change func(*types.Model)) *types.Model {
+		m := &types.Model{
+			ID: "rerank-1", TenantID: 10042, Type: types.ModelTypeRerank, Name: "bge-reranker",
+			Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
+			Parameters: types.ModelParameters{BaseURL: "https://rerank.example.com/v1", APIKey: "k1"},
+		}
+		change(m)
+		return m
+	}
+	for _, tc := range []struct {
+		name, key string
+		change    func(*types.Model)
+		reused    bool
+	}{
+		{name: "same connection", key: "k1", change: func(*types.Model) {}, reused: true},
+		{name: "key left out", change: func(*types.Model) {}, reused: true},
+		{name: "other key", key: "k2", change: func(*types.Model) {}},
+		{name: "other server", key: "k1", change: func(m *types.Model) {
+			m.Parameters.BaseURL = "https://other.example.com/v1"
+		}},
+		{name: "other name", key: "k1", change: func(m *types.Model) { m.Name = "other" }},
+		{name: "other type", key: "k1", change: func(m *types.Model) { m.Type = types.ModelTypeKnowledgeQA }},
+		{name: "built-in", key: "k1", change: func(m *types.Model) { m.IsBuiltin = true }},
+		{name: "other workspace", key: "k1", change: func(m *types.Model) { m.TenantID = 1 }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &stubTenantStampModelService{listed: []*types.Model{stored(tc.change)}}
+			req := newTenantStampRequest()
+			req.Rerank.Enabled = true
+			req.Rerank.ModelName = "bge-reranker"
+			req.Rerank.BaseURL = "https://rerank.example.com/v1"
+			req.Rerank.APIKey = tc.key
+
+			models, err := (&InitializationHandler{modelService: svc}).processInitializationModels(
+				context.Background(), &types.KnowledgeBase{ID: "kb-1", TenantID: 10042}, "kb-1", req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			created := 0
+			for _, m := range svc.created {
+				if m.Type == types.ModelTypeRerank {
+					created++
+				}
+			}
+			if reused := created == 0 && models[2].ID == "rerank-1"; reused != tc.reused {
+				t.Errorf("reused = %v (created %d), want %v", reused, created, tc.reused)
+			}
+			if len(svc.updated) != 0 {
+				t.Errorf("setup changed a stored model: %+v", svc.updated)
+			}
+		})
+	}
+}
+
+// Without the list, setup cannot tell whether the model is already there.
+func TestProcessInitializationModelsStopsWhenModelsCannotBeListed(t *testing.T) {
+	svc := &stubTenantStampModelService{listErr: context.DeadlineExceeded}
+	req := newTenantStampRequest()
+	req.Rerank.Enabled = true
+	req.Rerank.ModelName = "bge-reranker"
+	_, err := (&InitializationHandler{modelService: svc}).processInitializationModels(
+		context.Background(), &types.KnowledgeBase{ID: "kb-1", TenantID: 10042}, "kb-1", req)
+	if err == nil {
+		t.Fatal("a failed model list registered a copy")
 	}
 }

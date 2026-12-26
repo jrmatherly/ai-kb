@@ -3609,6 +3609,7 @@ export default {
       nameRequired: 'Please enter the knowledge base name',
       summaryRequired: 'Please select a summary model',
       multimodalInvalid: 'Multimodal configuration validation failed',
+      asrInvalid: 'Please select a speech recognition model',
       createSuccess: 'Knowledge base created successfully',
       createFailed: 'Failed to create knowledge base',
       missingId: 'Knowledge base ID is missing',

@@ -1,10 +1,14 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"mime"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"time"
 )
 
@@ -234,8 +238,11 @@ func (c *Client) GetInitializationConfig(ctx context.Context, kbID string) (*KBM
 // graph extraction. Chunking settings that are not in DocumentSplitting are
 // reset. Leaving out Multimodal switches it off and clears the storage choice.
 // NodeExtract can only switch extraction on. Models that the knowledge base
-// already has are changed in place, for everything else that uses them too, and
-// an enabled Rerank registers a new model on each call.
+// already has are changed in place, for everything else that uses them too.
+// Rerank models belong to the workspace and its agents, not to a knowledge base:
+// an enabled Rerank registers the model, unless the workspace has one with the
+// same name, URL and key (or APIKey is empty). It does not select the model, but
+// a search without a selected one uses the workspace's first rerank model.
 func (c *Client) InitializeByKB(ctx context.Context, kbID string, config *InitializationConfig) error {
 	resp, err := c.doRequest(ctx, http.MethodPost, fmt.Sprintf("/api/v1/initialization/initialize/%s", kbID), config, nil)
 	if err != nil {
@@ -423,9 +430,47 @@ func (c *Client) CheckRerankModel(ctx context.Context, params map[string]string)
 	return result.Data, nil
 }
 
-// TestMultimodalFunction tests multimodal model functionality
-func (c *Client) TestMultimodalFunction(ctx context.Context, params map[string]string) (*ModelCheckResult, error) {
-	resp, err := c.doRequest(ctx, http.MethodPost, "/api/v1/initialization/multimodal/test", params, nil)
+// TestMultimodalFunction sends a PNG, JPEG, GIF, WebP or BMP image through the
+// server's document reader. The server requires the vision model and storage
+// fields but calls neither, so Success does not say that they work. filename
+// needs the image's extension. params holds the form fields. Required are
+// vlm_model, vlm_base_url (unless vlm_interface_type is "ollama"), storage_type
+// ("cos" or "minio") with the fields of that storage, chunk_size and
+// chunk_overlap.
+func (c *Client) TestMultimodalFunction(
+	ctx context.Context, filename string, image []byte, params map[string]string,
+) (*ModelCheckResult, error) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	for name, value := range params {
+		if err := writer.WriteField(name, value); err != nil {
+			return nil, fmt.Errorf("write form field %s: %w", name, err)
+		}
+	}
+	disposition := mime.FormatMediaType("form-data", map[string]string{"name": "image", "filename": filename})
+	// Not CreateFormFile: the server only takes a part typed image/*.
+	part, err := writer.CreatePart(textproto.MIMEHeader{
+		"Content-Disposition": {disposition},
+		"Content-Type":        {http.DetectContentType(image)},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("create image part: %w", err)
+	}
+	if _, err := part.Write(image); err != nil {
+		return nil, fmt.Errorf("write image part: %w", err)
+	}
+	if err := writer.Close(); err != nil {
+		return nil, fmt.Errorf("close form: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(
+		ctx, http.MethodPost, c.baseURL+"/api/v1/initialization/multimodal/test", &body)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	c.applyAuthHeaders(ctx, req)
+	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}

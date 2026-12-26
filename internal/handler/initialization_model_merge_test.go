@@ -235,8 +235,8 @@ func TestInitializationEnablesNodeExtract(t *testing.T) {
 }
 
 // A rerank row is never reached by this path at all: the KB has no rerank
-// slot, so findExistingModelID has nothing to return and every run creates a
-// fresh row. Pinning it keeps the reasoning above honest if a slot is added.
+// slot, so findExistingModelID has nothing to return and setup matches the
+// workspace's models by connection instead. Pinning it keeps the reasoning above honest if a slot is added.
 func TestFindExistingModelIDHasNoRerankSlot(t *testing.T) {
 	h := &InitializationHandler{}
 	kb := &types.KnowledgeBase{SummaryModelID: "m-llm", EmbeddingModelID: "m-embed"}
