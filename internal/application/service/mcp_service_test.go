@@ -597,3 +597,44 @@ func TestUpdateMCPService_NewServerDropsOAuthAuthorizations(t *testing.T) {
 		require.Equal(t, step.want, oauth.deleted, step)
 	}
 }
+
+func TestUpdateMCPService_NewServerDropsStaticCredentials(t *testing.T) {
+	utils.SetSSRFWhitelistFromRaw("127.0.0.1,localhost")
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	header := map[string]string{"X-Key": "header-secret"}
+	for _, tc := range []struct {
+		name, url string
+		update    types.MCPService
+		kept      bool
+		headers   map[string]string
+	}{
+		{"other path", "http://127.0.0.1/v2?a=b", types.MCPService{}, true, header},
+		{"other host", "http://localhost/mcp", types.MCPService{}, false, nil},
+		{"other port", "http://127.0.0.1:8080/mcp", types.MCPService{}, false, nil},
+		{"other host, headers sent again", "http://localhost/mcp", types.MCPService{
+			Headers: header, AuthConfig: &types.MCPAuthConfig{CustomHeaders: header},
+		}, false, header},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			svc, repo := newTestService()
+			id := seedService(t, repo, "stored-api", "stored-token")
+			old := "http://127.0.0.1/mcp"
+			repo.store[id].URL = &old
+			repo.store[id].Headers = types.MCPHeaders{"X-Key": "header-secret"}
+			repo.store[id].AuthConfig.CustomHeaders = map[string]string{"X-Key": "header-secret"}
+
+			tc.update.ID, tc.update.TenantID, tc.update.URL = id, 1, &tc.url
+			fields := map[string]bool{}
+			require.NoError(t, svc.UpdateMCPService(ctx, &tc.update, fields))
+
+			got := repo.store[id]
+			assert.Equal(t, tc.kept, got.AuthConfig.APIKey == "stored-api")
+			assert.Equal(t, tc.kept, got.AuthConfig.Token == "stored-token")
+			assert.Equal(t, !tc.kept, fields["api_key"], "the audit row names a cleared key")
+			assert.NotNil(t, got.Headers, "the repository skips a nil map")
+			assert.Len(t, got.Headers, len(tc.headers))
+			assert.Len(t, got.AuthConfig.CustomHeaders, len(tc.headers))
+		})
+	}
+}

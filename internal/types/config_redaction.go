@@ -1,6 +1,14 @@
 package types
 
-import "strings"
+import (
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/jrmatherly/ai-kb/internal/errors"
+	"github.com/jrmatherly/ai-kb/internal/storageallowlist"
+	"github.com/jrmatherly/ai-kb/internal/utils"
+)
 
 // WebSearchConfigForResponse returns a copy safe for HTTP responses.
 // When maskSecrets is true, api_key is omitted and a configured proxy_url
@@ -159,10 +167,12 @@ func MergeWebSearchConfigForUpdate(incoming, existing *WebSearchConfig) *WebSear
 }
 
 // MergeParserEngineConfigForUpdate applies preserve semantics to secret fields
-// on tenant KV PUT.
-func MergeParserEngineConfigForUpdate(incoming, existing *ParserEngineConfig) *ParserEngineConfig {
+// on tenant KV PUT and on the availability check. The self-hosted MinerU key
+// stays with its server: for another one an empty key means "no key", and the
+// placeholder is refused. The two cloud keys go to fixed hosts.
+func MergeParserEngineConfigForUpdate(incoming, existing *ParserEngineConfig) (*ParserEngineConfig, error) {
 	if incoming == nil {
-		return nil
+		return nil, nil
 	}
 	out := *incoming
 	var prev ParserEngineConfig
@@ -170,21 +180,56 @@ func MergeParserEngineConfigForUpdate(incoming, existing *ParserEngineConfig) *P
 		prev = *existing
 	}
 	out.MinerUAPIKey = PreserveIfRedacted(out.MinerUAPIKey, prev.MinerUAPIKey)
-	out.MinerUServerAPIKey = PreserveIfRedacted(out.MinerUServerAPIKey, prev.MinerUServerAPIKey)
+	from, to := strings.TrimSpace(prev.MinerUEndpoint), strings.TrimSpace(out.MinerUEndpoint)
+	switch {
+	case from == to || utils.SameHTTPOrigin(from, to):
+		out.MinerUServerAPIKey = PreserveIfRedacted(out.MinerUServerAPIKey, prev.MinerUServerAPIKey)
+	case out.MinerUServerAPIKey != RedactedSecretPlaceholder:
+	case to == "":
+		out.MinerUServerAPIKey = ""
+	default:
+		return nil, errors.NewBadRequestError(
+			"The MinerU server address changed. Enter the API key for the new server, or clear it")
+	}
 	out.PaddleOCRVLCloudToken = PreserveIfRedacted(out.PaddleOCRVLCloudToken, prev.PaddleOCRVLCloudToken)
 	// Chat attachment parser rules are configured per agent; preserve any legacy
 	// tenant-level rules when the settings UI omits this field on engine updates.
 	if incoming.ChatParserEngineRules == nil && existing != nil {
 		out.ChatParserEngineRules = existing.ChatParserEngineRules
 	}
-	return &out
+	return &out, nil
+}
+
+// checkStorageSecretsStay refuses to reuse a provider's stored keys for another
+// endpoint, region or bucket.
+func checkStorageSecretsStay(incoming, existing *StorageEngineConfig) error {
+	for _, provider := range storageallowlist.Supported() {
+		next := StorageBackendFromLegacy(0, provider, incoming)
+		prev := StorageBackendFromLegacy(0, provider, existing)
+		if next == nil || prev == nil || next.Config.SameServers(prev.Config, provider) {
+			continue
+		}
+		reused := func(value, stored string) bool {
+			// An empty S3 key selects the AWS default credentials.
+			return stored != "" && (value == RedactedSecretPlaceholder || value == "" && provider != "s3")
+		}
+		if reused(next.Config.AccessKeyID, prev.Config.AccessKeyID) ||
+			reused(next.Config.SecretAccessKey, prev.Config.SecretAccessKey) {
+			return errors.NewBadRequestError(
+				"The " + prev.Name + " storage location changed. Enter its access keys again")
+		}
+	}
+	return nil
 }
 
 // MergeStorageEngineConfigForUpdate applies preserve semantics to provider
 // secret fields on tenant KV PUT.
-func MergeStorageEngineConfigForUpdate(incoming, existing *StorageEngineConfig) *StorageEngineConfig {
+func MergeStorageEngineConfigForUpdate(incoming, existing *StorageEngineConfig) (*StorageEngineConfig, error) {
 	if incoming == nil {
-		return nil
+		return nil, nil
+	}
+	if err := checkStorageSecretsStay(incoming, existing); err != nil {
+		return nil, err
 	}
 	out := *incoming
 	if out.MinIO != nil {
@@ -265,7 +310,7 @@ func MergeStorageEngineConfigForUpdate(incoming, existing *StorageEngineConfig) 
 		obs.SecretKey = PreserveIfRedacted(obs.SecretKey, prev.SecretKey)
 		out.OBS = &obs
 	}
-	return &out
+	return &out, nil
 }
 
 // SandboxConfigForResponse returns a copy of cfg safe to serialize into an API
@@ -319,15 +364,64 @@ func SandboxConfigForResponse(cfg *TenantSandboxConfig, maskSecrets bool) *Tenan
 	return &out
 }
 
+// sandboxDestination lists the settings that decide where sandbox secrets go.
+func sandboxDestination(c *TenantSandboxConfig) []string {
+	d := []string{c.SandboxType, strconv.FormatBool(c.AllowPrivateEndpoints)}
+	cube, e2b, docker := CubeSandboxConfig{}, E2BSandboxConfig{}, DockerSandboxConfig{}
+	if c.Cube != nil {
+		cube = *c.Cube
+	}
+	if c.E2B != nil {
+		e2b = *c.E2B
+	}
+	if c.Docker != nil {
+		docker = *c.Docker
+	}
+	return append(d, cube.APIURL, cube.ProxyURL, cube.SandboxDomain, e2b.APIURL, e2b.ProxyURL, e2b.SandboxDomain,
+		docker.Host, docker.TLSCertPath)
+}
+
+// sandboxMoved compares inactive providers too: switching to one later must not
+// revive a key that moved to another address while it was inactive. A provider
+// that incoming leaves out loses its stored key, so its address does not count.
+func sandboxMoved(incoming, existing *TenantSandboxConfig) bool {
+	prev := *existing
+	if incoming.Cube == nil {
+		prev.Cube = nil
+	}
+	if incoming.E2B == nil {
+		prev.E2B = nil
+	}
+	if incoming.Docker == nil {
+		prev.Docker = nil
+	}
+	return !slices.EqualFunc(sandboxDestination(incoming), sandboxDestination(&prev), func(a, b string) bool {
+		return a == b || utils.SameHTTPOrigin(a, b)
+	})
+}
+
 // MergeSandboxConfigForUpdate resolves redacted placeholders in incoming
 // against the currently stored config, so a client that never received the
 // real secret can submit the rest of the form without wiping it. Pointers
 // the editor does not own (SkillImage, VolumeMount) are kept from existing.
-func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) *TenantSandboxConfig {
+// A stored secret is refused once the config points somewhere else.
+func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) (*TenantSandboxConfig, error) {
 	if incoming == nil {
-		return nil
+		return nil, nil
 	}
 	out := *incoming
+	moved := existing != nil && sandboxMoved(incoming, existing)
+	var mergeErr error
+	resolve := func(value, prev string) string {
+		if !IsRedactedOrEmpty(value) {
+			return value
+		}
+		if (moved && prev != "") || (value == RedactedSecretPlaceholder && prev == "") {
+			mergeErr = errors.NewBadRequestError("A saved sandbox secret stays with the address or rule it was " +
+				"entered for. Enter the API key, environment variables and injected headers again")
+		}
+		return prev
+	}
 
 	if out.Cube != nil {
 		cube := *out.Cube
@@ -335,7 +429,11 @@ func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) *Tenan
 		if existing != nil && existing.Cube != nil {
 			prev = *existing.Cube
 		}
-		cube.APIKey = PreserveIfRedacted(cube.APIKey, prev.APIKey)
+		// The Cube key is optional, so an empty one means that the new server
+		// needs none.
+		if !moved || cube.APIKey != "" {
+			cube.APIKey = resolve(cube.APIKey, prev.APIKey)
+		}
 		out.Cube = &cube
 	}
 	if out.E2B != nil {
@@ -344,7 +442,7 @@ func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) *Tenan
 		if existing != nil && existing.E2B != nil {
 			prev = *existing.E2B
 		}
-		e2b.APIKey = PreserveIfRedacted(e2b.APIKey, prev.APIKey)
+		e2b.APIKey = resolve(e2b.APIKey, prev.APIKey)
 		out.E2B = &e2b
 	}
 	// Only keys present in incoming survive: deleting a row in the UI must
@@ -356,7 +454,7 @@ func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) *Tenan
 			if existing != nil {
 				prev = existing.EnvVars[name]
 			}
-			envVars[name] = PreserveIfRedacted(value, prev)
+			envVars[name] = resolve(value, prev)
 		}
 		out.EnvVars = envVars
 	}
@@ -369,7 +467,10 @@ func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) *Tenan
 		if existing != nil {
 			prev = existing.Network
 		}
-		out.Network = mergeNetworkPolicyForUpdate(out.Network, prev)
+		out.Network = mergeNetworkPolicyForUpdate(out.Network, prev, resolve)
+	}
+	if mergeErr != nil {
+		return nil, mergeErr
 	}
 
 	// SkillImage and VolumeMount are owned by the install / volume paths, not
@@ -398,38 +499,29 @@ func MergeSandboxConfigForUpdate(incoming, existing *TenantSandboxConfig) *Tenan
 		}
 	}
 
-	return &out
+	return &out, nil
 }
 
 // mergeNetworkPolicyForUpdate resolves redacted injected-header secrets in
-// incoming against existing. Rules are matched by the identity the admin sees:
-// a Cube inject by (rule name, header name), an E2B header by (host, header
-// name). A renamed rule therefore loses its stored secret, which is correct -
-// there is no way to tell a rename from a replacement.
+// incoming against existing. A Cube secret is found by rule name and header
+// name, and only while the rule still matches the same requests: a rule can
+// keep its name and point at another host. An E2B header is found by host and
+// header name.
 func mergeNetworkPolicyForUpdate(
-	incoming, existing *SandboxNetworkPolicy,
+	incoming, existing *SandboxNetworkPolicy, resolve func(value, prev string) string,
 ) *SandboxNetworkPolicy {
-	if incoming == nil {
-		return nil
-	}
 	out := incoming.CloneWithSecrets(func(value string) string { return value })
 	// Inbound is always credential-required. Accept the wire field so old
 	// clients still decode, then drop it so it cannot persist or reopen.
 	out.AllowPublicInbound = false
 	if existing == nil {
-		return out
+		existing = &SandboxNetworkPolicy{}
 	}
 
-	storedCube := make(map[string]string)
-	for _, rule := range existing.CubeRules {
-		for _, inject := range rule.Inject {
-			storedCube[networkSecretKey(rule.Name, inject.Header)] = inject.Secret
-		}
-	}
 	for i, rule := range out.CubeRules {
 		for j, inject := range rule.Inject {
-			prev := storedCube[networkSecretKey(rule.Name, inject.Header)]
-			out.CubeRules[i].Inject[j].Secret = PreserveIfRedacted(inject.Secret, prev)
+			prev := storedCubeSecret(existing.CubeRules, rule, inject)
+			out.CubeRules[i].Inject[j].Secret = resolve(inject.Secret, prev)
 		}
 	}
 
@@ -442,10 +534,25 @@ func mergeNetworkPolicyForUpdate(
 	for i, rule := range out.E2BHostRules {
 		for name, value := range rule.Headers {
 			prev := storedE2B[networkSecretKey(rule.Host, name)]
-			out.E2BHostRules[i].Headers[name] = PreserveIfRedacted(value, prev)
+			out.E2BHostRules[i].Headers[name] = resolve(value, prev)
 		}
 	}
 	return out
+}
+
+func storedCubeSecret(stored []CubeEgressRule, rule CubeEgressRule, inject CubeHeaderInject) string {
+	for _, old := range stored {
+		if old.Scheme != rule.Scheme || old.SNI != rule.SNI || old.Host != rule.Host || old.Path != rule.Path ||
+			!slices.EqualFunc(old.Methods, rule.Methods, strings.EqualFold) {
+			continue
+		}
+		for _, header := range old.Inject {
+			if networkSecretKey(old.Name, header.Header) == networkSecretKey(rule.Name, inject.Header) {
+				return header.Secret
+			}
+		}
+	}
+	return ""
 }
 
 // networkSecretKey is the identity the merge uses for one injected header.

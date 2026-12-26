@@ -220,3 +220,74 @@ func TestSyncCursorRecordedImports(t *testing.T) {
 	assert.Equal(t, utils.AllImportCapabilities, (&SyncCursor{}).RecordedImports())
 	assert.Equal(t, images, (&SyncCursor{Imports: &images}).RecordedImports())
 }
+
+func TestCredentialsLeaveServer(t *testing.T) {
+	type object = map[string]interface{}
+	const a, b = "https://a.example", "https://b.example"
+	feeds := func(urls string) object { return object{"feed_urls": urls} }
+	base := func(url string) object { return object{"base_url": url} }
+	headers, password := object{"auth_headers": "A: b"}, object{"password": "p"}
+	for _, tc := range []struct {
+		name, kind string
+		creds      object
+		from, to   object
+		want       bool
+	}{
+		{"rss path", ConnectorTypeRSS, headers, feeds(a + "/1"), feeds(a + "/2"), false},
+		{"rss feed removed", ConnectorTypeRSS, headers, feeds(a + "\n" + b), feeds(b), false},
+		{"rss server added", ConnectorTypeRSS, headers, feeds(a), feeds(a + "," + b), true},
+		{
+			"rss older row", ConnectorTypeRSS,
+			object{"auth_headers": "A: b", "feed_urls": a},
+			nil, feeds(a), false,
+		},
+		{"rss without headers", ConnectorTypeRSS, nil, feeds(a), feeds(b), false},
+		{"notion default to other", ConnectorTypeNotion, object{"api_key": "k"}, nil, base(b), true},
+		{"confluence scheme added", ConnectorTypeConfluence, password, base("a.example"), base(a + "/wiki"), false},
+		{"confluence downgrade", ConnectorTypeConfluence, password, base("a.example"), base("http://a.example"), true},
+		{
+			"confluence address in the credentials", ConnectorTypeConfluence,
+			object{"password": "p", "base_url": a},
+			base(a), base(b), false,
+		},
+		{"gitlab ignores settings", ConnectorTypeGitLab, object{"access_token": "t"}, nil, base(b), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stored := DataSourceConfig{Credentials: tc.creds, Settings: tc.from}
+			if got := stored.CredentialsLeaveServer(DataSourceConfig{Settings: tc.to}, tc.kind); got != tc.want {
+				t.Fatalf("CredentialsLeaveServer = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestCredentialsLeaveServerIgnoresRemovedFeeds(t *testing.T) {
+	feeds := func(url string) map[string]interface{} { return map[string]interface{}{"feed_urls": url} }
+	stored := DataSourceConfig{
+		Credentials: map[string]interface{}{"auth_headers": "A: b"}, Settings: feeds("https://b.example/1"),
+		ResourceIDs: []string{"https://a.example/1"},
+	}
+	if !stored.CredentialsLeaveServer(DataSourceConfig{Settings: feeds("https://a.example/1")}, ConnectorTypeRSS) {
+		t.Fatal("a feed that is only still selected does not get the headers, so adding it back is a move")
+	}
+}
+
+func TestHasUnusableServer(t *testing.T) {
+	for _, tc := range []struct {
+		kind, key, address string
+		want               bool
+	}{
+		{ConnectorTypeRSS, "feed_urls", "https://a.example/1\nb.example/2", true},
+		{ConnectorTypeRSS, "feed_urls", "a.example:8080/1", true},
+		{ConnectorTypeRSS, "feed_urls", "https://a.example/1,http://b.example/2", false},
+		{ConnectorTypeRSS, "feed_urls", " https://a.example/my feed.xml \r\n\n", false},
+		{ConnectorTypeNotion, "base_url", "a.example", true},
+		{ConnectorTypeNotion, "base_url", "", false},
+		{ConnectorTypeConfluence, "base_url", "a.example/wiki", false},
+	} {
+		c := DataSourceConfig{Settings: map[string]interface{}{tc.key: tc.address}}
+		if got := c.HasUnusableServer(tc.kind); got != tc.want {
+			t.Errorf("HasUnusableServer(%s, %q) = %v, want %v", tc.kind, tc.address, got, tc.want)
+		}
+	}
+}

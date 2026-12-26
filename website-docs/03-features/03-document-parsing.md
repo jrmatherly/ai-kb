@@ -129,7 +129,7 @@ Dispatch rule (`get_parser_class`): when the requested engine does not support t
 
 `Parser` is the facade: `parse_file()` goes through the registry and `parse_url()` always uses `WebParser`. One important defence is `detect_effective_file_type()`. An OOXML `.docx` is a ZIP container while a legacy `.doc` is an OLE Compound File, and WPS and Word tolerate a `.doc` renamed to `.docx`. A "docx" whose bytes start with the OLE magic number (`b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"`) is therefore forced to the DOC parser rather than feeding binary OLE data to the DOCX parser.
 
-The engine overrides (`engine_overrides`, from the proto `parser_engine_overrides`) are passed into the parser constructor as `**kwargs`; for example `pdf_force_scanned` is picked up by `PDFParser.__init__`.
+The engine overrides (`engine_overrides`, from the proto `parser_engine_overrides`) are passed into the parser constructor as `**kwargs`; for example `pdf_force_scanned` is picked up by `PDFParser.__init__`. One upload may only set document options (`ValidateUploadParserOptions`); parser addresses and credentials come from the workspace settings.
 
 #### Chain parsers (parser/chain_parser.py)
 

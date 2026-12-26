@@ -282,7 +282,7 @@ Common `process_config` fields (all optional; an omitted field uses the knowledg
 | --- | --- | --- | --- |
 | `summary_enabled` | bool | true | Generate a summary for this import; when off, parsing, indexing and everything else still run |
 | `parser_engine_rules` | []object | KB configuration | Parser engine per file type |
-| `parser_engine_overrides` | map[string]string | empty | Engine parameters such as `pdf_force_scanned` |
+| `parser_engine_overrides` | map[string]string | empty | Document options only, such as `pdf_force_scanned` or `mineru_language`. Parser addresses, credentials and unknown keys return 400; they belong to the workspace settings |
 | `chunking_config` | object | KB configuration | Chunking parameters |
 | `enable_multimodel` / `vlm_config` / `asr_config` | - | KB configuration | Multimodal and speech-to-text |
 | `question_generation_config` | object | KB configuration | Question generation |

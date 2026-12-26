@@ -69,11 +69,11 @@ func TestProcessInitializationModelsKeepsEditorOwnedParameters(t *testing.T) {
 	stored := storedEditorConfiguredModel()
 	updated := initExistingLLM(t, stored, func(req *InitializationRequest) {
 		req.LLM.APIKey = "" // the wizard re-submits without re-typing the key
-		req.LLM.BaseURL = "https://new.example.com/v1"
+		req.LLM.BaseURL = "https://old.example.com/v2"
 	})
 
 	p := updated.Parameters
-	assert.Equal(t, "https://new.example.com/v1", p.BaseURL, "the endpoint edit must still land")
+	assert.Equal(t, "https://old.example.com/v2", p.BaseURL, "the endpoint edit must still land")
 	assert.Equal(t, "stored-key", p.APIKey, "an omitted key means unchanged, not cleared")
 	assert.Equal(t, "azure", p.Provider)
 	assert.Equal(t, "2024-06-01", p.ExtraConfig["api_version"])
@@ -82,6 +82,18 @@ func TestProcessInitializationModelsKeepsEditorOwnedParameters(t *testing.T) {
 	assert.Equal(t, 4, p.MaxConcurrency)
 	assert.Equal(t, 128000, p.ContextWindow)
 	assert.NotNil(t, p.Spec)
+}
+
+// The stored key was entered for the old server.
+func TestProcessInitializationModelsDropsSecretsOnServerChange(t *testing.T) {
+	updated := initExistingLLM(t, storedEditorConfiguredModel(), func(req *InitializationRequest) {
+		req.LLM.APIKey = ""
+		req.LLM.BaseURL = "https://new.example.com/v1"
+	})
+	assert.Empty(t, updated.Parameters.APIKey)
+	assert.Equal(t, map[string]string{"api_version": "2024-06-01"}, updated.Parameters.ExtraConfig)
+	assert.Empty(t, updated.Parameters.CustomHeaders)
+	assert.Nil(t, updated.Parameters.Spec)
 }
 
 // Initialization's own purpose still works: endpoint and key are writable.
@@ -122,6 +134,7 @@ func TestProcessInitializationModelsAppliesEmbeddingDimension(t *testing.T) {
 	req := newTenantStampRequest()
 	req.Embedding.Dimension = 1024
 	req.Embedding.APIKey = ""
+	req.Embedding.BaseURL = stored.Parameters.BaseURL
 	_, err := h.processInitializationModels(context.Background(), kb, "kb-1", req)
 	require.NoError(t, err)
 	require.NotEmpty(t, svc.updated)

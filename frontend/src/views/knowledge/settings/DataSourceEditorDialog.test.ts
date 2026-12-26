@@ -723,3 +723,34 @@ test('Drive load errors map the server details.code to a hint', async () => {
     assert.equal(f.vm.classifyDriveLoadError(rejection(undefined, '')), 'datasource.resourceLoadFailed')
   } finally { f.close() }
 })
+
+test('a feed on a new server is saved before the headers entered for it', async () => {
+  const f = await fixture({ type: 'rss', settings: { feed_urls: 'https://a.example/feed' } })
+  try {
+    f.vm.form.config.settings.feed_urls = 'https://a.example/other'
+    assert.equal(f.vm.feedServerAdded, false)
+    f.vm.form.config.settings.feed_urls = 'https://a.example/feed\nhttps://b.example/feed'
+    assert.equal(f.vm.feedServerAdded, true)
+    assert.equal(f.vm.needsConnectionTest(), true)
+    f.vm.enterReplaceCredentials()
+    f.vm.rssAuthHeaders = [{ key: 'X-Key', value: 'new' }]
+    await f.vm.loadResources()
+    assert.equal(f.calls[0].method, 'listResourcesForConfig', 'the picker offers the unsaved feed')
+    await f.vm.handleSubmit()
+    assert.deepEqual(f.calls.slice(1).map(call => call.method), ['updateDataSource', 'putDataSourceCredentials'])
+    assert.deepEqual(plain(f.calls[2].args[1]), { auth_headers: 'X-Key: new' })
+  } finally { f.close() }
+})
+
+test('a feed URL without a scheme is refused before anything is saved', async () => {
+  const f = await fixture({ type: 'rss', settings: { feed_urls: 'https://a.example/feed' } })
+  try {
+    for (const typo of ['b.example/feed', 'b.example:8080/feed']) {
+      f.vm.form.config.settings.feed_urls = `https://a.example/feed\n${typo}`
+      await f.vm.testConnection()
+      assert.equal(f.calls.length, 0, 'the saved headers would be lost')
+    }
+    f.vm.form.config.settings.feed_urls = 'https://a.example/my feed.xml'
+    assert.equal(f.vm.validateRssFeedUrls(), true)
+  } finally { f.close() }
+})

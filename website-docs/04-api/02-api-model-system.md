@@ -119,7 +119,7 @@ curl -X POST $BASE/api/v1/models/m-1/debug -H "Authorization: Bearer $TOKEN" -F 
 
 ### PUT /api/v1/models/:id
 
-Purpose: update a model (built-in models are limited to SystemAdmin by the service layer). Permission: Admin+ or SystemAdmin (`AdminOrSystemAdmin`). Body: `name`, `display_name` (pointer), `description`, `parameters` (stored secrets are kept), `source`, `type` (all optional).
+Purpose: update a model (built-in models are limited to SystemAdmin by the service layer). Permission: Admin+ or SystemAdmin (`AdminOrSystemAdmin`). Body: `name`, `display_name` (pointer), `description`, `parameters`, `source`, `type` (all optional). `parameters` replaces the stored object (`parameter_size` is always kept, `interface_type` and `app_id` are kept when blank); when it is omitted, the stored one is kept. For a caller that GET hides the connection from, a blank `base_url` and omitted `custom_headers` and `spec` keep the stored ones; a move to another server removes the headers and the `spec`. An `api_key` or `app_secret` in it is ignored. A secret `extra_config` value that is omitted or masked keeps the stored one, and a new value replaces it. When the model moves to another server (scheme, host or port), all stored secrets are removed; set new ones with `PUT /api/v1/models/:id/credentials`.
 
 Response: 200 `{"success":true,"data":{ModelResponse}}`
 
@@ -233,7 +233,7 @@ curl $BASE/api/v1/initialization/config/kb-1 -H "Authorization: Bearer $TOKEN"
 
 Purpose: initialize the KB's model and parsing configuration (the first-time setup wizard). Permission: KB creator OR Admin+, KB write.
 
-Only the KB's own workspace may call it; a workspace with edit access through an organization share is rejected (403). When the KB already has models bound, this endpoint updates those models in place, which needs the same permission as `PUT /models/:id` (Admin+, or an API key with the `manage_models` capability), otherwise 403.
+Only the KB's own workspace may call it; a workspace with edit access through an organization share is rejected (403). When the KB already has models bound, this endpoint updates those models in place, which needs the same permission as `PUT /models/:id` (Admin+, or an API key with the `manage_models` capability), otherwise 403. A new base URL on another server (scheme, host or port) removes the model's stored secrets, custom headers and `spec`; the request can carry the new `apiKey`.
 
 Main fields (`InitializationRequest`):
 
@@ -346,7 +346,7 @@ The body is always a `ModelTestRequest`:
 | `dimension` / `supportsDimensionOverride` | int / bool | No | Embedding dimension; whether the dimension is sent in the request |
 | `customHeaders` / `extraConfig` | map | No | Extensions |
 | `spec` | object | No | Per-row catalog override, same shape as the model's `parameters.spec` |
-| `modelId` | string | No | ID of a stored model: secrets, `extraConfig` and `spec` missing from the request are filled in from that model |
+| `modelId` | string | No | ID of a stored model: secrets, `extraConfig` and `spec` missing from the request are filled in from that model. Stored secrets are only used when `baseUrl` has the scheme, host and port of the stored base URL; otherwise, if the model has stored secrets and the request has neither `apiKey` nor `appSecret`, it gets 400 (send the credentials for the other server). A built-in model gets 403 unless the caller is a system administrator |
 
 | Endpoint | Purpose | Response data |
 | --- | --- | --- |

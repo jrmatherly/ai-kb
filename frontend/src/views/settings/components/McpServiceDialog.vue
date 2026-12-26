@@ -130,6 +130,8 @@
         <div class="form-item">
           <label class="form-label required">{{ t('mcpServiceDialog.serviceUrl') }}</label>
           <t-input v-model="formData.url" :placeholder="t('mcpServiceDialog.serviceUrlPlaceholder')" />
+          <p v-if="serverChanged && (credentialMeta.api_key?.configured || formData.auth_config.auth_type === 'api_key')" class="form-desc" role="status">{{ t('mcpServiceDialog.serverChangedHint') }}</p>
+          <p v-if="serverChanged && formData.headers.length" class="form-desc" role="status">{{ t('mcpServiceDialog.headersMoveHint') }}</p>
         </div>
 
         <!-- Custom request headers: HTTP headers attached to every MCP request (same interaction as model management) -->
@@ -252,7 +254,7 @@
           </div>
 
           <CredentialResource
-            v-if="mode === 'edit' && currentService?.id"
+            v-if="mode === 'edit' && currentService?.id && !serverChanged && !keyUnsaved"
             :api="credentialApi"
             :fields="credentialFields"
             :meta="credentialMeta"
@@ -262,6 +264,7 @@
             <t-input
               v-model="formData.auth_config.api_key"
               type="password"
+              autocomplete="new-password"
               :placeholder="t('mcpServiceDialog.optional')"
             >
               <template #prefix-icon><t-icon name="lock-on" /></template>
@@ -404,6 +407,20 @@ const emit = defineEmits<Emits>()
 
 const savedService = ref<MCPService | null>(null)
 const currentService = computed(() => savedService.value ?? props.service)
+// The server removes stored credentials when the URL gets another scheme, host
+// or port (UpdateMCPService in internal/application/service/mcp_service.go).
+const serverChanged = computed(() => {
+  const saved = currentService.value
+  if (!saved) return false
+  try {
+    const target = new URL(formData.value.url).origin
+    return !saved.url || target !== new URL(saved.url).origin
+  } catch {
+    return false // an unfinished URL cannot be saved
+  }
+})
+// The new address is saved, but the key typed for it was refused.
+const keyUnsaved = ref(false)
 const step = ref(0)
 const metadataBusy = ref(false)
 const toolsSynced = ref(false)
@@ -838,6 +855,7 @@ watch(
     usageGeneration++
     generatingUsage.value = false
     savedService.value = service
+    keyUnsaved.value = false
     step.value = service?.id ? (props.initialStep ?? 0) : 0
     toolsSynced.value = false
     // Also reset the code import area, so pasted content/errors left from the previous service do not drift into the new form
@@ -938,7 +956,23 @@ async function saveConnection(): Promise<MCPService | null> {
   submitting.value = true
   try {
     const id = currentService.value?.id
-    const saved = id ? await updateMCPService(id, buildPayload(false)) : await createMCPService(buildPayload(true))
+    // Read before the save: afterwards the saved URL is the new one.
+    const { auth_type: authType, api_key: typed } = formData.value.auth_config
+    const secret = (serverChanged.value || keyUnsaved.value) && authType === 'api_key' ? typed.trim() : ''
+    let saved = id ? await updateMCPService(id, buildPayload(false)) : await createMCPService(buildPayload(true))
+    if (id && secret) {
+      try {
+        saved = { ...saved, credentials: (await putMCPCredentials(id, { api_key: secret })).fields }
+        formData.value.auth_config.api_key = ''
+      } catch (error: any) {
+        savedService.value = saved
+        keyUnsaved.value = true
+        emit('created', saved)
+        MessagePlugin.error(t('mcpServiceDialog.toasts.keyNotStored', { reason: error?.message || '' }))
+        return null
+      }
+    }
+    keyUnsaved.value = false
     savedService.value = saved
     emit('created', saved)
     return saved

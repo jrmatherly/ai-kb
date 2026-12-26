@@ -150,7 +150,7 @@
               :disabled="retargetFrozen" @input="invalidateConnection" />
             <div class="field-hints">
               <p class="section-help">
-                {{ storedSecrets.cube
+                {{ storedSecrets.cube && !destinationChanged
                   ? $t('settings.sandbox.secretConfigured')
                   : $t('settings.sandbox.cubeApiKeyOptional') }}
               </p>
@@ -174,7 +174,7 @@
               :disabled="retargetFrozen" @input="onConnectionInput('api_key')" />
             <div class="field-hints">
               <p class="section-help">
-                {{ storedSecrets.e2b
+                {{ storedSecrets.e2b && !destinationChanged
                   ? $t('settings.sandbox.secretConfigured')
                   : $t('settings.sandbox.e2bApiKeyHelp') }}
               </p>
@@ -610,9 +610,9 @@
                   <t-input v-model="inject.secret" type="password"
                     :placeholder="isStoredNetworkSecretRecoverable(
                       inject,
-                      inject.originalRuleName,
+                      inject.originalRule,
                       inject.originalHeader,
-                      rule.name,
+                      cubeRuleIdentity(rule),
                       inject.header,
                     )
                       ? $t('settings.sandbox.secretKeepHint')
@@ -709,7 +709,7 @@
           <div v-for="(row, index) in envRows" :key="index" class="env-row">
             <t-input v-model="row.key" :placeholder="$t('settings.sandbox.envKey')" class="env-key" />
             <t-input v-model="row.value" type="password"
-              :placeholder="row.stored ? $t('settings.sandbox.secretKeepHint') : $t('settings.sandbox.envValue')"
+              :placeholder="row.stored && !destinationChanged ? $t('settings.sandbox.secretKeepHint') : $t('settings.sandbox.envValue')"
               class="env-value" />
             <t-button variant="text" shape="square" size="small" :aria-label="$t('common.delete')"
               @click="envRows.splice(index, 1)">
@@ -874,7 +874,7 @@ type CubeRuleForm = {
     secret: string
     format: string
     stored?: boolean
-    originalRuleName?: string
+    originalRule?: string
     originalHeader?: string
   }[]
 }
@@ -898,6 +898,24 @@ function newCubeRuleKey(): string {
   return `cube-rule-${cubeRuleKeySeq}`
 }
 
+// The server keeps stored secrets only while they go to the same place
+// (sandboxMoved and storedCubeSecret in internal/types/config_redaction.go).
+const loadedDestination = ref('')
+const serverOf = (url = '') => (URL.canParse(url) ? new URL(url).origin : url)
+const currentDestination = () => {
+  const block = { cube, e2b }[backend.value]
+  return JSON.stringify([
+    backend.value, allowPrivateEndpoints.value,
+    ...(block ? [serverOf(block.api_url), serverOf(block.proxy_url), block.sandbox_domain || ''] : [docker.host || '', docker.tls_cert_path || '']),
+  ])
+}
+const destinationChanged = computed(() => loadedDestination.value !== '' && currentDestination() !== loadedDestination.value)
+
+function cubeRuleIdentity(rule: Pick<CubeRuleForm, 'name' | 'scheme' | 'sni' | 'host' | 'methodsText' | 'path'>): string {
+  const methods = rule.methodsText.split(',').map(method => method.trim().toUpperCase()).filter(Boolean)
+  return JSON.stringify([rule.name, rule.scheme, rule.sni, rule.host, rule.path].map(value => value?.trim() || '').concat(methods))
+}
+
 function isStoredNetworkSecretRecoverable(
   row: { stored?: boolean },
   originalParentIdentity: string | undefined,
@@ -906,6 +924,7 @@ function isStoredNetworkSecretRecoverable(
   currentChildIdentity: string,
 ): boolean {
   return row.stored === true
+    && !destinationChanged.value
     && originalParentIdentity === currentParentIdentity.trim()
     && originalChildIdentity === currentChildIdentity.trim()
 }
@@ -1081,7 +1100,7 @@ function checkDetail(item: SandboxCheckItem): string {
   return t(`settings.sandbox.skipReasons.${item.reason}`, item.reason)
 }
 const secretInputPlaceholder = (target: 'cube' | 'e2b') => (
-  storedSecrets[target] ? t('settings.sandbox.secretKeepHint') : t('settings.sandbox.apiKeyPlaceholder')
+  storedSecrets[target] && !destinationChanged.value ? t('settings.sandbox.secretKeepHint') : t('settings.sandbox.apiKeyPlaceholder')
 )
 
 // Mirrors sandbox.MissingRequiredFields on the server. Duplicated on purpose:
@@ -1115,7 +1134,7 @@ function onConnectionInput(field: string) {
 // Snapshot of the active backend block as it will be submitted, so a secret the
 // admin left blank on purpose still counts as filled in.
 function submittedBackendValues(): Record<string, unknown> {
-  if (backend.value === 'cube') return withStoredSecret({ ...cube }, storedSecrets.cube)
+  if (backend.value === 'cube') return withStoredSecret({ ...cube }, storedSecrets.cube && !destinationChanged.value)
   if (backend.value === 'e2b') return withStoredSecret({ ...e2b }, storedSecrets.e2b)
   return { ...docker }
 }
@@ -1169,6 +1188,7 @@ function reset() {
   storedSecrets.e2b = isMaskedSecret(e2b.api_key)
   if (storedSecrets.cube) cube.api_key = ''
   if (storedSecrets.e2b) e2b.api_key = ''
+  loadedDestination.value = cfg.sandbox_type ? currentDestination() : ''
   envRows.value = Object.entries(cfg.env_vars || {}).map(([key, value]) => (
     isMaskedSecret(value) ? { key, value: '', stored: true } : { key, value }
   ))
@@ -1195,7 +1215,7 @@ function reset() {
       secret: isMaskedSecret(inject.secret) ? '' : (inject.secret || ''),
       format: inject.format || '',
       stored: isMaskedSecret(inject.secret),
-      originalRuleName: rule.name?.trim() || '',
+      originalRule: cubeRuleIdentity({ ...rule, name: rule.name || '', methodsText: (rule.methods || []).join(',') }),
       originalHeader: inject.header?.trim() || '',
     })),
   }))
@@ -1552,7 +1572,8 @@ function collectPayload(): SandboxConfig {
   }
   // Send only the selected backend's block so an unused one cannot fail
   // validation (e.g. a stale private URL left in the other tab).
-  if (backend.value === 'cube') payload.cube = withStoredSecret({ ...cube }, storedSecrets.cube)
+  // The Cube key is optional: empty means that the new server needs none.
+  if (backend.value === 'cube') payload.cube = withStoredSecret({ ...cube }, storedSecrets.cube && !destinationChanged.value)
   if (backend.value === 'e2b') payload.e2b = withStoredSecret({ ...e2b }, storedSecrets.e2b)
   if (backend.value === 'docker') payload.docker = { ...docker }
   return payload
@@ -1595,18 +1616,9 @@ function collectNetworkPolicy(): SandboxNetworkPolicy {
           .filter((inject) => inject.header.trim())
           .map((inject) => ({
             header: inject.header.trim(),
-            // Re-attach the placeholder only while the server-side lookup key
-            // remains the identity under which this credential was loaded.
-            secret: isStoredNetworkSecretRecoverable(
-              inject,
-              inject.originalRuleName,
-              inject.originalHeader,
-              rule.name,
-              inject.header,
-            )
-              && inject.secret === ''
-              ? secretPlaceholder
-              : inject.secret,
+            // Also for an edited rule: the server then asks for the secret
+            // again, while an empty one would silently erase it.
+            secret: inject.stored && inject.secret === '' ? secretPlaceholder : inject.secret,
             format: inject.format?.trim() || undefined,
           })),
     }))
@@ -1617,16 +1629,7 @@ function collectNetworkPolicy(): SandboxNetworkPolicy {
       for (const header of rule.headers) {
         const name = header.name.trim()
         if (!name) continue
-        headers[name] = isStoredNetworkSecretRecoverable(
-          header,
-          header.originalHost,
-          header.originalName,
-          rule.host,
-          header.name,
-        )
-          && header.value === ''
-          ? secretPlaceholder
-          : header.value
+        headers[name] = header.stored && header.value === '' ? secretPlaceholder : header.value
       }
       return { host: rule.host.trim(), headers }
     })

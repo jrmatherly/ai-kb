@@ -145,7 +145,9 @@ func (c *Client) GetMCPService(ctx context.Context, serviceID string) (*MCPServi
 	return result.Data, nil
 }
 
-// UpdateMCPService updates an MCP service
+// UpdateMCPService updates an MCP service. A url with another scheme, host or
+// port removes the stored API key and token, and the headers unless updates
+// brings them; PUT /mcp-services/{id}/credentials stores the new ones.
 func (c *Client) UpdateMCPService(ctx context.Context, serviceID string, updates map[string]interface{}) (*MCPService, error) {
 	resp, err := c.doRequest(ctx, http.MethodPut, fmt.Sprintf("/api/v1/mcp-services/%s", serviceID), updates, nil)
 	if err != nil {

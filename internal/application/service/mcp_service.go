@@ -124,6 +124,32 @@ func (s *mcpServiceService) ListMCPServicesByIDs(
 	return services, nil
 }
 
+// dropMCPSecrets clears what service would send to its server, except headers
+// that update supplies, and names what it cleared.
+func dropMCPSecrets(service, update *types.MCPService) (dropped []string) {
+	if update.Headers == nil && len(service.Headers) > 0 {
+		service.Headers = types.MCPHeaders{} // the repository skips a nil map
+		dropped = append(dropped, "headers")
+	}
+	auth := service.AuthConfig
+	if auth == nil {
+		return dropped
+	}
+	if auth.APIKey != "" {
+		auth.APIKey = ""
+		dropped = append(dropped, "api_key")
+	}
+	if auth.Token != "" {
+		auth.Token = ""
+		dropped = append(dropped, "token")
+	}
+	if (update.AuthConfig == nil || update.AuthConfig.CustomHeaders == nil) && len(auth.CustomHeaders) > 0 {
+		auth.CustomHeaders = nil
+		dropped = append(dropped, "custom_headers")
+	}
+	return dropped
+}
+
 // UpdateMCPService updates an MCP service
 func (s *mcpServiceService) UpdateMCPService(
 	ctx context.Context,
@@ -260,6 +286,17 @@ func (s *mcpServiceService) UpdateMCPService(
 	}
 	if service.AdvancedConfig != nil {
 		existing.AdvancedConfig = service.AdvancedConfig
+	}
+
+	// Static credentials belong to the scheme, host and port they were entered
+	// for. Headers go too unless this request brings them: a key that may edit
+	// services does not have to be allowed to read them.
+	if service.URL != nil && *service.URL != preURL && !secutils.SameHTTPOrigin(*service.URL, preURL) {
+		for _, field := range dropMCPSecrets(existing, service) {
+			if updateFields != nil {
+				updateFields[field] = true // named in the audit row
+			}
+		}
 	}
 
 	if err := mcp.ValidateServiceOutboundURLs(existing); err != nil {

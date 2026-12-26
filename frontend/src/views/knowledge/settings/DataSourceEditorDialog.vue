@@ -28,7 +28,7 @@ const props = defineProps<{
 }>()
 
 const visible = defineModel<boolean>('visible', { default: false })
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: []; changed: [] }>()
 const { t } = useI18n()
 
 const isEdit = computed(() => !!props.dataSource)
@@ -157,8 +157,25 @@ function removeRssAuthHeader(idx: number) {
   rssAuthHeaders.value.splice(idx, 1)
 }
 
+// Origins of the saved feeds. The server removes the stored auth headers when a
+// feed on another one is added (CredentialsLeaveServer in internal/types/datasource.go).
+const savedFeedOrigins = ref<string[]>([])
+
+// Splits as the connector does (feedURLList): a feed URL may hold a space.
+function splitFeedUrls(urls: unknown): string[] {
+  return String(urls || '').split(/[\n\r,]/).map(url => url.trim()).filter(Boolean)
+}
+
+function feedOrigins(urls: unknown): string[] {
+  return splitFeedUrls(urls).filter(url => URL.canParse(url)).map(url => new URL(url).origin)
+}
+
+const feedServerAdded = computed(() =>
+  isEdit.value && form.value.type === 'rss' && credentialsConfigured.value
+  && feedOrigins(form.value.config.settings.feed_urls).some(origin => !savedFeedOrigins.value.includes(origin)))
+
 function needsConnectionTest(): boolean {
-  return !(isEdit.value && credentialsConfigured.value && !replaceCredentialsMode.value)
+  return feedServerAdded.value || !(isEdit.value && credentialsConfigured.value && !replaceCredentialsMode.value)
 }
 
 // Non-secret fields the connector reads from settings but the editor collects
@@ -548,7 +565,8 @@ const prereqExpanded = ref(false)
 const editId = computed(() => props.dataSource?.id || '')
 
 function fetchResources(parentId?: string) {
-  if (editId.value) return listResources(editId.value, parentId)
+  // The saved source does not have the added feed yet.
+  if (editId.value && !feedServerAdded.value) return listResources(editId.value, parentId)
   return listResourcesForConfig({
     type: form.value.type,
     credentials: form.value.config.credentials,
@@ -868,6 +886,7 @@ watch(visible, (v) => {
       conflict_strategy: props.dataSource.conflict_strategy,
       sync_deletions: props.dataSource.sync_deletions,
     }
+    savedFeedOrigins.value = feedOrigins(form.value.config.settings.feed_urls)
     selectedResourceIds.value = form.value.config?.resource_ids || []
     if (isGitConnector(form.value.type)) {
       const saved = form.value.config.settings[gitSettingsKey.value]
@@ -988,6 +1007,7 @@ async function testConnection() {
         ...form.value,
         knowledge_base_id: props.kbId,
       } as any)
+      savedFeedOrigins.value = feedOrigins(form.value.config.settings.feed_urls)
       await validateConnection(editId.value)
     } else {
       const creds = { ...form.value.config.credentials }
@@ -1153,6 +1173,12 @@ function validateRssFeedUrls(): boolean {
     MessagePlugin.warning(`${t('datasource.field.feedUrls')} ${t('datasource.isRequired')}`)
     return false
   }
+  const invalid = splitFeedUrls(form.value.config.settings.feed_urls)
+    .find(url => !URL.canParse(url) || !['http:', 'https:'].includes(new URL(url).protocol))
+  if (invalid) {
+    MessagePlugin.warning(t('datasource.field.feedUrlInvalid', { url: invalid }))
+    return false
+  }
   return true
 }
 
@@ -1275,20 +1301,33 @@ async function handleSubmit() {
     let dataSourceId = editId.value
 
     if (dataSourceId) {
-      // Commit credential replacement BEFORE the main PUT so a validation
-      // failure on credentials doesn't leave us with an updated row that
-      // still points at the old broken token.
-      const credsOk = await commitCredentialsIfNeeded(dataSourceId)
-      if (!credsOk) {
-        submitting.value = false
-        return
-      }
-      await updateDataSource(dataSourceId, {
+      const id = dataSourceId
+      const saveSettings = () => updateDataSource(id, {
         ...form.value,
         config: buildConfigPayload(),
         knowledge_base_id: props.kbId,
         status: 'active',
       } as any)
+      // Commit credential replacement BEFORE the main PUT so a validation
+      // failure on credentials doesn't leave us with an updated row that
+      // still points at the old broken token. New feed servers come first
+      // instead: the main PUT removes the headers stored for the old ones, and
+      // new headers must not be tested against those.
+      const settingsFirst = feedServerAdded.value
+      if (settingsFirst) {
+        await saveSettings()
+        savedFeedOrigins.value = feedOrigins(form.value.config.settings.feed_urls)
+        credentialsConfigured.value = false
+      }
+      if (!await commitCredentialsIfNeeded(id)) {
+        if (settingsFirst) {
+          emit('changed')
+          MessagePlugin.warning(t('datasource.field.feedsSavedWithoutHeaders'))
+        }
+        submitting.value = false
+        return
+      }
+      if (!settingsFirst) await saveSettings()
     } else {
       const res = await createDataSource({
         ...form.value,
@@ -1655,6 +1694,7 @@ const drawerConfirmText = computed(() => {
             spellcheck="false"
           />
           <p class="form-desc">{{ t('datasource.field.feedUrlsHint') }}</p>
+          <p v-if="feedServerAdded" class="form-desc" role="status">{{ t('datasource.field.feedServerAddedHint') }}</p>
         </div>
       </section>
 

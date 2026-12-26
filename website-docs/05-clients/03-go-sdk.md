@@ -233,7 +233,8 @@ Two request fields to note:
 | `CreateModel` | Creates a model |
 | `GetModel` | Returns a model |
 | `ListModels` | Lists models |
-| `UpdateModel` | Updates a model |
+| `UpdateModel` | Updates a model; credentials in the request are ignored |
+| `UpdateModelCredentials` | Stores a new API key or App Secret for a model |
 | `DeleteModel` | Deletes a model |
 | `ListModelProviders` | Lists model providers, optionally filtered by model type |
 
@@ -340,7 +341,7 @@ The server resolves invitation candidates only by **full workspace ID**, never b
 | `GetSystemInfo` | Returns system information (version and more) |
 | `GetDeploymentCapabilities` | Returns the deployment capability snapshot (`GET /api/v1/system/capabilities`: the edition, and `supported` / `reason` for each capability) |
 | `ListParserEngines` / `CheckParserEngines` | Lists and checks document parser engines |
-| `ReconnectDocReader` | Reconnects the DocReader service |
+| `ReconnectDocReader` | Changes the DocReader address of the whole server; needs a system administrator's session |
 | `GetStorageEngineStatus` / `CheckStorageEngine` | Storage engine status and check |
 
 ### Other

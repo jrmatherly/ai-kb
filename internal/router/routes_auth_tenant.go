@@ -239,7 +239,7 @@ func RegisterAuthRoutes(r *gin.RouterGroup, handler *handler.AuthHandler, g *rba
 //
 // Reads (GetSystemInfo / ListParserEngines / GetStorageEngineStatus)
 // are gated to Viewer+ - any tenant member can see "is the parser
-// reachable". The /*-check / /reconnect endpoints actively probe
+// reachable". The /*-check endpoints actively probe
 // remote services with tenant credentials and could trigger network
 // fanout, so they're Admin+.
 func RegisterSystemRoutes(
@@ -250,6 +250,9 @@ func RegisterSystemRoutes(
 	// JWT-only: this pops a native dialog on the Lite machine. API keys must
 	// not trigger it. Undeclared for the API-key gate, so keys are denied.
 	r.POST("/system/host-project-dir", g.Viewer(), handler.PickHostProjectDir)
+	// The document reader serves every workspace, and each request to it carries
+	// parser secrets. Undeclared for the API-key gate, so keys are denied.
+	r.POST("/system/docreader/reconnect", g.SystemAdmin(), handler.ReconnectDocReader)
 	// Unauthenticated (middleware noAuthAPI): the login page reads it.
 	r.GET("/system/links", handler.GetSystemLinks)
 
@@ -259,7 +262,6 @@ func RegisterSystemRoutes(
 		systemRoutes.GET("/info", g.Viewer(), handler.GetSystemInfo)
 		systemRoutes.GET("/parser-engines", g.Viewer(), handler.ListParserEngines)
 		systemRoutes.POST("/parser-engines/check", g.Admin(), handler.CheckParserEngines)
-		systemRoutes.POST("/docreader/reconnect", g.Admin(), handler.ReconnectDocReader)
 		systemRoutes.GET("/storage-engine-status", g.Viewer(), handler.GetStorageEngineStatus)
 		systemRoutes.POST("/storage-engine-check", g.Admin(), handler.CheckStorageEngine)
 		systemRoutes.POST("/sandbox-check", g.Admin(), handler.CheckSandboxConfig)

@@ -232,6 +232,15 @@ func (c StorageBackendConfig) ValidateForProvider(provider string) error {
 	}
 }
 
+// SameServers reports whether c uses its keys where prev did. LocationKey leaves
+// out the temporary bucket and TLS, which decide that too. The path prefix does
+// not.
+func (c StorageBackendConfig) SameServers(prev StorageBackendConfig, provider string) bool {
+	c.PathPrefix, prev.PathPrefix = "", ""
+	sameTemp := c.TempBucketName == "" || c.TempBucketName == prev.TempBucketName && c.TempRegion == prev.TempRegion
+	return c.LocationKey(provider) == prev.LocationKey(provider) && sameTemp && (c.UseSSL || !prev.UseSSL)
+}
+
 // LocationKey identifies the physical destination. Credentials deliberately do
 // not participate so they can be rotated without changing object identity.
 func (c StorageBackendConfig) LocationKey(provider string) string {

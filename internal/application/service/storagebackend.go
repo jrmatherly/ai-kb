@@ -81,9 +81,16 @@ func (s *StorageBackendService) Update(ctx context.Context, incoming *types.Stor
 		return apperrors.NewBadRequestError("environment storage backend is read-only")
 	}
 	incoming.Provider = existing.Provider
+	sent, stored := incoming.Config, existing.Config
+	keysReused := types.IsRedactedOrEmpty(sent.AccessKeyID) && stored.AccessKeyID != "" ||
+		types.IsRedactedOrEmpty(sent.SecretAccessKey) && stored.SecretAccessKey != ""
 	incoming.Config = incoming.Config.MergeSecrets(existing.Config)
 	if incoming.Config.LocationKey(existing.Provider) != existing.Config.LocationKey(existing.Provider) {
 		return apperrors.NewBadRequestError("endpoint, region, bucket and path prefix are immutable; use storage migration instead")
+	}
+	if keysReused && !sent.SameServers(stored, existing.Provider) {
+		return apperrors.NewBadRequestError(
+			"the temporary bucket or TLS setting changed: enter the access keys again")
 	}
 	if incoming.Status == "" {
 		incoming.Status = existing.Status

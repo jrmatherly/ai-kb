@@ -114,17 +114,17 @@ test('injected header values are password inputs and survive an untouched edit',
   )
   assert.match(
     payloadBlock,
-    /isStoredNetworkSecretRecoverable\(\s*inject,\s*inject\.originalRuleName,\s*inject\.originalHeader,\s*rule\.name,\s*inject\.header,\s*\)[\s\S]*?inject\.secret === ''[\s\S]*?\? secretPlaceholder/,
-    'Cube payload preservation must use the shared recoverability decision',
+    /secret: inject\.stored && inject\.secret === '' \? secretPlaceholder : inject\.secret,/,
+    'an edited Cube rule must not erase its stored secret without the server refusing it',
   )
   assert.match(
     payloadBlock,
-    /isStoredNetworkSecretRecoverable\(\s*header,\s*header\.originalHost,\s*header\.originalName,\s*rule\.host,\s*header\.name,\s*\)[\s\S]*?header\.value === ''[\s\S]*?\? secretPlaceholder/,
-    'E2B payload preservation must use the shared recoverability decision',
+    /header\.stored && header\.value === '' \? secretPlaceholder : header\.value/,
+    'an edited E2B rule must not erase its stored secret without the server refusing it',
   )
   assert.match(
     templateBlock,
-    /isStoredNetworkSecretRecoverable\(\s*inject,\s*inject\.originalRuleName,\s*inject\.originalHeader,\s*rule\.name,\s*inject\.header,\s*\)[\s\S]*?\$t\('settings\.sandbox\.secretKeepHint'\)/,
+    /isStoredNetworkSecretRecoverable\(\s*inject,\s*inject\.originalRule,\s*inject\.originalHeader,\s*cubeRuleIdentity\(rule\),\s*inject\.header,\s*\)[\s\S]*?\$t\('settings\.sandbox\.secretKeepHint'\)/,
     'Cube configured placeholder must use the shared recoverability decision',
   )
   assert.match(
@@ -145,20 +145,38 @@ test('stored network secret recoverability requires the loaded identity', () => 
     'originalChildIdentity',
     'currentParentIdentity',
     'currentChildIdentity',
+    'destinationChanged',
     helper[1],
   )
+  const same = { value: false }
   const storedRow = { stored: true }
 
   assert.equal(
-    isRecoverable(storedRow, 'rule-a', 'Authorization', 'rule-a', 'Authorization'),
+    isRecoverable(storedRow, 'rule-a', 'Authorization', 'rule-a', 'Authorization', same),
     true,
     'a stored row under its loaded identity keeps the placeholder',
   )
   assert.equal(
-    isRecoverable(storedRow, 'rule-a', 'Authorization', 'rule-b', 'Authorization'),
+    isRecoverable(storedRow, 'rule-a', 'Authorization', 'rule-b', 'Authorization', same),
     false,
     'a renamed row must request a new value',
   )
+  assert.equal(
+    isRecoverable(storedRow, 'rule-a', 'Authorization', 'rule-a', 'Authorization', { value: true }),
+    false,
+    'the server refuses a stored value for another destination',
+  )
+})
+
+test('a Cube rule keeps its identity only while it matches the same requests', () => {
+  const helper = source.match(/function cubeRuleIdentity\([\s\S]*?\): string \{\n([\s\S]*?)\n\}/)
+  assert.ok(helper, 'the rule identity helper must exist')
+  const identity = new Function('rule', helper[1])
+  const rule = { name: 'a', scheme: 'https', host: 'api.example', methodsText: 'get, POST', path: '/v1' }
+  assert.equal(identity({ ...rule, methodsText: 'GET,post', deny: true }), identity(rule))
+  for (const edit of [{ host: 'other.example' }, { path: '/' }, { methodsText: 'GET' }, { sni: 'x' }]) {
+    assert.notEqual(identity({ ...rule, ...edit }), identity(rule))
+  }
 })
 
 test('domain allow without deny-all is warned about in place', () => {

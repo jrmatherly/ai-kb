@@ -385,6 +385,9 @@ func resolveRerank(
 		}
 		ApplyCompat(&settings, overlay)
 	}
+	if err := validateCompatPath(settings.Path); err != nil {
+		return nil, fmt.Errorf("rerank compat: %w", err)
+	}
 
 	if raw := strings.TrimSpace(ref.Extra[models.ExtraScoreScale]); raw != "" {
 		scale := api.ScoreScale(strings.ToLower(raw))
@@ -430,6 +433,16 @@ func resolveRerank(
 	return out, nil
 }
 
+// validateCompatPath keeps a path override a path. It is appended to the base
+// URL as text, so "@other.example" or ".other.example" would change the host
+// and carry the model's credentials there.
+func validateCompatPath(path string) error {
+	if path != "" && path[0] != '/' && path[0] != '?' {
+		return fmt.Errorf("invalid path %q: it must start with / or ?", path)
+	}
+	return nil
+}
+
 // resolveEmbeddings merges the embedding layers, in the same order as
 // resolveRerank: protocol default, vendor, model entry, row spec override,
 // then extra_config, which is the operator speaking about this one row.
@@ -459,6 +472,9 @@ func resolveEmbeddings(
 			return nil, fmt.Errorf("embeddings compat: %w", err)
 		}
 		ApplyCompat(&settings, overlay)
+	}
+	if err := validateCompatPath(settings.Path); err != nil {
+		return nil, fmt.Errorf("embeddings compat: %w", err)
 	}
 	// The row may carry a truncation budget, but the extension is vLLM's and
 	// appears in no managed vendor's schema. Dropping it where the vendor
@@ -529,6 +545,9 @@ func resolveTranscriptions(
 			return nil, fmt.Errorf("transcriptions compat: %w", err)
 		}
 		ApplyCompat(&settings, overlay)
+	}
+	if err := validateCompatPath(settings.Path); err != nil {
+		return nil, fmt.Errorf("transcriptions compat: %w", err)
 	}
 	if settings.API != "" {
 		protocol = settings.API

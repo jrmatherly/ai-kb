@@ -350,7 +350,10 @@ func SanitizeSandboxConfig(
 	if incoming == nil {
 		return nil, nil
 	}
-	merged := types.MergeSandboxConfigForUpdate(incoming, existing)
+	merged, err := types.MergeSandboxConfigForUpdate(incoming, existing)
+	if err != nil {
+		return nil, err
+	}
 
 	if merged.SandboxType != "" {
 		parsed, err := sandbox.ParseSandboxType(merged.SandboxType)
@@ -571,9 +574,13 @@ func (s *TenantSandboxConfigService) QueryTemplates(
 		}
 		existing = entity.Config
 	}
-	merged := types.MergeSandboxConfigForUpdate(in.Config, existing)
-	if merged == nil {
-		merged = types.MergeSandboxConfigForUpdate(existing, nil)
+	config := in.Config
+	if config == nil {
+		config, existing = existing, nil
+	}
+	merged, err := types.MergeSandboxConfigForUpdate(config, existing)
+	if err != nil {
+		return nil, err
 	}
 	if merged == nil {
 		return nil, apperrors.NewBadRequestError("sandbox config is required")

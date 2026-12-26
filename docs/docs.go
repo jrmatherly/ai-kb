@@ -3119,6 +3119,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse"
                         }
+                    },
+                    "403": {
+                        "description": "Built-in model: system administrators only",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse"
+                        }
                     }
                 }
             }
@@ -3272,6 +3278,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Invalid request parameters",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Built-in model: system administrators only",
                         "schema": {
                             "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse"
                         }
@@ -3846,6 +3858,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse"
                         }
+                    },
+                    "403": {
+                        "description": "Built-in model: system administrators only",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse"
+                        }
                     }
                 }
             }
@@ -3892,6 +3910,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Invalid request parameters",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Built-in model: system administrators only",
                         "schema": {
                             "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse"
                         }
@@ -16805,6 +16829,7 @@ const docTemplate = `{
         },
         "/system/docreader/reconnect": {
             "post": {
+                "description": "Changes the document reader of the whole server. System administrators only; API keys are refused.",
                 "consumes": [
                     "application/json"
                 ],
@@ -16832,6 +16857,12 @@ const docTemplate = `{
                     },
                     "400": {
                         "description": "Missing or disallowed address",
+                        "schema": {
+                            "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "Not a system administrator",
                         "schema": {
                             "$ref": "#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse"
                         }
@@ -21864,7 +21895,7 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "parser_engine_overrides": {
-                    "description": "ParserEngineOverrides passes key-value configuration to docreader parsers\n(e.g. pdf_force_scanned=true). Merged with workspace-level overrides in the\nparse pipeline; per-upload values take priority on conflict.",
+                    "description": "ParserEngineOverrides passes key-value configuration to docreader parsers\n(e.g. pdf_force_scanned=true). Merged with workspace-level overrides in the\nparse pipeline. Only document options count (IsDocumentParserOption).",
                     "type": "object",
                     "additionalProperties": {
                         "type": "string"
@@ -26989,7 +27020,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "modelId": {
-                    "description": "ModelID, when set, instructs the handler to substitute any missing\nsecrets (APIKey, AppSecret via ExtraConfig) from the stored model\nrecord before assembling the test client. This lets the \"Test\nconnection\" button work on existing models without making the\nfrontend reload - and ship - the plaintext API key. Other fields\n(BaseURL, ModelName, etc.) on this request still override the\nstored values, so a user can validate a new endpoint against the\nexisting credentials in one click.",
+                    "description": "ModelID, when set, instructs the handler to substitute any missing\nsecrets (APIKey, AppSecret via ExtraConfig) from the stored model\nrecord before assembling the test client. This lets the \"Test\nconnection\" button work on existing models without making the\nfrontend reload - and ship - the plaintext API key. Other fields\n(ModelName, Provider, etc.) on this request still override the\nstored values. Stored secrets are only used while BaseURL stays on\nthe stored server (scheme, host and port); built-in models can only\nbe tested by system administrators.",
                     "type": "string"
                 },
                 "modelName": {
@@ -27260,7 +27291,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "modelId": {
-                    "description": "ModelID, when set, instructs the handler to substitute any missing\nsecrets (APIKey, AppSecret via ExtraConfig) from the stored model\nrecord before assembling the test client. This lets the \"Test\nconnection\" button work on existing models without making the\nfrontend reload - and ship - the plaintext API key. Other fields\n(BaseURL, ModelName, etc.) on this request still override the\nstored values, so a user can validate a new endpoint against the\nexisting credentials in one click.",
+                    "description": "ModelID, when set, instructs the handler to substitute any missing\nsecrets (APIKey, AppSecret via ExtraConfig) from the stored model\nrecord before assembling the test client. This lets the \"Test\nconnection\" button work on existing models without making the\nfrontend reload - and ship - the plaintext API key. Other fields\n(ModelName, Provider, etc.) on this request still override the\nstored values. Stored secrets are only used while BaseURL stays on\nthe stored server (scheme, host and port); built-in models can only\nbe tested by system administrators.",
                     "type": "string"
                 },
                 "modelName": {

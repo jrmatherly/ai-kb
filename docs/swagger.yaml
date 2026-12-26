@@ -2248,7 +2248,7 @@ definitions:
         description: |-
           ParserEngineOverrides passes key-value configuration to docreader parsers
           (e.g. pdf_force_scanned=true). Merged with workspace-level overrides in the
-          parse pipeline; per-upload values take priority on conflict.
+          parse pipeline. Only document options count (IsDocumentParserOption).
         type: object
       parser_engine_rules:
         items:
@@ -6296,9 +6296,10 @@ definitions:
           record before assembling the test client. This lets the "Test
           connection" button work on existing models without making the
           frontend reload - and ship - the plaintext API key. Other fields
-          (BaseURL, ModelName, etc.) on this request still override the
-          stored values, so a user can validate a new endpoint against the
-          existing credentials in one click.
+          (ModelName, Provider, etc.) on this request still override the
+          stored values. Stored secrets are only used while BaseURL stays on
+          the stored server (scheme, host and port); built-in models can only
+          be tested by system administrators.
         type: string
       modelName:
         type: string
@@ -6491,9 +6492,10 @@ definitions:
           record before assembling the test client. This lets the "Test
           connection" button work on existing models without making the
           frontend reload - and ship - the plaintext API key. Other fields
-          (BaseURL, ModelName, etc.) on this request still override the
-          stored values, so a user can validate a new endpoint against the
-          existing credentials in one click.
+          (ModelName, Provider, etc.) on this request still override the
+          stored values. Stored secrets are only used while BaseURL stays on
+          the stored server (scheme, host and port); built-in models can only
+          be tested by system administrators.
         type: string
       modelName:
         type: string
@@ -9568,6 +9570,10 @@ paths:
           description: Invalid request parameters
           schema:
             $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse'
+        "403":
+          description: 'Built-in model: system administrators only'
+          schema:
+            $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse'
       security:
       - Bearer: []
       - ApiKeyAuth: []
@@ -9664,6 +9670,10 @@ paths:
             type: object
         "400":
           description: Invalid request parameters
+          schema:
+            $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse'
+        "403":
+          description: 'Built-in model: system administrators only'
           schema:
             $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse'
       security:
@@ -10022,6 +10032,10 @@ paths:
           description: Invalid request parameters
           schema:
             $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse'
+        "403":
+          description: 'Built-in model: system administrators only'
+          schema:
+            $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse'
       security:
       - Bearer: []
       - ApiKeyAuth: []
@@ -10050,6 +10064,10 @@ paths:
             type: object
         "400":
           description: Invalid request parameters
+          schema:
+            $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse'
+        "403":
+          description: 'Built-in model: system administrators only'
           schema:
             $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse'
       security:
@@ -18537,6 +18555,8 @@ paths:
     post:
       consumes:
       - application/json
+      description: Changes the document reader of the whole server. System administrators
+        only; API keys are refused.
       parameters:
       - description: DocReader address
         in: body
@@ -18551,6 +18571,10 @@ paths:
           description: OK
         "400":
           description: Missing or disallowed address
+          schema:
+            $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse'
+        "403":
+          description: Not a system administrator
           schema:
             $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_errors.ErrorResponse'
         "500":

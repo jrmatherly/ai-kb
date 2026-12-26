@@ -388,7 +388,7 @@ func TestApplyOverlay(t *testing.T) {
 	assert.Equal(t, "https://acme.internal/v1", acme.GetDefaultURL(types.ModelTypeKnowledgeQA))
 	assert.Equal(t, "https://api.acme.ai/rerank", acme.GetDefaultURL(types.ModelTypeRerank), "other URLs untouched")
 	assert.Equal(t, "sk-from-env", acme.DefaultAPIKey)
-	assert.Equal(t, "sk-from-env", acme.Headers["X-Team"])
+	assert.Equal(t, "sk-from-env", acme.DeploymentHeaders["X-Team"])
 	assert.Equal(t, "max", acme.ThinkingLevels.Value(api.ReasoningXHigh))
 	assert.Equal(t, "max", acme.ThinkingLevels.Value(api.ReasoningMax), "existing levels kept")
 

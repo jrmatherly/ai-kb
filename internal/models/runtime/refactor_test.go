@@ -49,11 +49,15 @@ func TestProtocolOverrideDoesNotDecodeCatalogCompatAsAnotherProtocol(t *testing.
 func TestEveryProviderKeepsModelCredentialsIsolated(t *testing.T) {
 	for _, v := range modelruntime.List() {
 		t.Run(v.ID, func(t *testing.T) {
+			baseURL := "https://example.com/v1"
+			if v.Auth == providers.AuthSigned {
+				baseURL = v.GetDefaultURL(types.ModelTypeKnowledgeQA)
+			}
 			r, err := modelruntime.Resolve(
 				modelruntime.Ref{
 					Provider: v.ID,
 					Model:    "test",
-					BaseURL:  "https://example.com/v1",
+					BaseURL:  baseURL,
 				},
 			)
 			require.NoError(t, err)
@@ -231,4 +235,29 @@ func TestOverlayCanDeclareSameModelNameForDifferentCapabilities(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 768, embed.Spec.Dimension)
 	require.Equal(t, "dimensions", embed.Embeddings.DimensionsField)
+}
+
+func TestResolveRejectsPathThatNamesAHost(t *testing.T) {
+	for _, kind := range []types.ModelType{types.ModelTypeEmbedding, types.ModelTypeRerank, types.ModelTypeASR} {
+		for path, ok := range map[string]bool{
+			"@other.example/v1": false, ".other.example/v1": false, "custom": false, "/custom": true, "?v=1": true,
+		} {
+			_, err := modelruntime.Resolve(modelruntime.Ref{
+				Provider: providers.GenericID, Model: "m", ModelType: kind, BaseURL: "https://models.example",
+				Override: &types.ModelSpecOverride{Compat: map[string]any{"path": path}},
+			})
+			require.Equal(t, ok, err == nil, "%s %q: %v", kind, path, err)
+		}
+	}
+}
+
+func TestDeploymentHeaderReplacesBuiltinInAnySpelling(t *testing.T) {
+	rt := modelruntime.New()
+	require.NoError(t, rt.Reload([]byte(
+		`{"providers":{"pinecone":{"headers":{"x-pinecone-api-version":"deployment"}}}}`), ""))
+	r, err := rt.Resolve(modelruntime.Ref{Provider: "pinecone", Model: "m", ModelType: types.ModelTypeRerank})
+	require.NoError(t, err)
+	ep, err := r.Endpoint(types.ModelTypeRerank, modelruntime.Connection{})
+	require.NoError(t, err)
+	require.Equal(t, map[string]string{"X-Pinecone-Api-Version": "deployment"}, ep.Headers)
 }

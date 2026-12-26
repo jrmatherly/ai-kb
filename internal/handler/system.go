@@ -414,12 +414,14 @@ func (h *SystemHandler) ListParserEngines(c *gin.Context) {
 
 // ReconnectDocReader reconnects the document converter to a new (or same) DocReader address.
 // @Summary      Reconnect the document parsing service
+// @Description  Changes the document reader of the whole server. System administrators only; API keys are refused.
 // @Tags         System
 // @Accept       json
 // @Produce      json
 // @Param        request  body  object{addr string} true "DocReader address"
 // @Success      200
 // @Failure      400  {object}  apperrors.ErrorResponse  "Missing or disallowed address"
+// @Failure      403  {object}  apperrors.ErrorResponse  "Not a system administrator"
 // @Failure      500  {object}  apperrors.ErrorResponse  "Document converter not initialized"
 // @Router       /system/docreader/reconnect [post]
 func (h *SystemHandler) ReconnectDocReader(c *gin.Context) {
@@ -502,7 +504,11 @@ func (h *SystemHandler) CheckParserEngines(c *gin.Context) {
 			existing = t.ParserEngineConfig
 		}
 	}
-	merged := types.MergeParserEngineConfigForUpdate(&body, existing)
+	merged, err := types.MergeParserEngineConfigForUpdate(&body, existing)
+	if err != nil {
+		_ = c.Error(err)
+		return
+	}
 	overrides := merged.ToOverridesMap()
 	if tenant != nil {
 		if creds := tenant.Credentials.GetWeKnoraCloud(); creds != nil {

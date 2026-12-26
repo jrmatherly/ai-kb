@@ -171,6 +171,8 @@ curl $BASE/api/v1/mcp-services/mcp-1 -H "Authorization: Bearer $TOKEN"
 
 Purpose: partial update (map semantics; `auth_config` must not carry `api_key` or `token`, they are ignored). Permission: Admin+. Fields as for create (all optional).
 
+A `url` with another scheme, host or port clears the stored `api_key` and `token`, and `headers` and `auth_config.custom_headers` unless the request sends them. Store the new secret afterwards through `/credentials`.
+
 When `usage_instructions` is sent it must be a non-empty string after trimming, at most 16000 characters. It can be omitted when only the connection or enabled state changes; the stored value is kept.
 
 Response: 200 `{"success":true,"data":{MCPServiceResponse}}`. 400 when the merged transport type is `stdio` or a merged outbound URL (service URL or OAuth metadata URL, including one already stored) fails SSRF validation; 403 for a built-in service; 404 when the ID is unknown.

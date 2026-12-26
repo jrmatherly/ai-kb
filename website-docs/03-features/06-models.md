@@ -34,7 +34,7 @@ Connect a remote or local model and confirm it answers before anything depends o
 2. **Enter the model name.** Pick from the provider's built-in catalog, where each option shows its context window, vector dimension, reasoning and vision capability, or type a name that is not in the catalog. Choosing a catalog model fills in the context window, max output tokens, vision support and vector dimension that are still empty.
 3. **Enter the Base URL and API key**, plus any extra fields the provider requires (see [Provider extra fields](#provider-extra-fields)). Add custom request headers when access goes through a corporate gateway.
 4. **Check "How this model is called".** For chat and vision models the panel shows, live, the request protocol, where the capabilities come from (a built-in model profile or the vendor defaults), the request endpoint, how the thinking switch is sent, the selectable effort levels, the context window and max output tokens, so you know how the configuration will be called before saving.
-5. **Test the connection, then save.** The test uses the configuration currently in the form; saving first is not required. When editing an existing model, the API key is the separately saved value. If you change the configuration after testing, test again.
+5. **Test the connection, then save.** The test uses the configuration currently in the form; saving first is not required. When editing an existing model, the API key is the separately saved value. It stays with its server: if you change the scheme, host or port of the Base URL, the form asks for the key of the new server, and saving removes the old credentials. If you change the configuration after testing, test again.
 
 <Screenshot
   src="/screenshots/model-editor-catalog.png"
@@ -76,7 +76,7 @@ The model catalog decides whether a chat model can think and which effort levels
 
 This override ranks above the provider defaults and the model catalog; the legacy "Thinking parameter format" and "Remote model name" still apply last. For a model the catalog marks as unable to think, thinking fields are ignored.
 
-`extra_body` only adds fields AI KB does not write itself; it cannot override `model`, `messages`, `max_tokens` or other fields AI KB generates.
+`extra_body` only adds fields AI KB does not write itself; it cannot override `model`, `messages`, `max_tokens` or other fields AI KB generates. A `path` must start with `/` or `?`.
 
 #### Common cases
 
@@ -437,7 +437,7 @@ Two mechanisms, both holding credentials on the server and never returning plain
    - `POST /initialization/asr/check` for ASR (`CheckASRModel`)
    - `POST /initialization/multimodal/test` for VLM multimodal parsing (`TestMultimodalFunction`)
 
-   The `ModelTestRequest` body may carry a `modelId`: `fillSecretsFromStoredModel` fills a missing `APIKey` / `AppSecret`, `extraConfig` and `spec` from the stored model (decrypted), so "change the base URL and verify with the old key" works in one click and the frontend neither needs nor can obtain the plaintext key. `buildTestModel` turns the request into a temporary `*types.Model` that is **never persisted** and shares the `ConfigFromModel` mapping with the production path.
+   The `ModelTestRequest` body may carry a `modelId`: `fillSecretsFromStoredModel` fills a missing `APIKey` / `AppSecret`, `extraConfig` and `spec` from the stored model (decrypted), so the frontend neither needs nor can obtain the plaintext key. A stored secret is only used while the base URL keeps the scheme, host and port it was saved with; a test against another server needs the credentials for that server in the request. Saving follows the same rule: `PUT /models/:id` removes the stored credentials when the server changes, and the audit row names them. LKEAP rerank always calls Tencent's fixed host, so switching a reranker to or from LKEAP counts as another server too. Built-in models can only be tested by system administrators. `buildTestModel` turns the request into a temporary `*types.Model` that is **never persisted** and shares the `ConfigFromModel` mapping with the production path.
 
 2. **Model debugger** (`POST /models/:id/debug`, `ModelHandler.DebugModel`): sends a real call to a saved model by type and returns the full normalized response. Chat streams, accepts an effort level (`options.reasoning_effort`) and aggregates observations such as the protocol and the thinking switch sent; embedding returns the vector and dimension; rerank returns scores; VLM / ASR accept an uploaded file. The response carries `elapsed_ms`, a redacted request preview and `observations`.
 
@@ -497,9 +497,9 @@ Add providers, change endpoints and add models without touching code: copy `conf
 | `name` / `names` / `description` / `descriptions` / `website` | Display name, per-language names and descriptions, website |
 | `api` | Default chat protocol (`openai-completions`, `openai-responses`, `anthropic-messages`, `google-generative-ai`) |
 | `base_url` / `base_urls` | Default endpoint; `base_urls` sets one per `chat`, `embedding`, `rerank`, `vlm`, `asr` |
-| `api_key` | Deployment-level key, used when the model row has none saved; supports `${ENV}` / `$ENV` interpolation, and an unset variable expands to empty |
+| `api_key` | Deployment-level key, used when the model row has none saved and its base URL is on the scheme, host and port of one of the provider's default endpoints (`base_url` / `base_urls`); supports `${ENV}` / `$ENV` interpolation, and an unset variable expands to empty |
 | `auth` / `requires_auth` | Auth scheme (`bearer`, `api-key`, `x-api-key`, `x-goog-api-key`, `none`) and whether a key is required |
-| `headers` | Extra request headers |
+| `headers` | Extra request headers, sent under the same condition as `api_key` |
 | `model_types` / `url_patterns` | Model types a new provider supports; legacy rows without a provider are matched by URL substring |
 | `compat` / `thinking_levels` | Provider-level protocol compat switches and effort level mapping |
 | `models` | Upsert by ID: an existing ID overwrites only the fields written, keeping `reasoning`, `thinking_levels`, `compat` and `input` otherwise; a new ID creates a full entry |
