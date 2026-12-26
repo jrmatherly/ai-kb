@@ -86,6 +86,10 @@ func readLocalStorageBytes(storagePath string) []byte {
 	return data
 }
 
+// ErrImagesNotSent means a call that requires its images would have gone out
+// without them.
+var ErrImagesNotSent = errors.New("the image was not sent to the model")
+
 // IsMultimodalNotSupportedError checks if an error indicates the model does not
 // support multimodal/image input.
 //
@@ -97,6 +101,9 @@ func readLocalStorageBytes(storagePath string) []byte {
 func IsMultimodalNotSupportedError(err error) bool {
 	if err == nil {
 		return false
+	}
+	if errors.Is(err, ErrImagesNotSent) {
+		return true
 	}
 	msg := strings.ToLower(err.Error())
 	mentionsImages := strings.Contains(msg, "multimodal") ||
@@ -112,6 +119,15 @@ func IsMultimodalNotSupportedError(err error) bool {
 	// an input their model cannot read) is worth a stripped retry.
 	var httpErr *HTTPError
 	return errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusBadRequest
+}
+
+// ShouldRetryWithoutImages reports whether a failed call may be sent again as
+// text only: the model refused the images and the caller can do without them.
+func ShouldRetryWithoutImages(opts *Options, err error) bool {
+	if opts != nil && opts.RequireImageInput {
+		return false
+	}
+	return IsMultimodalNotSupportedError(err)
 }
 
 // StripImagesFromMessages returns a copy of messages with all image data removed.

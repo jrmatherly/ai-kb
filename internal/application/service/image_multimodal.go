@@ -418,7 +418,9 @@ func (s *ImageMultimodalService) processImage(
 		})
 	}
 	out["chunks_created"] = len(newChunks)
-	if out["ocr_status"] == "failed" {
+	ocrFailed := out["ocr_status"] == "failed"
+	_, captionFailed := out["caption_error"]
+	if ocrFailed || captionFailed {
 		out["outcome"] = "partial_failure"
 		if len(newChunks) == 0 {
 			out["outcome"] = "failed"
@@ -428,8 +430,10 @@ func (s *ImageMultimodalService) processImage(
 	if len(newChunks) == 0 {
 		// Deferred finalize will count this image on success.
 		out["skipped"] = "no_extracted_content"
-		if out["ocr_status"] == "failed" {
+		if ocrFailed {
 			out["skipped"] = "ocr_failed"
+		} else if captionFailed {
+			out["skipped"] = "caption_failed"
 		}
 		return nil
 	}

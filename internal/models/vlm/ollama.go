@@ -30,6 +30,9 @@ func NewOllamaVLM(config *Config, ollamaService *ollama.OllamaService) (*OllamaV
 
 // Predict sends an image with a text prompt to the Ollama vision model.
 func (v *OllamaVLM) Predict(ctx context.Context, imgBytesList [][]byte, prompt string) (string, error) {
+	if err := requireImage(imgBytesList); err != nil {
+		return "", err
+	}
 	streamFlag := false
 	var images []ollamaapi.ImageData
 	for _, imgBytes := range imgBytesList {

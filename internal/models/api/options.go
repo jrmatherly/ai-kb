@@ -73,6 +73,9 @@ type Options struct {
 	// markers; empty/short is the default 5-minute cache; long requests 1h/24h
 	// where the provider accepts it.
 	CacheRetention CacheRetention `json:"-"`
+	// RequireImageInput fails the call when the model or its settings refuse
+	// images. Without it the images are dropped and the text is answered alone.
+	RequireImageInput bool `json:"-"`
 }
 
 // CompletionBudget is the single per-call generation cap. MaxTokens and

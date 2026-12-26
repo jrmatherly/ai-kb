@@ -148,6 +148,20 @@ func (c *OllamaChat) buildChatRequest(messages []Message, opts *ChatOptions, isS
 	return chatReq
 }
 
+// requireImages fails a call that needs an image when none could be loaded:
+// convertMessages leaves such images out.
+func requireImages(opts *ChatOptions, chatReq *ollamaapi.ChatRequest) error {
+	if opts == nil || !opts.RequireImageInput {
+		return nil
+	}
+	for _, msg := range chatReq.Messages {
+		if len(msg.Images) > 0 {
+			return nil
+		}
+	}
+	return fmt.Errorf("model %s: the image could not be loaded: %w", chatReq.Model, api.ErrImagesNotSent)
+}
+
 // Chat runs a non-streaming chat
 func (c *OllamaChat) Chat(ctx context.Context, messages []Message, opts *ChatOptions) (*types.ChatResponse, error) {
 	// Make sure the model is available
@@ -157,6 +171,9 @@ func (c *OllamaChat) Chat(ctx context.Context, messages []Message, opts *ChatOpt
 
 	// Build the request parameters
 	chatReq := c.buildChatRequest(messages, opts, false)
+	if err := requireImages(opts, chatReq); err != nil {
+		return nil, err
+	}
 
 	// Log the request
 	logger.GetLogger(ctx).Infof("sending chat request to model %s", c.modelName)
@@ -224,6 +241,9 @@ func (c *OllamaChat) ChatStream(
 
 	// Build the request parameters
 	chatReq := c.buildChatRequest(messages, opts, true)
+	if err := requireImages(opts, chatReq); err != nil {
+		return nil, err
+	}
 
 	// Log the request
 	logger.GetLogger(ctx).Infof("sending streaming chat request to model %s", c.modelName)

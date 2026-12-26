@@ -112,3 +112,39 @@ func TestImageOCRRejectsInvalidContentBeforePersistence(t *testing.T) {
 		}
 	}
 }
+
+func TestProcessImageStoresNothingWhenTheModelRefusesImages(t *testing.T) {
+	refused := errors.New("this model does not support image input")
+	for _, tc := range []struct {
+		name             string
+		ocr              bool
+		ocrText          string
+		chunks           int
+		outcome, skipped any
+	}{
+		{name: "caption only", outcome: "failed", skipped: "caption_failed"},
+		{name: "caption and OCR", ocr: true, outcome: "failed", skipped: "ocr_failed"},
+		{name: "OCR returns text", ocr: true, ocrText: "Invoice 42", chunks: 1, outcome: "partial_failure"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &attrsChunkRepo{}
+			svc := newAttrsTestService(&attrsFileService{body: testPNG(t)}, repo)
+			model := &attrsFakeVLM{reply: func(prompt string, _ int) (string, error) {
+				if prompt == vlmOCRPrompt && tc.ocrText != "" {
+					return tc.ocrText, nil
+				}
+				return "", refused
+			}}
+			tracker := &ocrTestTracker{failed: map[string]string{}, outputs: map[string]types.JSONMap{}}
+			out := types.JSONMap{}
+			err := svc.processImage(context.Background(), &types.ImageMultimodalPayload{
+				ImageURL: "local://test.png", EnableOCR: tc.ocr, EnableCaption: true, Attempt: 1,
+			}, model, types.VLMConfig{}, tracker, out)
+			require.NoError(t, err)
+			require.Len(t, repo.created, tc.chunks)
+			require.Equal(t, refused.Error(), out["caption_error"])
+			require.Equal(t, tc.outcome, out["outcome"])
+			require.Equal(t, tc.skipped, out["skipped"])
+		})
+	}
+}

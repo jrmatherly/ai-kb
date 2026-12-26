@@ -97,6 +97,9 @@ type weKnoraCloudVLMResponse struct {
 
 // Predict sends images with a text prompt to the WeKnoraCloud API.
 func (v *WeKnoraCloudVLM) Predict(ctx context.Context, imgBytesList [][]byte, prompt string) (string, error) {
+	if err := requireImage(imgBytesList); err != nil {
+		return "", err
+	}
 	var parts []weKnoraCloudVLMContentPart
 
 	parts = append(parts, weKnoraCloudVLMContentPart{

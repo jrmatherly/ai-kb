@@ -1,9 +1,14 @@
 package chatpipeline
 
 import (
+	"context"
+	"errors"
 	"testing"
 
+	"github.com/jrmatherly/ai-kb/internal/config"
+	"github.com/jrmatherly/ai-kb/internal/models/chat"
 	"github.com/jrmatherly/ai-kb/internal/types"
+	"github.com/stretchr/testify/require"
 )
 
 func TestApplyIntentPromptOverride_AgentOverrideWins(t *testing.T) {
@@ -195,5 +200,58 @@ func TestParseOutputNormalizesIntent(t *testing.T) {
 	}
 	if !(&types.ChatManage{PipelineState: types.PipelineState{Intent: ""}}).NeedsRetrieval() {
 		t.Fatal("an unknown intent must still retrieve")
+	}
+}
+
+// imageRefusingChat fails every call that carries an image and answers the rest.
+type imageRefusingChat struct {
+	openStreamChat
+	err  error
+	opts []*chat.ChatOptions
+}
+
+func (m *imageRefusingChat) Chat(
+	_ context.Context, messages []chat.Message, opts *chat.ChatOptions,
+) (*types.ChatResponse, error) {
+	m.opts = append(m.opts, opts)
+	if len(messages[len(messages)-1].Images) > 0 {
+		return nil, m.err
+	}
+	return &types.ChatResponse{
+		Content: `{"rewrite_query":"rewritten","intent":"kb_search","image_description":"a cat"}`,
+	}, nil
+}
+
+func TestQueryUnderstandDropsTheDescriptionOfARefusedImage(t *testing.T) {
+	for _, tc := range []struct {
+		name, err, rewrite string
+		calls              int
+	}{
+		{"image refused", "this model does not support image input", "rewritten", 2},
+		{"other failure", "connection refused", "original", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model := &imageRefusingChat{err: errors.New(tc.err)}
+			p := &PluginQueryUnderstand{
+				modelService: &stubModelService{model: model},
+				config:       &config.Config{Conversation: &config.ConversationConfig{}},
+			}
+			// No UserMessageID: the caption write is skipped whenever the
+			// description is empty, which is what this test asserts.
+			cm := &types.ChatManage{PipelineRequest: types.PipelineRequest{
+				Query: "original", EnableRewrite: true, ChatModelSupportsVision: true,
+				Images: []string{"data:image/png;base64,AAAA"},
+			}}
+			nextRan := false
+			require.Nil(t, p.OnEvent(t.Context(), types.QUERY_UNDERSTAND, cm, func() *PluginError {
+				nextRan = true
+				return nil
+			}))
+			require.True(t, nextRan)
+			require.Len(t, model.opts, tc.calls)
+			require.True(t, model.opts[0].RequireImageInput)
+			require.Equal(t, tc.rewrite, cm.RewriteQuery)
+			require.Empty(t, cm.ImageDescription)
+		})
 	}
 }

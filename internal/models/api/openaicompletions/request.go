@@ -198,6 +198,10 @@ const metadataReasoningDetails = "reasoning_details"
 // the encoded JSON is alphabetical, which keeps golden tests stable.
 func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream bool) (map[string]any, error) {
 	s := c.cfg.Settings
+	if opts != nil && opts.RequireImageInput && !s.SupportsMultiContent {
+		return nil, fmt.Errorf("model %s: its settings do not allow image input: %w",
+			c.cfg.Endpoint.Model, api.ErrImagesNotSent)
+	}
 	body := map[string]any{
 		"model":    c.cfg.Endpoint.Model,
 		"messages": c.convertMessages(messages),
