@@ -239,6 +239,8 @@ Secrets (`api_key` and `token`) **do not go through the main PUT**. They have th
 2. Saving the edit dialog (changing timeout, enabled and so on) cannot damage configured credentials.
 3. The "is it configured" metadata comes back with the main resource (`MCPServiceResponse.Credentials` as `{"api_key": {"configured": bool}, "token": {...}}`), so no extra GET is needed.
 
+The stored secrets belong to the server they were entered for. When the main PUT gives `url` another scheme, host or port, `UpdateMCPService` clears `api_key` and `token`, and also `headers` and `auth_config.custom_headers` unless the same request sends them. A change of path or query keeps them. The edit dialog then asks for the new key.
+
 Fields in the PUT body have pointer semantics: **absent = keep the current value**, **empty string = no-op** (use DELETE to remove), non-empty = replace. After a successful change, `UpdateMCPCredentials` calls `CloseClient` so the next call uses the new credentials. On the response side, `MCPServiceResponse` in `internal/handler/dto/mcp.go` guarantees **at compile time** that no secret field is present (`MCPAuthConfigResponse` has no `APIKey` or `Token` field).
 
 #### OAuth 2.0 authorization flow

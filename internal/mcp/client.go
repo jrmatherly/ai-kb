@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -388,10 +389,49 @@ func buildOAuthConfig(config *ClientConfig, httpClient *http.Client) (transport.
 	return oauthCfg, true, nil
 }
 
+// serverForLog returns the scheme and host only: a path or query can hold a key.
+func serverForLog(rawURL string) string {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "(invalid URL)"
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// hiddenURLError replaces the text of an error and keeps its chain.
+type hiddenURLError struct {
+	error
+	text string
+}
+
+func (e hiddenURLError) Error() string { return e.text }
+func (e hiddenURLError) Unwrap() error { return e.error }
+
+// hideURL cuts the service URL in the text of err to its server. Callers log
+// the text and show it in test and tool results.
+func (c *mcpGoClient) hideURL(err error) error {
+	if err == nil || c.service == nil || c.service.URL == nil {
+		return err
+	}
+	full := []string{*c.service.URL}
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		full = append(full, urlErr.URL)
+	}
+	text := err.Error()
+	for _, rawURL := range full {
+		if rawURL != "" {
+			text = strings.ReplaceAll(text, rawURL, serverForLog(rawURL))
+		}
+	}
+	return hiddenURLError{err, text}
+}
+
 // onConnectionLost callback when the connection is lost
 func (c *mcpGoClient) onConnectionLost(err error) {
 	_ = c.Disconnect()
-	logger.Warnf(context.Background(), "MCP server connection has been lost, URL:%s, error:%v", *c.service.URL, err)
+	logger.Warnf(context.Background(), "MCP server connection has been lost, server:%s, error:%v",
+		serverForLog(*c.service.URL), c.hideURL(err))
 }
 
 // checkErrorAndDisconnectIfNeeded checks for transport errors that indicate the
@@ -456,14 +496,14 @@ func (c *mcpGoClient) Connect(ctx context.Context) error {
 		if oerr := asOAuthRequired(err); oerr != nil {
 			return oerr
 		}
-		return fmt.Errorf("failed to start client: %w", err)
+		return fmt.Errorf("failed to start client: %w", c.hideURL(err))
 	}
 	c.connected.Store(true)
 	if c.service.TransportType == types.MCPTransportStdio {
 		logger.GetLogger(ctx).Infof("MCP stdio client connected: %s %v",
 			c.service.StdioConfig.Command, c.service.StdioConfig.Args)
 	} else {
-		logger.GetLogger(ctx).Infof("MCP client connected to %s", *c.service.URL)
+		logger.GetLogger(ctx).Infof("MCP client connected to %s", serverForLog(*c.service.URL))
 	}
 	return nil
 }
@@ -527,7 +567,7 @@ func (c *mcpGoClient) Initialize(ctx context.Context) (*InitializeResult, error)
 		if oerr := asOAuthRequired(err); oerr != nil {
 			return nil, oerr
 		}
-		return nil, fmt.Errorf("failed to initialize: %w", err)
+		return nil, fmt.Errorf("failed to initialize: %w", c.hideURL(err))
 	}
 
 	c.initialized.Store(true)
@@ -646,7 +686,7 @@ func (c *mcpGoClient) ListTools(ctx context.Context) ([]*types.MCPTool, error) {
 	})
 	if err != nil {
 		c.checkErrorAndDisconnectIfNeeded(err)
-		return nil, fmt.Errorf("failed to list tools: %w", err)
+		return nil, fmt.Errorf("failed to list tools: %w", c.hideURL(err))
 	}
 	// Publish header annotations only after the bounded directory is complete.
 	schemas := make(map[string]json.RawMessage, len(tools))
@@ -771,7 +811,7 @@ func (c *mcpGoClient) ListResources(ctx context.Context) ([]*types.MCPResource, 
 	})
 	if err != nil {
 		c.checkErrorAndDisconnectIfNeeded(err)
-		return nil, fmt.Errorf("failed to list resources: %w", err)
+		return nil, fmt.Errorf("failed to list resources: %w", c.hideURL(err))
 	}
 
 	return resources, nil
@@ -862,7 +902,7 @@ func (c *mcpGoClient) CallTool(ctx context.Context, name string, args map[string
 	})
 	if err != nil {
 		c.checkErrorAndDisconnectIfNeeded(err)
-		return nil, fmt.Errorf("failed to call tool: %w", err)
+		return nil, fmt.Errorf("failed to call tool: %w", c.hideURL(err))
 	}
 
 	return &CallToolResult{
@@ -932,7 +972,7 @@ func (c *mcpGoClient) ReadResource(ctx context.Context, uri string) (*ReadResour
 	})
 	if err != nil {
 		c.checkErrorAndDisconnectIfNeeded(err)
-		return nil, fmt.Errorf("failed to read resource: %w", err)
+		return nil, fmt.Errorf("failed to read resource: %w", c.hideURL(err))
 	}
 
 	// Convert to our types

@@ -18,6 +18,7 @@ const compiled = ts.transpileModule(script, { compilerOptions: { module: ts.Modu
 
 function fixture(generate: () => Promise<string> = async () => 'Query logs by module and time.', initialStep: 0 | 1 = 0) {
   const updates: Array<{ id: string; data: Record<string, unknown> }> = []
+  const credentials: Array<{ id: string; patch: Record<string, unknown>; afterUpdates: number }> = []
   const warnings: string[] = []
   const props = reactive({ visible: true, service: { id: 'one', name: 'Logs', description: 'Legacy usage', transport_type: 'sse', url: 'https://example.com/mcp' }, mode: 'edit', initialStep })
   const exports: any = {}
@@ -32,6 +33,11 @@ function fixture(generate: () => Promise<string> = async () => 'Query logs by mo
         updateMCPService: async (id: string, data: Record<string, unknown>) => {
           updates.push({ id, data })
           return { ...props.service, ...data }
+        },
+        putMCPCredentials: async (id: string, patch: Record<string, unknown>) => {
+          credentials.push({ id, patch: { ...patch }, afterUpdates: updates.length })
+          if (patch.api_key === 'refused') throw new Error('refused')
+          return { fields: { api_key: { configured: true }, token: { configured: false } } }
         },
       }
       return { default: {} }
@@ -48,7 +54,7 @@ function fixture(generate: () => Promise<string> = async () => 'Query logs by mo
   const instance = ref<any>()
   const app = renderer.createApp({ render: () => h(component, { ...props, ref: instance }) })
   app.mount({})
-  return { vm: instance.value, props, updates, warnings, close: () => app.unmount() }
+  return { vm: instance.value, props, updates, credentials, warnings, close: () => app.unmount() }
 }
 
 test('tool shortcut opens the saved service directly without resaving its connection', () => {
@@ -132,4 +138,39 @@ test('closing or switching service prevents a late AI result from overwriting th
       assert.equal(f.vm.generatingUsage, false)
     } finally { f.close() }
   }
+})
+
+test('a new server gets the key typed for it, after its address is saved', async () => {
+  const f = fixture()
+  try {
+    f.vm.formRef = { validate: async () => true, clearValidate() {} }
+    f.vm.formData.auth_config.auth_type = 'api_key'
+    f.vm.formData.auth_config.api_key = 'typed-key'
+    f.vm.formData.url = 'https://example.com/other'
+    assert.equal(f.vm.serverChanged, false)
+    await f.vm.saveConnection()
+    assert.equal(f.credentials.length, 0, 'the credential card owns the key while the server stays')
+
+    f.vm.formData.url = 'https://other.example/mcp'
+    assert.equal(f.vm.serverChanged, true)
+    const saved = await f.vm.saveConnection()
+    assert.deepEqual(f.credentials, [{ id: 'one', patch: { api_key: 'typed-key' }, afterUpdates: 2 }])
+    assert.equal(saved.credentials.api_key.configured, true)
+    assert.equal(f.vm.serverChanged, false)
+    assert.equal(f.vm.formData.auth_config.api_key, '')
+  } finally { f.close() }
+})
+
+test('a refused key leaves the saved address and the credential card', async () => {
+  const f = fixture()
+  try {
+    f.vm.formRef = { validate: async () => true, clearValidate() {} }
+    f.vm.formData.auth_config.auth_type = 'api_key'
+    f.vm.formData.auth_config.api_key = 'refused'
+    f.vm.formData.url = 'https://other.example/mcp'
+    assert.equal(await f.vm.saveConnection(), null)
+    assert.equal(f.vm.serverChanged, false)
+    assert.equal(f.vm.currentService.url, 'https://other.example/mcp')
+    assert.equal(f.vm.submitting, false)
+  } finally { f.close() }
 })

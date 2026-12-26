@@ -5560,6 +5560,8 @@ export default {
     addTitle: 'Add MCP Service',
     addDesc: 'Connect an external MCP service so agents can call its tools.',
     editTitle: 'Edit MCP Service',
+    serverChangedHint: 'The saved credential stays with the old server and is removed when you save. Enter the one for the new server.',
+    headersMoveHint: 'The custom headers below are sent to the new server. Remove the ones it must not get.',
     basicSection: 'Basic',
     connectionSection: 'Connection',
     enableServiceDesc: 'When off, this service will not be invoked',
@@ -6957,6 +6959,7 @@ export default {
       baseUrlHint: 'Leave empty to use the default public cloud address. For private/enterprise deployments or when accessing via reverse proxy, enter your custom address (e.g. https://api-proxy.example.com).',
       feedUrls: 'Feed URLs',
       feedUrlsHint: 'One RSS / Atom feed URL per line; multiple feeds are supported.',
+      feedServerAddedHint: 'The saved headers stay with the feed servers they were entered for and are removed when you save. Enter the headers again if the feeds need them; every feed gets them.',
       authHeaders: 'Custom headers (optional)',
       authHeadersHint: 'For private feeds. One per line in "Name: Value" form, e.g. Authorization: Bearer xxxx'
     },
