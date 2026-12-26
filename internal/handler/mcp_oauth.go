@@ -143,6 +143,7 @@ func (h *MCPOAuthHandler) AuthorizeURL(c *gin.Context) {
 // @Param        code   query  string  false  "Authorization code"
 // @Param        state  query  string  false  "State parameter"
 // @Param        error  query  string  false  "Authorization error code"
+// @Param        iss    query  string  false  "Issuer of the authorization server (RFC 9207)"
 // @Success      302
 // @Router       /mcp-services/oauth/callback [get]
 func (h *MCPOAuthHandler) Callback(c *gin.Context) {
@@ -162,7 +163,7 @@ func (h *MCPOAuthHandler) Callback(c *gin.Context) {
 		return
 	}
 
-	result, err := h.oauth.CompleteAuthorization(ctx, state, code)
+	result, err := h.oauth.CompleteAuthorization(ctx, state, code, c.Query("iss"))
 	frontendRedirect := result.FrontendRedirect
 	if frontendRedirect == "" {
 		frontendRedirect = fallbackRedirect

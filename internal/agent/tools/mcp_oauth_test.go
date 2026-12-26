@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"sync"
@@ -139,4 +140,12 @@ func TestOAuthRetryRecyclesOnlyOutdatedConnections(t *testing.T) {
 			require.Equal(t, tc.otherUserSurvives, bobConn.IsConnected())
 		})
 	}
+}
+
+// The text of a temporary failure can quote a status or phrase that otherwise
+// means the user has to authorize.
+func TestTemporaryRefreshFailureDoesNotAskForAuthorization(t *testing.T) {
+	temporary := &mcp.OAuthRefreshTemporaryError{Err: errors.New("status 401: authorization required")}
+	require.False(t, isAuthorizationRequired(fmt.Errorf("connect: %w", temporary)))
+	require.True(t, isAuthorizationRequired(errors.New("status 401: authorization required")))
 }

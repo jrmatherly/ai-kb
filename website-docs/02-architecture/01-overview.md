@@ -64,7 +64,7 @@ Besides the standard Docker Compose deployment, the repository supports:
 | Knowledge graph | `neo4j-go-driver/v6` | Optional |
 | Data analysis | DuckDB (`duckdb-go/v2`), `pg_query_go` SQL validation | The agent's data analysis tool |
 | Goroutine pool | `panjf2000/ants/v2` | Document processing concurrency pool (`CONCURRENCY_POOL_SIZE`) |
-| MCP | `mark3labs/mcp-go` v1.1.1 | External MCP tools for agents (with OAuth) |
+| MCP | `mark3labs/mcp-go` v1.6.0 | External MCP tools for agents (with OAuth) |
 | API docs | swaggo/gin-swagger | `/swagger` is served when `GIN_MODE` is not `release` |
 | Frontend framework | Vue 3 (^3.5) + TypeScript + Vite 7 | `frontend/package.json` |
 | Frontend UI / state | TDesign Vue Next, Pinia, Vue Router 4, vue-i18n | Marked, KaTeX, Mermaid and highlight.js render rich text |

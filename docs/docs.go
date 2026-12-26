@@ -9453,6 +9453,12 @@ const docTemplate = `{
                         "description": "Authorization error code",
                         "name": "error",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Issuer of the authorization server (RFC 9207)",
+                        "name": "iss",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -20163,7 +20169,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "member_limit": {
-                    "description": "optional: max members; 0=unlimited; default 50",
+                    "description": "optional; 0=unlimited; default 200",
                     "type": "integer"
                 },
                 "name": {

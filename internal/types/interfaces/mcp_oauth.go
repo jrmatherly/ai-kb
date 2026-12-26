@@ -16,9 +16,19 @@ type MCPOAuthRepository interface {
 
 	// SaveClient creates or updates the registered OAuth client for a service.
 	SaveClient(ctx context.Context, client *types.MCPOAuthClient) error
+	// BindClientServer records the authorization server of a client saved before
+	// it was stored, and of the service's tokens from that time: they came from
+	// this client, and must not follow a later replacement of it to another server.
+	// It changes nothing when the row has a server or another client_id.
+	BindClientServer(
+		ctx context.Context, tenantID uint64, serviceID, clientID, issuer, tokenEndpoint string,
+	) error
 
 	// DeleteClient removes the registered OAuth client for a service.
 	DeleteClient(ctx context.Context, tenantID uint64, serviceID string) error
+
+	// DeleteService removes the client and every principal's token of a service.
+	DeleteService(ctx context.Context, tenantID uint64, serviceID string) error
 
 	// GetToken returns the stored token for (tenant, user, service), or
 	// (nil, nil) when the user has not authorized yet.

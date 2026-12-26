@@ -827,7 +827,7 @@ definitions:
         description: 'optional: 0=never, 1, 7, 30; default 7'
         type: integer
       member_limit:
-        description: 'optional: max members; 0=unlimited; default 50'
+        description: optional; 0=unlimited; default 200
         type: integer
       name:
         maxLength: 255
@@ -14231,6 +14231,10 @@ paths:
       - description: Authorization error code
         in: query
         name: error
+        type: string
+      - description: Issuer of the authorization server (RFC 9207)
+        in: query
+        name: iss
         type: string
       responses:
         "302":

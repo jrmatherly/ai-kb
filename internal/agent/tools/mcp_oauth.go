@@ -246,6 +246,11 @@ func isAuthorizationRequired(err error) bool {
 	if err == nil {
 		return false
 	}
+	// Its text can contain any of the phrases matched below.
+	var temporary *mcp.OAuthRefreshTemporaryError
+	if errors.As(err, &temporary) {
+		return false
+	}
 	if mcpclient.IsOAuthAuthorizationRequiredError(err) || mcpclient.IsAuthorizationRequiredError(err) {
 		return true
 	}

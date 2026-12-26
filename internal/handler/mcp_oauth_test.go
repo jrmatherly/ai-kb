@@ -33,6 +33,10 @@ func mcpOAuthTestTokenKey(tenantID uint64, principal types.Principal, serviceID 
 	return fmt.Sprintf("%d|%s|%s", tenantID, principal.StorageID(), serviceID)
 }
 
+func (*mcpOAuthTestRepo) BindClientServer(context.Context, uint64, string, string, string, string) error {
+	return nil
+}
+
 func (r *mcpOAuthTestRepo) GetClient(
 	_ context.Context, tenantID uint64, serviceID string,
 ) (*types.MCPOAuthClient, error) {
