@@ -1,6 +1,6 @@
 # Vision calls and vision checks: findings and design
 
-Date: 2026-12-26. Status: approved in outline by Jason (all three steps in one pull request, endpoint and SDK method removed); implementation plan in `docs/superpowers/plans/2026-12-26-vision-checks.md`.
+Date: 2026-12-26. Status: approved in outline by Jason (all three steps in one pull request, endpoint and SDK method removed); implementation plan in `docs/superpowers/plans/completed/2026-12-26-vision-checks.md`.
 
 ## Goal
 

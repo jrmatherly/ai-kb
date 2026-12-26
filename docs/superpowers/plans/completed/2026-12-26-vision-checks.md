@@ -8,7 +8,7 @@
 
 **Tech Stack:** Go 1.26 (Gin, testify), Vue 3 with TypeScript, `node --test`, swag.
 
-**Spec:** `docs/superpowers/specs/2026-12-26-vision-checks-design.md`
+**Spec:** `docs/superpowers/specs/completed/2026-12-26-vision-checks-design.md`
 
 ## Global Constraints
 
