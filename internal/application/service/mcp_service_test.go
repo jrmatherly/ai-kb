@@ -13,6 +13,7 @@ import (
 
 	"github.com/jrmatherly/ai-kb/internal/mcp"
 	"github.com/jrmatherly/ai-kb/internal/types"
+	"github.com/jrmatherly/ai-kb/internal/types/interfaces"
 	"github.com/jrmatherly/ai-kb/internal/utils"
 	sdkserver "github.com/mark3labs/mcp-go/server"
 	"github.com/stretchr/testify/assert"
@@ -120,7 +121,7 @@ func newTestService() (*mcpServiceService, *fakeMCPRepo) {
 	svc := &mcpServiceService{
 		mcpServiceRepo: repo,
 		mcpManager:     mcp.NewMCPManager(nil),
-		oauthRepo:      nil,
+		oauthRepo:      &deletedServicesRepo{},
 	}
 	return svc, repo
 }
@@ -553,4 +554,46 @@ func TestListMCPServices_ReturnsRawCredentials(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, "real-api", got[0].AuthConfig.APIKey)
 	assert.Equal(t, "real-token", got[0].AuthConfig.Token)
+}
+
+type deletedServicesRepo struct {
+	interfaces.MCPOAuthRepository
+	deleted int
+}
+
+func (r *deletedServicesRepo) DeleteService(context.Context, uint64, string) error {
+	r.deleted++
+	return nil
+}
+
+// Users authorized the old server. The auth type can be off during the edit.
+func TestUpdateMCPService_NewServerDropsOAuthAuthorizations(t *testing.T) {
+	utils.SetSSRFWhitelistFromRaw("127.0.0.1,localhost")
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	ctx := context.Background()
+	serviceURL := "http://127.0.0.1/mcp"
+	repo := newFakeMCPRepo()
+	require.NoError(t, repo.Create(ctx, &types.MCPService{
+		ID: "svc", TenantID: 1, URL: &serviceURL, TransportType: types.MCPTransportHTTPStreamable,
+	}))
+	oauth := &deletedServicesRepo{}
+	manager := mcp.NewMCPManager(nil)
+	t.Cleanup(manager.Shutdown)
+	svc := NewMCPServiceService(repo, manager, oauth)
+	for _, step := range []struct {
+		url, metadataURL string
+		want             int
+	}{
+		{"http://127.0.0.1/mcp", "", 0},
+		{"http://127.0.0.1/mcp?server=other", "", 1},
+		{"http://localhost/other", "", 2},
+		{"http://localhost/other", "http://127.0.0.1/metadata", 3},
+		{"http://localhost/other", "http://127.0.0.1/metadata", 3},
+	} {
+		require.NoError(t, svc.UpdateMCPService(ctx, &types.MCPService{
+			ID: "svc", TenantID: 1, URL: &step.url,
+			AuthConfig: &types.MCPAuthConfig{AuthServerMetadataURL: step.metadataURL},
+		}, nil))
+		require.Equal(t, step.want, oauth.deleted, step)
+	}
 }

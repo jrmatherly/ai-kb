@@ -49,7 +49,7 @@ func TestMCPClientProtocolSessionErrors(t *testing.T) {
 				}
 				require.Equal(t, "server/discover", request.Method)
 				return &transport.JSONRPCResponse{Result: json.RawMessage(
-					`{"capabilities":{},"protocolVersions":["2026-07-28"]}`,
+					`{"capabilities":{},"supportedVersions":["2026-07-28"]}`,
 				)}, nil
 			})
 			result, err := c.Initialize(context.Background())

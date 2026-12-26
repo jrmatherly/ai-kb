@@ -193,9 +193,11 @@ func (s *mcpServiceService) UpdateMCPService(
 
 	preAuthType := types.MCPAuthNone
 	preAPIKeyHeader := ""
+	preMetadataURL := ""
 	if existing.AuthConfig != nil {
 		preAuthType = existing.AuthConfig.AuthType
 		preAPIKeyHeader = existing.AuthConfig.APIKeyHeader
+		preMetadataURL = existing.AuthConfig.AuthServerMetadataURL
 	}
 
 	// CustomHeaders flows through main PUT (it's structural, not a secret) -
@@ -264,6 +266,19 @@ func (s *mcpServiceService) UpdateMCPService(
 		return apperrors.NewBadRequestError(err.Error())
 	}
 	existing.UpdatedAt = time.Now()
+
+	// OAuth tokens belong to the users who authorized the old server. Whoever edits
+	// the service must not get them sent to another one. This does not depend on
+	// the auth type, which can be switched off for the edit and on again.
+	serverChanged := preURLSet && existing.URL != nil && *existing.URL != preURL
+	if existing.AuthConfig != nil && existing.AuthConfig.AuthServerMetadataURL != preMetadataURL {
+		serverChanged = true
+	}
+	if serverChanged {
+		if err := s.oauthRepo.DeleteService(ctx, existing.TenantID, existing.ID); err != nil {
+			return mcpRepoError(ctx, "failed to delete the MCP OAuth authorizations", err)
+		}
+	}
 
 	if err := s.mcpServiceRepo.Update(ctx, existing); err != nil {
 		return mcpRepoError(ctx, "failed to save MCP service", err)

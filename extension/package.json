@@ -17,7 +17,7 @@
   "dependencies": {
     "@microsoft/fetch-event-source": "2.0.1",
     "defuddle": "0.19.5",
-    "dompurify": "3.4.17",
+    "dompurify": "3.5.1",
     "marked": "18.1.1",
     "vue": "3.5.44"
   },
@@ -30,7 +30,12 @@
     "linkedom": "0.18.13",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
-    "vite": "8.3.4",
+    "vite": "8.3.7",
     "vue-tsc": "3.3.13"
+  },
+  "overrides": {
+    "htmlparser2": {
+      "domutils": "^4.1.0"
+    }
   }
 }

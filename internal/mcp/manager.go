@@ -298,10 +298,8 @@ func (m *MCPManager) CloseClientForPrincipal(serviceID string, principal types.P
 //   - Connections of the service in the same tenant that were built with an
 //     OAuth client ID other than the registration stored now. The registration
 //     is shared by every principal of the service and may have been replaced,
-//     in this process or in another replica. A connection still holding the
-//     old client ID can fail its next token refresh with invalid_client, and
-//     handling that failure deletes the stored registration, which by then is
-//     the replacement.
+//     in this process or in another replica. Refreshes read the stored
+//     registration, so this only drops connections that hold outdated secrets.
 //
 // Other connections stay open: each one reads its principal's token from the
 // store on every request, and closing a connection cancels the requests it has

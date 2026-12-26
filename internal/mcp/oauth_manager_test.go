@@ -41,10 +41,11 @@ func TestOAuthManagerKeepsTheRegisteredClientSecret(t *testing.T) {
 		switch r.URL.Path {
 		case "/.well-known/oauth-authorization-server":
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"issuer":                 server.URL,
-				"authorization_endpoint": server.URL + "/authorize",
-				"token_endpoint":         server.URL + "/token",
-				"registration_endpoint":  server.URL + "/register",
+				"issuer":                   server.URL,
+				"authorization_endpoint":   server.URL + "/authorize",
+				"token_endpoint":           server.URL + "/token",
+				"registration_endpoint":    server.URL + "/register",
+				"response_types_supported": []string{"code"},
 			})
 		case "/register":
 			w.WriteHeader(http.StatusCreated)
@@ -94,12 +95,25 @@ func TestOAuthManagerKeepsTheRegisteredClientSecret(t *testing.T) {
 	require.NotNil(t, stored)
 	require.Equal(t, "registered-client", stored.ClientID)
 	require.Equal(t, "registered-secret", stored.ClientSecret)
+	require.Equal(t, server.URL, stored.Issuer)
 
-	_, err = manager.CompleteAuthorization(ctx, state, "code")
+	_, err = manager.CompleteAuthorization(ctx, state, "code", "")
 	require.NoError(t, err)
 	require.Equal(t, "registered-secret", tokenRequestSecret)
 
 	token, err := repo.GetTokenForPrincipal(ctx, 7, principal, "svc-1")
 	require.NoError(t, err)
 	require.NotNil(t, token)
+	require.Equal(t, server.URL, token.Issuer)
+	require.Equal(t, server.URL+"/token", stored.TokenEndpoint)
+
+	// The service moves to another authorization server: the old client is
+	// unknown there, so the next authorization registers a new one.
+	stored.ClientID, stored.Issuer = "old-client", "https://original.example"
+	authURL, _, err := manager.StartAuthorization(ctx, service, 7, principal, "http://localhost:8080/callback", "/")
+	require.NoError(t, err)
+	require.Contains(t, authURL, "client_id=registered-client")
+	stored, err = repo.GetClient(ctx, 7, "svc-1")
+	require.NoError(t, err)
+	require.Equal(t, server.URL, stored.Issuer)
 }
