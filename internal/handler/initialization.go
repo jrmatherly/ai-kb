@@ -98,6 +98,9 @@ func NewInitializationHandler(
 }
 
 // KBModelConfigRequest updates a knowledge base's model configuration; models are passed by ID only
+// An omitted section, or an omitted documentSplitting field, keeps the stored
+// setting. Any other section that is sent replaces the stored one, except that
+// a disabled nodeExtract only switches extraction off.
 type KBModelConfigRequest struct {
 	LLMModelID       string           `json:"llmModelId"       binding:"required"`
 	EmbeddingModelID string           `json:"embeddingModelId"` // optional when RAG indexing is disabled
@@ -107,14 +110,14 @@ type KBModelConfigRequest struct {
 	// Document chunking
 	DocumentSplitting struct {
 		ChunkSize         int                      `json:"chunkSize"`
-		ChunkOverlap      int                      `json:"chunkOverlap"`
+		ChunkOverlap      *int                     `json:"chunkOverlap,omitempty"`
 		Separators        []string                 `json:"separators"`
 		ParserEngineRules []types.ParserEngineRule `json:"parserEngineRules,omitempty"`
-		EnableParentChild bool                     `json:"enableParentChild"`
+		EnableParentChild *bool                    `json:"enableParentChild,omitempty"`
 		ParentChunkSize   int                      `json:"parentChunkSize,omitempty"`
 		ChildChunkSize    int                      `json:"childChunkSize,omitempty"`
-		// Strategy / TokenLimit / Languages use pointer types so the
-		// handler can distinguish "field absent in payload" (no change)
+		// The pointer types (and a nil ParserEngineRules) let the
+		// handler distinguish "field absent in payload" (no change)
 		// from "field present with empty/zero value" (clear / disable).
 		// Without that distinction, users could set strategy="auto" once
 		// but never reset it back to legacy / unset.
@@ -125,7 +128,7 @@ type KBModelConfigRequest struct {
 	} `json:"documentSplitting"`
 
 	// Multimodal: models only; the storage engine is set in storageProvider
-	Multimodal struct {
+	Multimodal *struct {
 		Enabled bool `json:"enabled"`
 	} `json:"multimodal"`
 
@@ -135,7 +138,7 @@ type KBModelConfigRequest struct {
 	StorageBackendID string `json:"storageBackendId"`
 
 	// Knowledge graph
-	NodeExtract struct {
+	NodeExtract *struct {
 		Enabled            bool                  `json:"enabled"`
 		Text               string                `json:"text"`
 		Tags               []string              `json:"tags"`
@@ -145,7 +148,7 @@ type KBModelConfigRequest struct {
 	} `json:"nodeExtract"`
 
 	// Question generation
-	QuestionGeneration struct {
+	QuestionGeneration *struct {
 		Enabled            bool   `json:"enabled"`
 		QuestionCount      int    `json:"questionCount"`
 		CustomInstructions string `json:"customInstructions"`
@@ -270,7 +273,12 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 				Page:     1,
 				PageSize: 1,
 			}, types.KnowledgeListFilter{})
-		if err == nil && knowledgeList != nil && knowledgeList.Total > 0 {
+		if err != nil {
+			logger.ErrorWithFields(ctx, err, map[string]interface{}{"kbId": kbIdStr})
+			_ = c.Error(errors.NewInternalServerError("Failed to check the knowledge base for files"))
+			return
+		}
+		if knowledgeList != nil && knowledgeList.Total > 0 {
 			logger.Error(ctx, "Cannot change embedding model when files exist")
 			_ = c.Error(errors.NewBadRequestError("The knowledge base has files; its embedding model cannot change"))
 			return
@@ -301,45 +309,53 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 	}
 
 	// Multimodal model
-	kb.VLMConfig = types.VLMConfig{}
-	if req.VLMConfig != nil && req.Multimodal.Enabled && req.VLMConfig.ModelID != "" {
+	visionOff := req.Multimodal != nil && !req.Multimodal.Enabled
+	if visionOff || req.VLMConfig != nil {
+		kb.VLMConfig = types.VLMConfig{}
+	}
+	if req.VLMConfig != nil && !visionOff && req.VLMConfig.Enabled && req.VLMConfig.ModelID != "" {
 		vllmModel, err := h.modelService.GetModelByID(ctx, req.VLMConfig.ModelID)
 		if err != nil || vllmModel == nil {
-			logger.Warn(ctx, "VLM model not found")
-		} else {
-			kb.VLMConfig.Enabled = req.VLMConfig.Enabled
-			kb.VLMConfig.ModelID = req.VLMConfig.ModelID
+			logger.Error(ctx, "VLM model not found")
+			_ = c.Error(errors.NewBadRequestError("Vision model not found"))
+			return
 		}
-	}
-	if !kb.VLMConfig.Enabled {
-		kb.VLMConfig.ModelID = ""
+		kb.VLMConfig.Enabled = true
+		kb.VLMConfig.ModelID = req.VLMConfig.ModelID
 	}
 
 	// ASR (speech-to-text) model
-	kb.ASRConfig = types.ASRConfig{}
+	if req.ASRConfig != nil {
+		kb.ASRConfig = types.ASRConfig{}
+	}
 	if req.ASRConfig != nil && req.ASRConfig.Enabled && req.ASRConfig.ModelID != "" {
 		asrModel, err := h.modelService.GetModelByID(ctx, req.ASRConfig.ModelID)
 		if err != nil || asrModel == nil {
-			logger.Warn(ctx, "ASR model not found")
-		} else {
-			kb.ASRConfig.Enabled = true
-			kb.ASRConfig.ModelID = req.ASRConfig.ModelID
-			kb.ASRConfig.Language = req.ASRConfig.Language
+			logger.Error(ctx, "ASR model not found")
+			_ = c.Error(errors.NewBadRequestError("Speech model not found"))
+			return
 		}
+		kb.ASRConfig.Enabled = true
+		kb.ASRConfig.ModelID = req.ASRConfig.ModelID
+		kb.ASRConfig.Language = req.ASRConfig.Language
 	}
 
 	// Document chunking
 	if req.DocumentSplitting.ChunkSize > 0 {
 		kb.ChunkingConfig.ChunkSize = req.DocumentSplitting.ChunkSize
 	}
-	if req.DocumentSplitting.ChunkOverlap >= 0 {
-		kb.ChunkingConfig.ChunkOverlap = req.DocumentSplitting.ChunkOverlap
+	if overlap := req.DocumentSplitting.ChunkOverlap; overlap != nil && *overlap >= 0 {
+		kb.ChunkingConfig.ChunkOverlap = *overlap
 	}
 	if len(req.DocumentSplitting.Separators) > 0 {
 		kb.ChunkingConfig.Separators = req.DocumentSplitting.Separators
 	}
-	kb.ChunkingConfig.ParserEngineRules = req.DocumentSplitting.ParserEngineRules
-	kb.ChunkingConfig.EnableParentChild = req.DocumentSplitting.EnableParentChild
+	if req.DocumentSplitting.ParserEngineRules != nil {
+		kb.ChunkingConfig.ParserEngineRules = req.DocumentSplitting.ParserEngineRules
+	}
+	if req.DocumentSplitting.EnableParentChild != nil {
+		kb.ChunkingConfig.EnableParentChild = *req.DocumentSplitting.EnableParentChild
+	}
 	if req.DocumentSplitting.ParentChunkSize > 0 {
 		kb.ChunkingConfig.ParentChunkSize = req.DocumentSplitting.ParentChunkSize
 	}
@@ -362,12 +378,6 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 		kb.ChunkingConfig.TableMetadataInstructions = strings.TrimSpace(*req.DocumentSplitting.TableMetadataInstructions)
 	}
 
-	// Multimodal
-	if req.Multimodal.Enabled {
-		// VLM model already set above
-	} else {
-		kb.VLMConfig.ModelID = ""
-	}
 	if req.VLMConfig != nil {
 		kb.VLMConfig.DescriptionLanguage = strings.TrimSpace(req.VLMConfig.DescriptionLanguage)
 		kb.VLMConfig.CustomInstructions = strings.TrimSpace(req.VLMConfig.CustomInstructions)
@@ -387,7 +397,7 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 	}
 
 	// Knowledge graph
-	if req.NodeExtract.Enabled {
+	if req.NodeExtract != nil && req.NodeExtract.Enabled {
 		nodes := make([]*types.GraphNode, len(req.NodeExtract.Nodes))
 		for i := range req.NodeExtract.Nodes {
 			nodes[i] = &req.NodeExtract.Nodes[i]
@@ -405,19 +415,19 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 			Relations:          relations,
 			CustomInstructions: strings.TrimSpace(req.NodeExtract.CustomInstructions),
 		}
-	} else if kb.ExtractConfig != nil {
+		if err := validateExtractConfig(kb.ExtractConfig); err != nil {
+			logger.Error(ctx, "Invalid extract configuration", err)
+			_ = c.Error(err)
+			return
+		}
+	} else if req.NodeExtract != nil && kb.ExtractConfig != nil {
 		kb.ExtractConfig.Enabled = false
-	} else {
+	} else if req.NodeExtract != nil {
 		kb.ExtractConfig = &types.ExtractConfig{Enabled: false}
-	}
-	if err := validateExtractConfig(kb.ExtractConfig); err != nil {
-		logger.Error(ctx, "Invalid extract configuration", err)
-		c.Error(err)
-		return
 	}
 
 	// Question generation
-	if req.QuestionGeneration.Enabled {
+	if req.QuestionGeneration != nil && req.QuestionGeneration.Enabled {
 		questionCount := req.QuestionGeneration.QuestionCount
 		if questionCount <= 0 {
 			questionCount = 3
@@ -430,7 +440,7 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 			QuestionCount:      questionCount,
 			CustomInstructions: strings.TrimSpace(req.QuestionGeneration.CustomInstructions),
 		}
-	} else {
+	} else if req.QuestionGeneration != nil {
 		kb.QuestionGenerationConfig = &types.QuestionGenerationConfig{
 			Enabled:            false,
 			CustomInstructions: strings.TrimSpace(req.QuestionGeneration.CustomInstructions),
@@ -497,6 +507,9 @@ func kbStorageBindingChanged(kb *types.KnowledgeBase, backendID, provider string
 func (h *InitializationHandler) applyKBStorageBinding(
 	ctx context.Context, kb *types.KnowledgeBase, kbID string, req *KBModelConfigRequest,
 ) error {
+	if strings.TrimSpace(req.StorageBackendID) == "" && strings.TrimSpace(req.StorageProvider) == "" {
+		return nil
+	}
 	// Bind the concrete storage instance. Provider remains a compatibility
 	// projection for older clients and historical rows.
 	if strings.TrimSpace(req.StorageBackendID) != "" {
@@ -512,7 +525,11 @@ func (h *InitializationHandler) applyKBStorageBinding(
 		if oldID != "" && oldID != backend.ID {
 			knowledgeList, listErr := h.knowledgeService.ListPagedKnowledgeByKnowledgeBaseID(ctx,
 				kbID, &types.Pagination{Page: 1, PageSize: 1}, types.KnowledgeListFilter{})
-			if listErr == nil && knowledgeList != nil && knowledgeList.Total > 0 {
+			if listErr != nil {
+				logger.ErrorWithFields(ctx, listErr, map[string]interface{}{"kbId": kbID})
+				return errors.NewInternalServerError("Failed to check the knowledge base for files")
+			}
+			if knowledgeList != nil && knowledgeList.Total > 0 {
 				return errors.NewBadRequestError(
 					"Storage backend cannot be changed while the knowledge base contains files; migrate storage first")
 			}
@@ -522,9 +539,6 @@ func (h *InitializationHandler) applyKBStorageBinding(
 	}
 	// Legacy provider projection.
 	provider := strings.ToLower(strings.TrimSpace(req.StorageProvider))
-	if provider == "" {
-		provider = "local"
-	}
 	if !isStorageProviderAllowed(provider) {
 		return errors.NewBadRequestError("Storage provider is not allowed by STORAGE_ALLOW_LIST")
 	}
@@ -566,12 +580,8 @@ func (h *InitializationHandler) InitializeByKB(c *gin.Context) {
 		return
 	}
 
-	logger.Infof(
-		ctx,
-		"Starting knowledge base configuration update, kbId: %s, request: %s",
-		utils.SanitizeForLog(kbIdStr),
-		utils.SanitizeForLog(utils.ToJSON(req)),
-	)
+	// Not the request: it carries API keys and storage secrets.
+	logger.Infof(ctx, "Starting knowledge base configuration update, kbId: %s", kbIdStr)
 
 	kb, err := h.getKnowledgeBaseForInitialization(ctx, kbIdStr)
 	if err != nil {
@@ -1015,6 +1025,7 @@ func (h *InitializationHandler) applyKnowledgeBaseInitialization(
 
 	if req.NodeExtract.Enabled {
 		kb.ExtractConfig = &types.ExtractConfig{
+			Enabled:   true,
 			Text:      req.NodeExtract.Text,
 			Tags:      req.NodeExtract.Tags,
 			Nodes:     make([]*types.GraphNode, 0),

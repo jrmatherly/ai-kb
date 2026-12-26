@@ -82,7 +82,7 @@ func TestKBConfigSet_RequiresBothModels(t *testing.T) {
 }
 
 func TestKBConfigSet_WriteSucceedsReadbackFails(t *testing.T) {
-	out, _ := iostreams.SetForTest(t)
+	out, errOut := iostreams.SetForTest(t)
 	svc2 := &readbackErrSvc{fakeInitSvc: &fakeInitSvc{}}
 	opts := &ConfigSetOptions{ChatModel: "model_llm", EmbeddingModel: "model_emb"}
 	require.NoError(t, runConfigSet(context.Background(), opts, &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}, svc2, "kb_abc"))
@@ -91,6 +91,7 @@ func TestKBConfigSet_WriteSucceedsReadbackFails(t *testing.T) {
 	}
 	require.NoError(t, json.Unmarshal(out.Bytes(), &env))
 	assert.Equal(t, "model_emb", env.Data.Embedding.ModelName, "falls back to applied config when read-back fails")
+	assert.Contains(t, errOut.String(), "read-back boom")
 }
 
 type readbackErrSvc struct{ *fakeInitSvc }

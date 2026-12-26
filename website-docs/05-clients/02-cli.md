@@ -451,8 +451,8 @@ aikb agent update agt_123 --add-kb <kb-id2> --temperature 0.3
 | --- | --- | --- |
 | list | `list` | Lists models: `--type` (Embedding / Rerank / KnowledgeQA / VLLM / ASR), `--source` (local / remote / openai / aliyun …), `--limit/-L` |
 | view | `view <model-id>` | Shows a model |
-| create | `create <name>` | Registers a model: `--type` (required; `chat` means KnowledgeQA), `--source` (required; local=Ollama, remote=provider API), `--provider` (required when source=remote), `--base-url`, `--api-key-stdin` (reads the key from stdin, keeping it out of argv and shell history), `--dimension` (Embedding only), `--default`, `--param key=value` (repeatable, value parsed as JSON), `--display-name`, `--description` |
-| update | `update <model-id>` | `--display-name`, `--description`, `--base-url`, `--api-key-stdin` (stores a new key; needed when `--base-url` moves to another scheme, host or port, which removes the old one), `--param`, `--default`; exit-10 protection |
+| create | `create <name>` | Registers a model: `--type` (required; `chat` means KnowledgeQA), `--source` (required; local=Ollama, remote=provider API), `--provider` (required when source=remote), `--base-url`, `--api-key-stdin` (reads the key from stdin, keeping it out of argv and shell history), `--dimension` (Embedding only), `--default` (the workspace default of its type; unsets the previous one), `--param key=value` (repeatable, value parsed as JSON), `--display-name`, `--description` |
+| update | `update <model-id>` | `--display-name`, `--description`, `--base-url`, `--api-key-stdin` (stores a new key; needed when `--base-url` moves to another scheme, host or port, which removes the old one), `--param`, `--default` (`--default=false` unsets it); exit-10 protection |
 | delete | `delete <model-id>` | Deletes (exit-10 protection) |
 
 ```bash

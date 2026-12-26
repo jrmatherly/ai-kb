@@ -120,7 +120,8 @@ type UpdateModelRequest struct {
 	DisplayName string          `json:"display_name"`
 	Description string          `json:"description"`
 	Parameters  ModelParameters `json:"parameters"`
-	IsDefault   bool            `json:"is_default"`
+	// IsDefault sets or unsets the default model of its type. Nil keeps it.
+	IsDefault *bool `json:"is_default,omitempty"`
 }
 
 // ModelResponse model response

@@ -79,8 +79,10 @@ func interpolateBuiltinModelEnv(s string) string {
 //     therefore the supported way to retire a built-in model - no manual
 //     SQL needed.
 //   - If is_default=true is set on a YAML entry, the loader first clears
-//     is_default on any other rows in the same (tenant_id, type) bucket,
-//     mirroring the invariant enforced by the API path. Multiple entries
+//     is_default on any other built-in rows in the same (tenant_id, type)
+//     bucket, mirroring the invariant enforced by the API path. The default
+//     that the owning workspace picked for itself stays, and a built-in
+//     default edited at runtime wins over the file. Multiple entries
 //     with is_default=true for the same bucket result in last-one-wins with
 //     a warning.
 //
@@ -154,14 +156,31 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 			continue
 		}
 
-		// Mirror the API path's "single default per (tenant_id, type)"
+		// A default that an administrator edited at runtime wins over the file.
+		if m.IsDefault {
+			var overrides int64
+			if err := db.WithContext(ctx).Model(&Model{}).
+				Where("tenant_id = ? AND type = ? AND is_builtin = ? AND is_default = ? AND managed_by <> ?",
+					m.TenantID, m.Type, true, true, BuiltinModelManagedBy).
+				Count(&overrides).Error; err != nil {
+				log.Printf("[builtin-models] WARN: read runtime default for tenant=%d type=%s failed: %v; continuing",
+					m.TenantID, m.Type, err)
+			}
+			if overrides > 0 {
+				log.Printf("[builtin-models] WARN: %s is not made the default for type=%s: "+
+					"a built-in default that was edited at runtime stays", m.ID, m.Type)
+				m.IsDefault = false
+			}
+		}
+
+		// Mirror the API path's "single built-in default per (tenant_id, type)"
 		// invariant: clear other defaults before promoting this one.
 		// Excluded our own id so we don't churn against ourselves.
 		if m.IsDefault {
 			if err := db.WithContext(ctx).
 				Model(&Model{}).
-				Where("tenant_id = ? AND type = ? AND id <> ? AND is_default = ?",
-					m.TenantID, m.Type, m.ID, true).
+				Where("tenant_id = ? AND type = ? AND is_builtin = ? AND id <> ? AND is_default = ?",
+					m.TenantID, m.Type, true, m.ID, true).
 				Update("is_default", false).Error; err != nil {
 				log.Printf("[builtin-models] WARN: clear existing default for tenant=%d type=%s failed: %v; continuing",
 					m.TenantID, m.Type, err)

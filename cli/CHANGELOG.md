@@ -19,9 +19,17 @@ that introduced the CLI.
   stores the key (the server ignored it before). When `--base-url` moves to
   another server, a warning says that the stored key was removed. An older CLI
   does not store the new key and reports success, so update it with the server.
+- `model create --default` and `model update --default` take effect. The server
+  ignored the flag before, so this needs a server from the same release.
 - Flag help no longer renders a referenced command as the flag's value name
   (`--kb`, `--chat-model`, `session resume` and `session stop`, `api`,
   `kb config set`, `model create`).
+- `kb config set` changes only the models. Before, it also reset the knowledge
+  base's chunking, vision, speech, graph, question and storage settings. The fix
+  is in the server, so update the server. It warns when the result could not be
+  read back.
+- `model update` refuses `--param api_key=...` and `--param app_secret=...`,
+  which the server ignores, and `--dry-run` lists only the flags that were set.
 
 ## [2026.10.18.1] - 2026-10-18
 

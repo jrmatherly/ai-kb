@@ -54,6 +54,7 @@ Purpose: create a model. Permission: Admin+.
 | `source` | string | Yes (`binding:"required"`) | Source (`local` / `remote`) |
 | `description` | string | No | Description |
 | `parameters` | object | Yes (`binding:"required"`) | Connection parameters (`base_url`, `provider`, `extra_config`, `spec`, `context_window` and others; fields in [Model management](../03-features/06-models.md#model-configuration-fields)). `api_key` / `app_secret` can be sent on create and are changed afterwards through the credentials sub-resource |
+| `is_default` | bool | No | Makes this the workspace's default model of its `type` and unsets the previous one. A local model replaces it once its download has finished |
 
 `parameters` is validated against the model catalog (an unknown protocol, a wrong compat key or an invalid thinking level returns 400), and `base_url` goes through SSRF validation. A request whose `parameters.provider` is `weknoracloud` returns 400 while `AIKB_WEKNORACLOUD_ENABLED` is off, on POST and on PUT; a PUT that moves a stored `weknoracloud` model to another provider is accepted.
 
@@ -119,7 +120,7 @@ curl -X POST $BASE/api/v1/models/m-1/debug -H "Authorization: Bearer $TOKEN" -F 
 
 ### PUT /api/v1/models/:id
 
-Purpose: update a model (built-in models are limited to SystemAdmin by the service layer). Permission: Admin+ or SystemAdmin (`AdminOrSystemAdmin`). Body: `name`, `display_name` (pointer), `description`, `parameters`, `source`, `type` (all optional). `parameters` replaces the stored object (`parameter_size` is always kept, `interface_type` and `app_id` are kept when blank); when it is omitted, the stored one is kept. For a caller that GET hides the connection from, a blank `base_url` and omitted `custom_headers` and `spec` keep the stored ones; a move to another server removes the headers and the `spec`. An `api_key` or `app_secret` in it is ignored. A secret `extra_config` value that is omitted or masked keeps the stored one, and a new value replaces it. When the model moves to another server (scheme, host or port), all stored secrets are removed; set new ones with `PUT /api/v1/models/:id/credentials`.
+Purpose: update a model (built-in models are limited to SystemAdmin by the service layer). Permission: Admin+ or SystemAdmin (`AdminOrSystemAdmin`). Body: `name`, `display_name` (pointer), `description`, `parameters`, `source`, `type`, `is_default` (all optional). `is_default: true` unsets the previous default of the same type, `false` unsets this one, and omitted keeps it unless `type` changes. `parameters` replaces the stored object (`parameter_size` is always kept, `interface_type` and `app_id` are kept when blank); when it is omitted, the stored one is kept. For a caller that GET hides the connection from, a blank `base_url` and omitted `custom_headers` and `spec` keep the stored ones; a move to another server removes the headers and the `spec`. An `api_key` or `app_secret` in it is ignored. A secret `extra_config` value that is omitted or masked keeps the stored one, and a new value replaces it. When the model moves to another server (scheme, host or port), all stored secrets are removed; set new ones with `PUT /api/v1/models/:id/credentials`.
 
 Response: 200 `{"success":true,"data":{ModelResponse}}`
 
@@ -260,7 +261,7 @@ curl -X POST $BASE/api/v1/initialization/initialize/kb-1 -H "Authorization: Bear
 
 ### PUT /api/v1/initialization/config/:kbId
 
-Purpose: update the KB's model and chunking configuration (`KBModelConfigRequest`: `llmModelId` required; `embeddingModelId`, `vlm_config`, `asr_config`, `documentSplitting.*`, `multimodal.enabled`, `storageProvider`, `storageBackendId`, `nodeExtract.*`, `questionGeneration.*` optional). Permission: KB creator OR Admin+, KB write.
+Purpose: update the KB's model and chunking configuration (`KBModelConfigRequest`: `llmModelId` required; `embeddingModelId`, `vlm_config`, `asr_config`, `documentSplitting.*`, `multimodal.enabled`, `storageProvider`, `storageBackendId`, `nodeExtract.*`, `questionGeneration.*` optional). An omitted section, or an omitted `documentSplitting` field, keeps the stored setting. A `vlm_config`, `asr_config`, `nodeExtract` or `questionGeneration` that is sent replaces the stored one, so send all of its fields. To switch something off, send it (`"enabled":false`, `"chunkOverlap":0`, `"parserEngineRules":[]`). Permission: KB creator OR Admin+, KB write.
 
 Through an organization share, the effective share permission must be admin; an editor can edit content but not settings (403). The storage binding (`storageBackendId` / `storageProvider`) can be changed only by the KB's own workspace; another workspace that submits a value different from the current one gets 403.
 

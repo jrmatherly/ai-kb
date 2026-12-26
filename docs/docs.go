@@ -26422,6 +26422,10 @@ const docTemplate = `{
                 "display_name": {
                     "type": "string"
                 },
+                "is_default": {
+                    "description": "IsDefault makes this the workspace's default model of its type and\nunsets the previous one, for a local model once it has downloaded.",
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -26864,7 +26868,7 @@ const docTemplate = `{
                             }
                         },
                         "strategy": {
-                            "description": "Strategy / TokenLimit / Languages use pointer types so the\nhandler can distinguish \"field absent in payload\" (no change)\nfrom \"field present with empty/zero value\" (clear / disable).\nWithout that distinction, users could set strategy=\"auto\" once\nbut never reset it back to legacy / unset.",
+                            "description": "The pointer types (and a nil ParserEngineRules) let the\nhandler distinguish \"field absent in payload\" (no change)\nfrom \"field present with empty/zero value\" (clear / disable).\nWithout that distinction, users could set strategy=\"auto\" once\nbut never reset it back to legacy / unset.",
                             "type": "string"
                         },
                         "tableMetadataInstructions": {
@@ -27803,6 +27807,10 @@ const docTemplate = `{
                 },
                 "display_name": {
                     "type": "string"
+                },
+                "is_default": {
+                    "description": "IsDefault makes this the default model of its type and unsets the\nprevious one, or unsets it. Omitted means unchanged, unless the type\nchanges, which unsets it.",
+                    "type": "boolean"
                 },
                 "name": {
                     "type": "string"

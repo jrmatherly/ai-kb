@@ -141,10 +141,9 @@ func (s *OllamaService) PullModel(ctx context.Context, modelName string) error {
 		return err
 	}
 
-	// If service is not available but set as optional, return nil without further operations
-	if !s.isAvailable && s.isOptional {
-		logger.GetLogger(ctx).Warnf("Ollama service unavailable, unable to pull model %s", modelName)
-		return nil
+	// Optional means that the server runs without Ollama, not that the model is there.
+	if !s.isAvailable {
+		return fmt.Errorf("ollama service unavailable, unable to pull model %s", modelName)
 	}
 
 	// Check if model already exists

@@ -32,7 +32,7 @@ func (f *fakeUpdateSvc) UpdateModel(_ context.Context, id string, req *sdk.Updat
 	f.gotID = id
 	f.gotReq = req
 	return &sdk.Model{
-		ID: id, Name: req.Name, DisplayName: req.DisplayName, Parameters: req.Parameters, IsDefault: req.IsDefault,
+		ID: id, Name: req.Name, DisplayName: req.DisplayName, Parameters: req.Parameters,
 		Credentials: map[string]sdk.ModelCredentialStatus{"api_key": {Configured: !f.dropsKey}},
 	}, nil
 }
@@ -68,6 +68,14 @@ func TestModelUpdate_SurgicalOverlay(t *testing.T) {
 	assert.Equal(t, "olddesc", svc.gotReq.Description, "untouched description round-trips")
 	assert.Equal(t, "http://old", svc.gotReq.Parameters["base_url"], "untouched params round-trip")
 	assert.Empty(t, svc.gotKey, "no key is sent when not rotating")
+	assert.Nil(t, svc.gotReq.IsDefault, "an untouched default is not sent")
+
+	for _, def := range []bool{true, false} {
+		opts := &UpdateOptions{Default: def, flags: modelUpdateFlags{def: true}}
+		require.NoError(t, runUpdate(context.Background(), opts, &cmdutil.FormatOptions{}, svc, "mdl_x", nil))
+		require.NotNil(t, svc.gotReq.IsDefault)
+		assert.Equal(t, def, *svc.gotReq.IsDefault)
+	}
 }
 
 // TestModelUpdate_RotateKeyAndBaseURL: the update ignores an api_key in its
@@ -114,4 +122,26 @@ func TestModelUpdate_RequiresAtLeastOneFlag(t *testing.T) {
 	assert.True(t, modelUpdateHasFlag(&UpdateOptions{flags: modelUpdateFlags{displayName: true}}))
 	assert.True(t, modelUpdateHasFlag(&UpdateOptions{APIKeyStdin: true}))
 	assert.True(t, modelUpdateHasFlag(&UpdateOptions{Params: []string{"k=v"}}))
+}
+
+// TestModelUpdate_DryRunShowsOnlySetFlags: a plan with "default": false would
+// announce that the default is unset.
+func TestModelUpdate_DryRunShowsOnlySetFlags(t *testing.T) {
+	plan := func(flags ...string) string {
+		out, _ := iostreams.SetForTest(t)
+		args := append([]string{"mdl_x", "--dry-run", "--format", "json"}, flags...)
+		require.NoError(t, withRootHarnessModel(NewCmdUpdate(modelDryRunFactory(t)), args...).Execute())
+		return out.String()
+	}
+	assert.NotContains(t, plan("--display-name", "n"), `"default"`)
+	assert.Contains(t, plan("--default=false"), `"default":false`)
+}
+
+// TestModelUpdate_RefusesSecretParams: the server ignores secrets in an update.
+func TestModelUpdate_RefusesSecretParams(t *testing.T) {
+	for _, name := range []string{"api_key", "app_secret"} {
+		_, _ = iostreams.SetForTest(t)
+		err := withRootHarnessModel(NewCmdUpdate(modelDryRunFactory(t)), "mdl_x", "--param", name+"=k", "-y").Execute()
+		assert.ErrorContains(t, err, name)
+	}
 }

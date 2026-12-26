@@ -19,7 +19,7 @@ export function selectInitialModelId(
       && model.type === modelType
       && (!model.status || model.status === 'active'),
   )
-  return active.find(model => model.is_default)?.id?.trim() ?? active[0]?.id?.trim() ?? null
+  return resolveBuiltinDefaultModelId(active, modelType) ?? active[0]?.id?.trim() ?? null
 }
 
 /**
