@@ -2,6 +2,7 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -129,6 +130,21 @@ func TestUpdateKBConfigIgnoresStoredGraphConfig(t *testing.T) {
 	assert.NotEmpty(t, errs, "a sent graph config still needs its example")
 }
 
+// The answer must not be "updated" when the sent model cannot be used, or when
+// the files that forbid a change cannot be counted.
+func TestUpdateKBConfigRefusesWhatItCannotCheck(t *testing.T) {
+	for _, body := range []string{
+		`{"vlm_config":{"enabled":true,"model_id":"missing"}}`,
+		`{"asr_config":{"enabled":true,"model_id":"missing"}}`,
+		`{"embeddingModelId":"count-fails"}`,
+		`{"storageBackendId":"count-fails"}`,
+	} {
+		updated, errs := putKBConfig(t, configuredKB(), body)
+		assert.NotEmpty(t, errs, body)
+		assert.Nil(t, updated, body)
+	}
+}
+
 // putKBConfig sends body, plus the required chat model, and returns the row
 // that was saved.
 func putKBConfig(t *testing.T, kb *types.KnowledgeBase, body string) (*types.KnowledgeBase, []*gin.Error) {
@@ -139,10 +155,14 @@ func putKBConfig(t *testing.T, kb *types.KnowledgeBase, body string) (*types.Kno
 		kbRepository: repo,
 		modelService: &stubTenantStampModelService{
 			getModelByID: func(_ context.Context, id string) (*types.Model, error) {
+				if id == "missing" {
+					return nil, errors.New("model is currently downloading")
+				}
 				return &types.Model{ID: id, TenantID: 7}, nil
 			},
 		},
-		knowledgeService: &stubNoFilesKnowledgeService{},
+		knowledgeService: &stubKnowledgeCount{fails: strings.Contains(body, "count-fails")},
+		storageResolver:  stubStorageResolver{},
 	}
 	gin.SetMode(gin.TestMode)
 	c, _ := gin.CreateTestContext(httptest.NewRecorder())
@@ -159,10 +179,26 @@ func putKBConfig(t *testing.T, kb *types.KnowledgeBase, body string) (*types.Kno
 	return repo.updated, c.Errors
 }
 
-type stubNoFilesKnowledgeService struct{ interfaces.KnowledgeService }
+type stubStorageResolver struct {
+	interfaces.StorageBackendResolver
+}
 
-func (stubNoFilesKnowledgeService) ListPagedKnowledgeByKnowledgeBaseID(
+func (stubStorageResolver) ResolveBackend(
+	_ context.Context, _ *types.Tenant, id, _ string,
+) (*types.StorageBackend, error) {
+	return &types.StorageBackend{ID: id, Provider: "minio"}, nil
+}
+
+type stubKnowledgeCount struct {
+	interfaces.KnowledgeService
+	fails bool
+}
+
+func (s *stubKnowledgeCount) ListPagedKnowledgeByKnowledgeBaseID(
 	context.Context, string, *types.Pagination, types.KnowledgeListFilter,
 ) (*types.PageResult, error) {
+	if s.fails {
+		return nil, errors.New("database is down")
+	}
 	return &types.PageResult{}, nil
 }

@@ -57,7 +57,7 @@ type CreateModelRequest struct {
 	Description string                `json:"description"`
 	Parameters  types.ModelParameters `json:"parameters"  binding:"required"`
 	// IsDefault makes this the workspace's default model of its type and
-	// unsets the previous one.
+	// unsets the previous one, for a local model once it has downloaded.
 	IsDefault bool `json:"is_default"`
 }
 

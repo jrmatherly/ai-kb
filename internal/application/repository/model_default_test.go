@@ -66,4 +66,8 @@ func TestModelRepositoryKeepsOneDefaultPerType(t *testing.T) {
 	pulling.Status = types.ModelStatusActive
 	require.NoError(t, repo.Update(ctx, pulling))
 	assert.NotContains(t, defaults(), "second", "once it is active")
+
+	require.NoError(t, repo.Delete(ctx, 1, second.ID))
+	require.NoError(t, repo.Update(ctx, second))
+	assert.Contains(t, defaults(), "pulling", "after an update of a deleted model")
 }

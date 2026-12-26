@@ -123,3 +123,25 @@ func TestModelUpdate_RequiresAtLeastOneFlag(t *testing.T) {
 	assert.True(t, modelUpdateHasFlag(&UpdateOptions{APIKeyStdin: true}))
 	assert.True(t, modelUpdateHasFlag(&UpdateOptions{Params: []string{"k=v"}}))
 }
+
+// TestModelUpdate_DryRunShowsOnlySetFlags: a plan with "default": false would
+// announce that the default is unset.
+func TestModelUpdate_DryRunShowsOnlySetFlags(t *testing.T) {
+	plan := func(flags ...string) string {
+		out, _ := iostreams.SetForTest(t)
+		args := append([]string{"mdl_x", "--dry-run", "--format", "json"}, flags...)
+		require.NoError(t, withRootHarnessModel(NewCmdUpdate(modelDryRunFactory(t)), args...).Execute())
+		return out.String()
+	}
+	assert.NotContains(t, plan("--display-name", "n"), `"default"`)
+	assert.Contains(t, plan("--default=false"), `"default":false`)
+}
+
+// TestModelUpdate_RefusesSecretParams: the server ignores secrets in an update.
+func TestModelUpdate_RefusesSecretParams(t *testing.T) {
+	for _, name := range []string{"api_key", "app_secret"} {
+		_, _ = iostreams.SetForTest(t)
+		err := withRootHarnessModel(NewCmdUpdate(modelDryRunFactory(t)), "mdl_x", "--param", name+"=k", "-y").Execute()
+		assert.ErrorContains(t, err, name)
+	}
+}

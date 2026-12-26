@@ -86,10 +86,11 @@ func (r *modelRepository) List(
 func (r *modelRepository) Update(ctx context.Context, m *types.Model) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Use Select to explicitly update all fields, including zero values like false
-		if err := tx.Debug().Model(&types.Model{}).Where(
+		res := tx.Debug().Model(&types.Model{}).Where(
 			"id = ? AND tenant_id = ?", m.ID, m.TenantID,
-		).Select("*").Updates(m).Error; err != nil {
-			return err
+		).Select("*").Updates(m)
+		if res.Error != nil || res.RowsAffected == 0 {
+			return res.Error // a deleted model replaces no default
 		}
 		return clearOtherDefaults(tx, m)
 	})

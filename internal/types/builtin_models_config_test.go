@@ -2,6 +2,7 @@ package types
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -248,41 +249,37 @@ func TestLoadBuiltinModelsConfig_ResurrectsSoftDeleted(t *testing.T) {
 	assert.Equal(t, int64(0), deleted, "deleted_at must be cleared")
 }
 
-func TestLoadBuiltinModelsConfig_ClearsExistingDefault(t *testing.T) {
+func TestLoadBuiltinModelsConfig_Defaults(t *testing.T) {
 	db := setupBuiltinModelsDB(t)
+	// The workspace that owns the built-in rows picked its own default.
+	require.NoError(t, db.Create(&Model{
+		ID: "own", Name: "own", Type: ModelTypeKnowledgeQA, TenantID: DefaultBuiltinModelTenantID,
+		Source: ModelSourceRemote, Status: ModelStatusActive, IsDefault: true,
+	}).Error)
+	load := func(defaultID string) {
+		body := "builtin_models:\n"
+		for _, id := range []string{"a", "b"} {
+			body += fmt.Sprintf("  - {id: %s, name: %s, type: KnowledgeQA, is_default: %t}\n", id, id, id == defaultID)
+		}
+		require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, writeYAML(t, body)))
+	}
+	defaults := func() []string {
+		var ids []string
+		require.NoError(t, db.Model(&Model{}).Where("is_default = ?", true).Order("id").Pluck("id", &ids).Error)
+		return ids
+	}
 
-	// The workspace that owns the built-in rows picked its own default, and an
-	// administrator took over an older built-in one.
-	require.NoError(t, db.Create([]*Model{{
-		ID: "user-default", Name: "user", Type: ModelTypeKnowledgeQA,
-		TenantID: 10000, Source: ModelSourceRemote, Status: ModelStatusActive,
-		IsDefault: true, IsBuiltin: false, ManagedBy: "",
-	}, {
-		ID: "old-builtin", Name: "old", Type: ModelTypeKnowledgeQA,
-		TenantID: 10000, Source: ModelSourceRemote, Status: ModelStatusActive,
-		IsDefault: true, IsBuiltin: true, ManagedBy: "",
-	}}).Error)
+	load("a")
+	assert.Equal(t, []string{"a", "own"}, defaults(), "the workspace's own default stays")
+	load("b")
+	assert.Equal(t, []string{"b", "own"}, defaults(), "YAML moves its default")
 
-	dir := writeYAML(t, `builtin_models:
-  - id: builtin-llm
-    name: gpt-4o-mini
-    type: KnowledgeQA
-    is_default: true
-`)
-	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
-
-	var prev Model
-	require.NoError(t, db.Where("id = ?", "old-builtin").First(&prev).Error)
-	assert.False(t, prev.IsDefault,
-		"YAML is_default=true must clear other built-in defaults in same (tenant,type)")
-
-	var own Model
-	require.NoError(t, db.Where("id = ?", "user-default").First(&own).Error)
-	assert.True(t, own.IsDefault, "a restart must not unset the workspace's own default")
-
-	var newDefault Model
-	require.NoError(t, db.Where("id = ?", "builtin-llm").First(&newDefault).Error)
-	assert.True(t, newDefault.IsDefault)
+	// A system administrator makes a the built-in default at runtime.
+	require.NoError(t, db.Model(&Model{}).Where("id = ?", "b").Update("is_default", false).Error)
+	require.NoError(t, db.Model(&Model{}).Where("id = ?", "a").
+		Updates(map[string]any{"is_default": true, "managed_by": ""}).Error)
+	load("b")
+	assert.Equal(t, []string{"a", "own"}, defaults(), "a restart keeps the runtime choice")
 }
 
 func TestLoadBuiltinModelsConfig_EmptyListSweepsAllYAMLManaged(t *testing.T) {

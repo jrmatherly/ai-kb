@@ -99,7 +99,8 @@ func NewInitializationHandler(
 
 // KBModelConfigRequest updates a knowledge base's model configuration; models are passed by ID only
 // An omitted section, or an omitted documentSplitting field, keeps the stored
-// setting. Any other section that is sent replaces the stored one.
+// setting. Any other section that is sent replaces the stored one, except that
+// a disabled nodeExtract only switches extraction off.
 type KBModelConfigRequest struct {
 	LLMModelID       string           `json:"llmModelId"       binding:"required"`
 	EmbeddingModelID string           `json:"embeddingModelId"` // optional when RAG indexing is disabled
@@ -272,7 +273,12 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 				Page:     1,
 				PageSize: 1,
 			}, types.KnowledgeListFilter{})
-		if err == nil && knowledgeList != nil && knowledgeList.Total > 0 {
+		if err != nil {
+			logger.ErrorWithFields(ctx, err, map[string]interface{}{"kbId": kbIdStr})
+			_ = c.Error(errors.NewInternalServerError("Failed to check the knowledge base for files"))
+			return
+		}
+		if knowledgeList != nil && knowledgeList.Total > 0 {
 			logger.Error(ctx, "Cannot change embedding model when files exist")
 			_ = c.Error(errors.NewBadRequestError("The knowledge base has files; its embedding model cannot change"))
 			return
@@ -307,14 +313,15 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 	if visionOff || req.VLMConfig != nil {
 		kb.VLMConfig = types.VLMConfig{}
 	}
-	if req.VLMConfig != nil && !visionOff && req.VLMConfig.ModelID != "" {
+	if req.VLMConfig != nil && !visionOff && req.VLMConfig.Enabled && req.VLMConfig.ModelID != "" {
 		vllmModel, err := h.modelService.GetModelByID(ctx, req.VLMConfig.ModelID)
 		if err != nil || vllmModel == nil {
-			logger.Warn(ctx, "VLM model not found")
-		} else if req.VLMConfig.Enabled {
-			kb.VLMConfig.Enabled = true
-			kb.VLMConfig.ModelID = req.VLMConfig.ModelID
+			logger.Error(ctx, "VLM model not found")
+			_ = c.Error(errors.NewBadRequestError("Vision model not found"))
+			return
 		}
+		kb.VLMConfig.Enabled = true
+		kb.VLMConfig.ModelID = req.VLMConfig.ModelID
 	}
 
 	// ASR (speech-to-text) model
@@ -324,12 +331,13 @@ func (h *InitializationHandler) UpdateKBConfig(c *gin.Context) {
 	if req.ASRConfig != nil && req.ASRConfig.Enabled && req.ASRConfig.ModelID != "" {
 		asrModel, err := h.modelService.GetModelByID(ctx, req.ASRConfig.ModelID)
 		if err != nil || asrModel == nil {
-			logger.Warn(ctx, "ASR model not found")
-		} else {
-			kb.ASRConfig.Enabled = true
-			kb.ASRConfig.ModelID = req.ASRConfig.ModelID
-			kb.ASRConfig.Language = req.ASRConfig.Language
+			logger.Error(ctx, "ASR model not found")
+			_ = c.Error(errors.NewBadRequestError("Speech model not found"))
+			return
 		}
+		kb.ASRConfig.Enabled = true
+		kb.ASRConfig.ModelID = req.ASRConfig.ModelID
+		kb.ASRConfig.Language = req.ASRConfig.Language
 	}
 
 	// Document chunking
@@ -517,7 +525,11 @@ func (h *InitializationHandler) applyKBStorageBinding(
 		if oldID != "" && oldID != backend.ID {
 			knowledgeList, listErr := h.knowledgeService.ListPagedKnowledgeByKnowledgeBaseID(ctx,
 				kbID, &types.Pagination{Page: 1, PageSize: 1}, types.KnowledgeListFilter{})
-			if listErr == nil && knowledgeList != nil && knowledgeList.Total > 0 {
+			if listErr != nil {
+				logger.ErrorWithFields(ctx, listErr, map[string]interface{}{"kbId": kbID})
+				return errors.NewInternalServerError("Failed to check the knowledge base for files")
+			}
+			if knowledgeList != nil && knowledgeList.Total > 0 {
 				return errors.NewBadRequestError(
 					"Storage backend cannot be changed while the knowledge base contains files; migrate storage first")
 			}

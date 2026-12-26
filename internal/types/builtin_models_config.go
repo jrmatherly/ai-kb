@@ -81,7 +81,8 @@ func interpolateBuiltinModelEnv(s string) string {
 //   - If is_default=true is set on a YAML entry, the loader first clears
 //     is_default on any other built-in rows in the same (tenant_id, type)
 //     bucket, mirroring the invariant enforced by the API path. The default
-//     that the owning workspace picked for itself stays. Multiple entries
+//     that the owning workspace picked for itself stays, and a built-in
+//     default set at runtime wins over the file. Multiple entries
 //     with is_default=true for the same bucket result in last-one-wins with
 //     a warning.
 //
@@ -153,6 +154,19 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 		if lookupErr != nil && lookupErr != gorm.ErrRecordNotFound {
 			log.Printf("[builtin-models] WARN: inspect existing model %s failed: %v; skipping", m.ID, lookupErr)
 			continue
+		}
+
+		// A default that an administrator set at runtime wins over the file.
+		if m.IsDefault {
+			var overrides int64
+			if err := db.WithContext(ctx).Model(&Model{}).
+				Where("tenant_id = ? AND type = ? AND is_builtin = ? AND is_default = ? AND managed_by <> ?",
+					m.TenantID, m.Type, true, true, BuiltinModelManagedBy).
+				Count(&overrides).Error; err != nil {
+				log.Printf("[builtin-models] WARN: read runtime default for tenant=%d type=%s failed: %v; continuing",
+					m.TenantID, m.Type, err)
+			}
+			m.IsDefault = overrides == 0
 		}
 
 		// Mirror the API path's "single built-in default per (tenant_id, type)"

@@ -77,9 +77,29 @@ Reversible write: without -y/--yes in a non-TTY / JSON context it exits 10
 			if err != nil {
 				return err
 			}
+			// The server ignores secrets in an update and still answers success.
+			for _, name := range []string{"api_key", "app_secret"} {
+				if _, ok := params[name]; ok {
+					return &cmdutil.Error{
+						Code:    cmdutil.CodeInputInvalidArgument,
+						Message: "model update cannot set " + name + " with --param",
+						Hint: "pipe an API key to --api-key-stdin, or send either secret with " +
+							"`aikb api -X PUT /api/v1/models/" + id + "/credentials`",
+					}
+				}
+			}
+			plan := map[string]any{"model": id, "rotate_api_key": opts.APIKeyStdin, "param_count": len(params)}
+			if opts.flags.displayName {
+				plan["display_name"] = opts.DisplayName
+			}
+			if opts.flags.baseURL {
+				plan["base_url"] = opts.BaseURL
+			}
+			if opts.flags.def {
+				plan["default"] = opts.Default
+			}
 			if handled, err := cmdutil.HandleDryRun(c, opts.DryRun, cmdutil.DryRunPlan{
-				Action: "model.update",
-				Args:   map[string]any{"model": id, "display_name": opts.DisplayName, "base_url": opts.BaseURL, "default": opts.Default, "rotate_api_key": opts.APIKeyStdin, "param_count": len(params)},
+				Action: "model.update", Args: plan,
 			}); handled {
 				return err
 			}

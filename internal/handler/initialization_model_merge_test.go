@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/jrmatherly/ai-kb/internal/logger"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/jrmatherly/ai-kb/internal/types/interfaces"
 	secutils "github.com/jrmatherly/ai-kb/internal/utils"
@@ -187,6 +189,7 @@ func TestInitializeByKB_ResponseDoesNotEchoStoredAPIKey(t *testing.T) {
 
 	req := newTenantStampRequest()
 	req.LLM.APIKey = ""
+	req.Embedding.APIKey = "sent-embedding-key"
 	// The full handler runs SSRF validation, which would otherwise resolve
 	// the host over the network. Whitelist one name of our own and clear it
 	// again, so no other test in this package sees a relaxed check.
@@ -209,8 +212,13 @@ func TestInitializeByKB_ResponseDoesNotEchoStoredAPIKey(t *testing.T) {
 	}))
 	c.Params = gin.Params{{Key: "kbId", Value: "kb-1"}}
 
+	var logged bytes.Buffer
+	logger.SetOutput(&logged)
+	t.Cleanup(func() { logger.SetOutput(os.Stdout) })
 	h.InitializeByKB(c)
 	require.Empty(t, c.Errors.Errors())
+	require.Contains(t, logged.String(), "Starting knowledge base configuration update")
+	assert.NotContains(t, logged.String(), "sent-embedding-key")
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.NotContains(t, w.Body.String(), "stored-key")
 	assert.NotContains(t, w.Body.String(), "cam-secret-stored")

@@ -230,10 +230,12 @@ func (c *Client) GetInitializationConfig(ctx context.Context, kbID string) (*KBM
 	return view, nil
 }
 
-// InitializeByKB sets up a knowledge base's models and chunking. Leaving out
-// Multimodal switches it off; leaving out NodeExtract keeps the stored setting.
-// If the knowledge base already has models, those models are changed in place,
-// for everything else that uses them too.
+// InitializeByKB sets up a knowledge base's models, chunking, image storage and
+// graph extraction. Chunking settings that are not in DocumentSplitting are
+// reset. Leaving out Multimodal switches it off and clears the storage choice.
+// NodeExtract can only switch extraction on. Models that the knowledge base
+// already has are changed in place, for everything else that uses them too, and
+// an enabled Rerank registers a new model on each call.
 func (c *Client) InitializeByKB(ctx context.Context, kbID string, config *InitializationConfig) error {
 	resp, err := c.doRequest(ctx, http.MethodPost, fmt.Sprintf("/api/v1/initialization/initialize/%s", kbID), config, nil)
 	if err != nil {
@@ -288,13 +290,15 @@ func (c *Client) ListOllamaModels(ctx context.Context) ([]OllamaModelInfo, error
 		return nil, err
 	}
 	var result struct {
-		Success bool              `json:"success"`
-		Data    []OllamaModelInfo `json:"data"`
+		Success bool `json:"success"`
+		Data    struct {
+			Models []OllamaModelInfo `json:"models"`
+		} `json:"data"`
 	}
 	if err := parseResponse(resp, &result); err != nil {
 		return nil, err
 	}
-	return result.Data, nil
+	return result.Data.Models, nil
 }
 
 // CheckOllamaModels checks if specific Ollama models are available
@@ -305,30 +309,38 @@ func (c *Client) CheckOllamaModels(ctx context.Context, models []string) (map[st
 		return nil, err
 	}
 	var result struct {
-		Success bool            `json:"success"`
-		Data    map[string]bool `json:"data"`
+		Success bool `json:"success"`
+		Data    struct {
+			Models map[string]bool `json:"models"`
+		} `json:"data"`
 	}
 	if err := parseResponse(resp, &result); err != nil {
 		return nil, err
 	}
-	return result.Data, nil
+	return result.Data.Models, nil
 }
 
-// DownloadOllamaModel starts downloading an Ollama model
+// DownloadOllamaModel starts downloading an Ollama model. The task has no ID
+// when the model is already there.
 func (c *Client) DownloadOllamaModel(ctx context.Context, modelName string) (*DownloadTask, error) {
-	req := map[string]string{"model": modelName}
+	req := map[string]string{"modelName": modelName}
 	resp, err := c.doRequest(ctx, http.MethodPost, "/api/v1/initialization/ollama/models/download", req, nil)
 	if err != nil {
 		return nil, err
 	}
 	var result struct {
-		Success bool          `json:"success"`
-		Data    *DownloadTask `json:"data"`
+		Success bool `json:"success"`
+		Data    struct {
+			DownloadTask
+			TaskID string `json:"taskId"`
+		} `json:"data"`
 	}
 	if err := parseResponse(resp, &result); err != nil {
 		return nil, err
 	}
-	return result.Data, nil
+	task := result.Data.DownloadTask
+	task.ID = result.Data.TaskID
+	return &task, nil
 }
 
 // GetOllamaDownloadProgress gets the download progress of an Ollama model

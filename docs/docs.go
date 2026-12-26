@@ -26423,7 +26423,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "is_default": {
-                    "description": "IsDefault makes this the workspace's default model of its type and\nunsets the previous one.",
+                    "description": "IsDefault makes this the workspace's default model of its type and\nunsets the previous one, for a local model once it has downloaded.",
                     "type": "boolean"
                 },
                 "name": {

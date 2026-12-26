@@ -26,7 +26,10 @@ that introduced the CLI.
   `kb config set`, `model create`).
 - `kb config set` changes only the models. Before, it also reset the knowledge
   base's chunking, vision, speech, graph, question and storage settings. The fix
-  is in the server, so update the server.
+  is in the server, so update the server. It warns when the result could not be
+  read back.
+- `model update` refuses `--param api_key=...` and `--param app_secret=...`,
+  which the server ignores, and `--dry-run` lists only the flags that were set.
 
 ## [2026.10.18.1] - 2026-10-18
 
