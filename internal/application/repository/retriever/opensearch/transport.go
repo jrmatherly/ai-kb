@@ -57,8 +57,8 @@ func buildClientConfig(cfg *types.ConnectionConfig) osapi.Config {
 }
 
 // pinnedClientConfig turns off the SDK behaviour this driver must not
-// inherit. Tests build their clients through it too, so a test server sees
-// only the requests the code under test sends.
+// inherit. Tests build their clients through it too, so both run with the same
+// settings.
 func pinnedClientConfig(client opensearch.Config) osapi.Config {
 	// Explicit false: nil inherits on-start discovery from OPENSEARCH_GO_ROUTER.
 	client.DiscoverNodesOnStart = new(false)
