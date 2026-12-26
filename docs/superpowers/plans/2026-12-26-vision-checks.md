@@ -18,6 +18,7 @@
 - Ordinary chat keeps its retry without images, and so does the question rewrite of a chat turn. Only the image description is discarded.
 - `docs/docs.go`, `docs/swagger.json` and `docs/swagger.yaml` change only through `make docs`.
 - Copy deleted upstream-derived files to `private/removed/<path>` first. This plan deletes functions, not files, so nothing is copied.
+- In `CHANGELOG.md` write the upstream commits below in the `owner/repo@sha` form of the lines around them. Everywhere else `scripts/rebrand/check-repo.sh` rejects that form; `scripts/validate.sh` does not run it, so run it before each push.
 - Upstream code is adapted, never cherry-picked: English text, our error types, no metering.
 - Signed commits, `type(scope): subject`, ending with the attribution line in force.
 
@@ -135,7 +136,7 @@ Expected: PASS.
 
 - [ ] **Step 9: Update the docs.** In `02-knowledge-base.md:217`, where a failed OCR is described, add that a failed image description records `caption_error`, with `outcome=failed` and `skipped=caption_failed` when nothing else was read and `outcome=partial_failure` otherwise. Add the changelog line under `## [Unreleased]`, `### Bug Fixes`:
 
-> - **FIXED**: A vision model that refuses an image no longer answers without it. Before, the server resent only the text, and invented image descriptions could be stored with documents and chat messages. Such an image now stays without a description, the error is in the document's processing trace, and the document still completes. Check knowledge bases whose vision model cannot read images, choose another model and parse their documents again. Ordinary chat still falls back to text. Adopted in part from Tencent/WeKnora@175747df9.
+> - **FIXED**: A vision model that refuses an image no longer answers without it. Before, the server resent only the text, and invented image descriptions could be stored with documents and chat messages. Such an image now stays without a description, the error is in the document's processing trace, and the document still completes. Check knowledge bases whose vision model cannot read images, choose another model and parse their documents again. Ordinary chat still falls back to text. Adopted in part from upstream `175747df9`.
 
 - [ ] **Step 10: Commit** `fix(models): fail a vision call instead of dropping its image`
 
@@ -215,7 +216,7 @@ Expected: FAIL (unknown field or model reported available; `modelType` undefined
 
 - [ ] **Step 8: Add the changelog line** under `### Bug Fixes`
 
-> - **FIXED**: "Test connection" for a vision model sends a small picture and shows what the model says about it. Before, it sent only text and reported a model that cannot read images as connected. `POST /initialization/remote/check` does this for `"modelType":"VLLM"`; without it the chat check runs as before. Adopted in part from Tencent/WeKnora@db548e054.
+> - **FIXED**: "Test connection" for a vision model sends a small picture and shows what the model says about it. Before, it sent only text and reported a model that cannot read images as connected. `POST /initialization/remote/check` does this for `"modelType":"VLLM"`; without it the chat check runs as before. Adopted in part from upstream `db548e054`.
 
 - [ ] **Step 9: Commit** `fix(models): send an image when testing a vision model`
 

@@ -27,7 +27,7 @@ AI KB never presents text as a reading of an image that the model did not receiv
 | 8 | A chat turn with a picture sends it with the question rewrite, through the chat client. After a refusal the reply to the text-only retry is used, and its `image_description` is stored as the caption of the user's picture. Upstream still does this | `chat_pipeline/query_understand.go:109-147` | read |
 | 9 | The model debugger sends a real image, but finding 1 applies to it, for vision models and for chat models tested with an image | `DebugModel` in `internal/handler/model.go` | read |
 
-Upstream: finding 1 to 3 fixed in Tencent/WeKnora@175747df9 (2026-12-16; its other 50 files are unrelated), finding 4 in Tencent/WeKnora@db548e054 (2026-11-10, timeout later raised from 30 to 60 seconds). Finding 5 is still there and was reported in Tencent/WeKnora#74.
+Upstream: finding 1 to 3 fixed in `175747df9` (2026-12-16; its other 50 files are unrelated), finding 4 in `db548e054` (2026-11-10, timeout later raised from 30 to 60 seconds). Finding 5 is still there and was reported in Tencent/WeKnora#74.
 
 ## Design
 
