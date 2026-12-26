@@ -194,6 +194,12 @@ func TestFillSecretsFromStoredModel_BoundToServer(t *testing.T) {
 			req:     ModelTestRequest{Provider: "deepseek", BaseURL: "https://api.deepseek.com/v1"},
 			wantKey: "stored", wantSent: true,
 		},
+		// Its rerank SDK ignores the base URL, but a chat call on the row does not.
+		"fixed-host vendor, other base URL": {
+			stored:  params{Provider: "lkeap", BaseURL: "https://lkeap.tencentcloudapi.com", APIKey: "stored"},
+			req:     ModelTestRequest{Provider: "lkeap", BaseURL: "https://other.example"},
+			wantErr: true,
+		},
 		// The LKEAP SDK calls Tencent whatever the base URL says.
 		"switch to a vendor with a fixed host": {
 			stored: params{Provider: "generic", BaseURL: home, APIKey: "stored"},

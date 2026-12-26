@@ -1338,14 +1338,14 @@ const formData = ref<ModelFormData>({
 })
 
 // Stored credentials belong to the scheme, host and port they were saved for
-// (ServerURL in internal/models/runtime/connection.go).
+// (parametersForServer in internal/handler/initialization.go).
 const serverChanged = computed(() => {
   const saved = props.modelData
   if (!saved || formData.value.source !== 'remote') return false
   const providers = [formData.value.provider, saved.provider]
   if (activeModelType.value === 'rerank' && providers.includes('lkeap')) {
     // LKEAP rerank calls a fixed host whatever the base URL says.
-    return providers[0] !== providers[1]
+    if (providers[0] !== providers[1]) return true
   }
   try {
     const target = new URL(formData.value.baseUrl || '').origin

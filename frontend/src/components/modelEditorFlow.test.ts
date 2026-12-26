@@ -344,7 +344,6 @@ test('moving a saved model to another server asks for that server\'s credentials
     await nextTick()
     assert.equal(f.vm.serverChanged, true, 'LKEAP rerank calls its own host')
     f.props.modelData.provider = 'lkeap'
-    f.vm.formData.baseUrl = 'https://other.example/v1'
     assert.equal(f.vm.serverChanged, false)
     f.props.modelData.provider = f.vm.formData.provider = 'generic'
     f.vm.formData.apiKey = 'new-key'

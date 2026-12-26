@@ -92,6 +92,8 @@ func TestProcessInitializationModelsDropsSecretsOnServerChange(t *testing.T) {
 	})
 	assert.Empty(t, updated.Parameters.APIKey)
 	assert.Equal(t, map[string]string{"api_version": "2024-06-01"}, updated.Parameters.ExtraConfig)
+	assert.Empty(t, updated.Parameters.CustomHeaders)
+	assert.Nil(t, updated.Parameters.Spec)
 }
 
 // Initialization's own purpose still works: endpoint and key are writable.

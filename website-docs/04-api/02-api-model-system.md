@@ -233,7 +233,7 @@ curl $BASE/api/v1/initialization/config/kb-1 -H "Authorization: Bearer $TOKEN"
 
 Purpose: initialize the KB's model and parsing configuration (the first-time setup wizard). Permission: KB creator OR Admin+, KB write.
 
-Only the KB's own workspace may call it; a workspace with edit access through an organization share is rejected (403). When the KB already has models bound, this endpoint updates those models in place, which needs the same permission as `PUT /models/:id` (Admin+, or an API key with the `manage_models` capability), otherwise 403.
+Only the KB's own workspace may call it; a workspace with edit access through an organization share is rejected (403). When the KB already has models bound, this endpoint updates those models in place, which needs the same permission as `PUT /models/:id` (Admin+, or an API key with the `manage_models` capability), otherwise 403. A new base URL on another server (scheme, host or port) removes the model's stored secrets, custom headers and `spec`; the request can carry the new `apiKey`.
 
 Main fields (`InitializationRequest`):
 

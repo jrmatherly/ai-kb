@@ -34,10 +34,15 @@ func ServerURL(provider, baseURL string, kind types.ModelType) string {
 		// Its SDK calls a fixed host and ignores the row's base URL.
 		return "https://" + tencentlkeap.LKEAPRerankEndpoint
 	}
+	return BaseURL(provider, baseURL, kind)
+}
+
+// BaseURL is a model row's own base URL, or its vendor's default without one.
+func BaseURL(provider, baseURL string, kind types.ModelType) string {
 	if strings.TrimSpace(baseURL) != "" {
 		return baseURL
 	}
-	return v.GetDefaultURL(kind)
+	return Default().selectProvider(provider, baseURL).GetDefaultURL(kind)
 }
 
 // Endpoint assembles authentication, headers and vendor endpoint routing for

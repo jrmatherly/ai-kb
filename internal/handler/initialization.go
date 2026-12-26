@@ -1844,14 +1844,20 @@ func (h *InitializationHandler) fillSecretsFromStoredModel(
 
 // parametersForServer returns the stored parameters for use on the server that
 // provider and baseURL name. A secret is bound to the server it was entered
-// for: on any other one the secrets are left out, and dropped names them.
+// for: on any other one the secrets are left out, and dropped names them. The
+// custom headers and the spec, whose extra_body goes into every request, are
+// left out too: not every caller who may move a model may read them.
 func parametersForServer(
 	stored *types.Model, provider, baseURL string, modelType types.ModelType,
 ) (params types.ModelParameters, dropped []string) {
 	params = stored.Parameters
-	from := modelruntime.ServerURL(params.Provider, params.BaseURL, stored.Type)
-	to := modelruntime.ServerURL(provider, baseURL, modelType)
-	if from == to || utils.SameHTTPOrigin(from, to) {
+	same := func(from, to string) bool { return from == to || utils.SameHTTPOrigin(from, to) }
+	// The base URL has to stay as well when the vendor's SDK ignores it: the
+	// same row can be called as another model type, which does not.
+	if same(modelruntime.ServerURL(params.Provider, params.BaseURL, stored.Type),
+		modelruntime.ServerURL(provider, baseURL, modelType)) &&
+		same(modelruntime.BaseURL(params.Provider, params.BaseURL, stored.Type),
+			modelruntime.BaseURL(provider, baseURL, modelType)) {
 		return params, nil
 	}
 	if params.APIKey != "" {
@@ -1867,6 +1873,7 @@ func parametersForServer(
 		}
 	}
 	params.APIKey, params.AppSecret, params.ExtraConfig = "", "", plain
+	params.CustomHeaders, params.Spec = nil, nil
 	return params, dropped
 }
 
