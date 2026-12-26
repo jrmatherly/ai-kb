@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	apperrors "github.com/jrmatherly/ai-kb/internal/errors"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/jrmatherly/ai-kb/internal/types/interfaces"
 	"github.com/stretchr/testify/assert"
@@ -143,8 +144,15 @@ func TestUpdateKBConfigRefusesWhatItCannotCheck(t *testing.T) {
 		`{"asr_config":{"enabled":true}}`,
 	} {
 		updated, errs := putKBConfig(t, configuredKB(), body)
-		assert.NotEmpty(t, errs, body)
+		require.NotEmpty(t, errs, body)
 		assert.Nil(t, updated, body)
+		want := http.StatusBadRequest
+		if strings.Contains(body, "count-fails") {
+			want = http.StatusInternalServerError
+		}
+		var appErr *apperrors.AppError
+		require.ErrorAs(t, errs[0].Err, &appErr, body)
+		assert.Equal(t, want, appErr.HTTPCode, body)
 	}
 }
 

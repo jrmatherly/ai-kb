@@ -65,7 +65,7 @@ func TestMultimodalFunctionSendsForm(t *testing.T) {
 			return
 		}
 		body, _ := io.ReadAll(file)
-		if string(body) != string(image) || header.Filename != "a.png" {
+		if string(body) != string(image) || header.Filename != `a "b".png` {
 			t.Errorf("image %q = %q", header.Filename, body)
 		}
 		if got := header.Header.Get("Content-Type"); got != "image/png" {
@@ -76,7 +76,7 @@ func TestMultimodalFunctionSendsForm(t *testing.T) {
 	defer srv.Close()
 
 	got, err := NewClient(srv.URL, WithAPIKey("key")).TestMultimodalFunction(
-		context.Background(), "a.png", image, map[string]string{"vlm_model": "vision"})
+		context.Background(), `a "b".png`, image, map[string]string{"vlm_model": "vision"})
 	if err != nil || !got.Success {
 		t.Errorf("got %+v, %v", got, err)
 	}

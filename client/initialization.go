@@ -241,7 +241,8 @@ func (c *Client) GetInitializationConfig(ctx context.Context, kbID string) (*KBM
 // already has are changed in place, for everything else that uses them too.
 // Rerank models belong to the workspace and its agents, not to a knowledge base:
 // an enabled Rerank registers the model, unless the workspace has one with the
-// same name, URL and key (or APIKey is empty), and does not select it anywhere.
+// same name, URL and key (or APIKey is empty). It does not select the model, but
+// a search without a selected one uses the workspace's first rerank model.
 func (c *Client) InitializeByKB(ctx context.Context, kbID string, config *InitializationConfig) error {
 	resp, err := c.doRequest(ctx, http.MethodPost, fmt.Sprintf("/api/v1/initialization/initialize/%s", kbID), config, nil)
 	if err != nil {
@@ -429,10 +430,13 @@ func (c *Client) CheckRerankModel(ctx context.Context, params map[string]string)
 	return result.Data, nil
 }
 
-// TestMultimodalFunction tests a vision model on a PNG, JPEG, GIF, WebP or BMP
-// image. params holds the form fields. Required are vlm_model, vlm_base_url
-// (unless vlm_interface_type is "ollama"), storage_type ("cos" or "minio") with
-// the fields of that storage, chunk_size and chunk_overlap.
+// TestMultimodalFunction sends a PNG, JPEG, GIF, WebP or BMP image through the
+// server's document reader. The server requires the vision model and storage
+// fields but calls neither, so Success does not say that they work. filename
+// needs the image's extension. params holds the form fields. Required are
+// vlm_model, vlm_base_url (unless vlm_interface_type is "ollama"), storage_type
+// ("cos" or "minio") with the fields of that storage, chunk_size and
+// chunk_overlap.
 func (c *Client) TestMultimodalFunction(
 	ctx context.Context, filename string, image []byte, params map[string]string,
 ) (*ModelCheckResult, error) {

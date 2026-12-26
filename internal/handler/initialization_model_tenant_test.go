@@ -20,10 +20,11 @@ type stubTenantStampModelService struct {
 	updated      []*types.Model
 	getModelByID func(ctx context.Context, id string) (*types.Model, error)
 	listed       []*types.Model
+	listErr      error
 }
 
 func (s *stubTenantStampModelService) ListModels(context.Context) ([]*types.Model, error) {
-	return s.listed, nil
+	return s.listed, s.listErr
 }
 
 func (s *stubTenantStampModelService) GetModelByID(ctx context.Context, id string) (*types.Model, error) {
@@ -173,5 +174,18 @@ func TestProcessInitializationModelsReusesRerankModel(t *testing.T) {
 				t.Errorf("setup changed a stored model: %+v", svc.updated)
 			}
 		})
+	}
+}
+
+// Without the list, setup cannot tell whether the model is already there.
+func TestProcessInitializationModelsStopsWhenModelsCannotBeListed(t *testing.T) {
+	svc := &stubTenantStampModelService{listErr: context.DeadlineExceeded}
+	req := newTenantStampRequest()
+	req.Rerank.Enabled = true
+	req.Rerank.ModelName = "bge-reranker"
+	_, err := (&InitializationHandler{modelService: svc}).processInitializationModels(
+		context.Background(), &types.KnowledgeBase{ID: "kb-1", TenantID: 10042}, "kb-1", req)
+	if err == nil {
+		t.Fatal("a failed model list registered a copy")
 	}
 }
