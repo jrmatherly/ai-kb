@@ -26422,6 +26422,10 @@ const docTemplate = `{
                 "display_name": {
                     "type": "string"
                 },
+                "is_default": {
+                    "description": "IsDefault makes this the workspace's default model of its type and\nunsets the previous one.",
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -27803,6 +27807,10 @@ const docTemplate = `{
                 },
                 "display_name": {
                     "type": "string"
+                },
+                "is_default": {
+                    "description": "IsDefault makes this the default model of its type and unsets the\nprevious one, or unsets it. Omitted means unchanged, unless the type\nchanges, which unsets it.",
+                    "type": "boolean"
                 },
                 "name": {
                     "type": "string"

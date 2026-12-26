@@ -107,7 +107,8 @@ Reversible write: without -y/--yes in a non-TTY / JSON context it exits 10
 		"(another scheme, host or port removes the stored API key; add --api-key-stdin)")
 	cmd.Flags().BoolVar(&opts.APIKeyStdin, "api-key-stdin", false, "Rotate the provider API key, read from stdin (kept out of argv / history)")
 	cmd.Flags().StringArrayVar(&opts.Params, "param", nil, "Set an extra provider parameter as key=value, repeatable (value parsed as JSON)")
-	cmd.Flags().BoolVar(&opts.Default, "default", false, "Mark this the default model for its type (--default=false to unset)")
+	cmd.Flags().BoolVar(&opts.Default, "default", false, "Make this the default model for its type, "+
+		"replacing the current one (--default=false to unset)")
 	cmdutil.AddFormatFlag(cmd, modelListFields...)
 	cmdutil.AddDryRunFlag(cmd, &opts.DryRun)
 	cmdutil.SetWriteRisk(cmd, "model.update")
@@ -169,7 +170,6 @@ func runUpdate(ctx context.Context, opts *UpdateOptions, fopts *cmdutil.FormatOp
 		DisplayName: cur.DisplayName,
 		Description: cur.Description,
 		Parameters:  merged,
-		IsDefault:   cur.IsDefault,
 	}
 	if opts.flags.displayName {
 		req.DisplayName = opts.DisplayName
@@ -178,7 +178,7 @@ func runUpdate(ctx context.Context, opts *UpdateOptions, fopts *cmdutil.FormatOp
 		req.Description = opts.Description
 	}
 	if opts.flags.def {
-		req.IsDefault = opts.Default
+		req.IsDefault = &opts.Default
 	}
 
 	updated, err := svc.UpdateModel(ctx, id, req)

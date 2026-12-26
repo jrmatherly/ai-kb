@@ -56,6 +56,9 @@ type CreateModelRequest struct {
 	Source      types.ModelSource     `json:"source"      binding:"required"`
 	Description string                `json:"description"`
 	Parameters  types.ModelParameters `json:"parameters"  binding:"required"`
+	// IsDefault makes this the workspace's default model of its type and
+	// unsets the previous one.
+	IsDefault bool `json:"is_default"`
 }
 
 // CreateModel godoc
@@ -116,6 +119,7 @@ func (h *ModelHandler) CreateModel(c *gin.Context) {
 		Source:      req.Source,
 		Description: secutils.SanitizeForLog(req.Description),
 		Parameters:  req.Parameters,
+		IsDefault:   req.IsDefault,
 	}
 
 	if err := h.service.CreateModel(ctx, model); err != nil {
@@ -748,6 +752,10 @@ type UpdateModelRequest struct {
 	Parameters  *types.ModelParameters `json:"parameters"`
 	Source      types.ModelSource      `json:"source"`
 	Type        types.ModelType        `json:"type"`
+	// IsDefault makes this the default model of its type and unsets the
+	// previous one, or unsets it. Omitted means unchanged, unless the type
+	// changes, which unsets it.
+	IsDefault *bool `json:"is_default"`
 }
 
 // UpdateModel godoc
@@ -817,6 +825,11 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 	}
 	if req.Description != nil {
 		model.Description = *req.Description
+	}
+	changed := []string{"parameters"}
+	if req.IsDefault != nil && *req.IsDefault != model.IsDefault {
+		model.IsDefault = *req.IsDefault
+		changed = append(changed, "is_default")
 	}
 
 	// The request's parameters replace the stored ones, so gating the request
@@ -900,6 +913,11 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 	if req.Source != "" {
 		model.Source = req.Source
 	}
+	// The default belongs to the old type; do not take over the new type's.
+	if req.IsDefault == nil && model.IsDefault && model.Type != effectiveType {
+		model.IsDefault = false
+		changed = append(changed, "is_default")
+	}
 	model.Type = effectiveType
 
 	logger.Infof(ctx, "Updating model, ID: %s, Name: %s", id, model.Name)
@@ -916,7 +934,7 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 	logger.Infof(ctx, "Model updated successfully, ID: %s", id)
 
 	emitAudit(ctx, h.auditSvc, changeRow(
-		types.AuditActionModelChanged, "model", id, "updated", append([]string{"parameters"}, dropped...)...))
+		types.AuditActionModelChanged, "model", id, "updated", append(changed, dropped...)...))
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data":    dto.NewModelResponse(ctx, model),

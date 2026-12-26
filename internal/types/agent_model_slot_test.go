@@ -82,3 +82,18 @@ func TestDeclaredDefaultModelIDSkipsInactiveDefaults(t *testing.T) {
 	assert.Equal(t, "builtin-chat", DeclaredDefaultModelID(models, ModelTypeKnowledgeQA))
 	assert.Equal(t, "", DeclaredDefaultModelID(models[:1], ModelTypeKnowledgeQA))
 }
+
+func TestDefaultOrFirstModelID(t *testing.T) {
+	active := func(id string, isDefault, isBuiltin bool) *Model {
+		return &Model{
+			ID: id, Type: ModelTypeKnowledgeQA, Status: ModelStatusActive, IsDefault: isDefault, IsBuiltin: isBuiltin,
+		}
+	}
+	plain, builtin, own := active("plain", false, false), active("builtin", true, true), active("own", true, false)
+	pulling := &Model{ID: "pulling", Type: ModelTypeKnowledgeQA, Status: ModelStatusDownloading, IsDefault: true}
+
+	assert.Equal(t, "own", DefaultOrFirstModelID([]*Model{plain, builtin, own}, ModelTypeKnowledgeQA))
+	assert.Equal(t, "builtin", DefaultOrFirstModelID([]*Model{plain, builtin}, ModelTypeKnowledgeQA))
+	assert.Equal(t, "plain", DefaultOrFirstModelID([]*Model{nil, pulling, plain}, ModelTypeKnowledgeQA))
+	assert.Empty(t, DefaultOrFirstModelID([]*Model{pulling, own}, ModelTypeRerank))
+}

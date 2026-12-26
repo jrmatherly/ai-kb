@@ -396,7 +396,7 @@ The `Parameters` of the model entity `types.Model` (`ModelParameters` in `intern
 | `max_concurrency` | int | 0 (falls back to the global `model.max_concurrency`) | Background task concurrency cap for this model (chat / vlm / embedding only) |
 | `app_id` / `app_secret` | string | empty | WeKnoraCloud credentials; the second key half for LKEAP / Volcengine rerank is also stored in `app_secret`. `app_secret` is AES encrypted |
 
-Model-level fields also include `name` (the model name called at runtime), `display_name`, `type`, `source`, `is_default` (one default per `(tenant_id, type)` bucket), `is_builtin`, `managed_by` and `status` (`active` / `downloading` / `download_failed`).
+Model-level fields also include `name` (the model name called at runtime), `display_name`, `type`, `source`, `is_default` (one default per workspace and type, set through the API or `aikb model create` / `update --default`; built-in models have their own), `is_builtin`, `managed_by` and `status` (`active` / `downloading` / `download_failed`).
 
 Query responses for remote chat and vision models carry `capabilities` (protocol, whether it can think, selectable effort levels, context window and more), resolved by the backend from the catalog.
 
@@ -451,7 +451,7 @@ Key behavior (`LoadBuiltinModelsConfig`):
 - Every startup UPSERTs by `id` and resets `deleted_at` to NULL (an entry that reappears in the file is revived).
 - **Drift cleanup**: rows with `managed_by='yaml'` whose id is no longer in the file are soft-deleted; removing an entry from the YAML is the supported way to retire a built-in model.
 - Once an administrator takes over a row at runtime (`managed_by` cleared), the YAML loader skips it ("preserving runtime override").
-- An `is_default: true` entry first clears other defaults in the same `(tenant_id, type)` bucket, keeping the single-default invariant shared with the API path.
+- An `is_default: true` entry first clears the other built-in defaults in the same `(tenant_id, type)` bucket. A default that the workspace set on its own model stays.
 - A built-in agent with an empty chat or rerank model slot uses the default of that type: an active workspace model marked `is_default` first, then an active `is_default` built-in model (`AgentModelSlot` in `internal/types/agent_model_slot.go`). Custom agents never fall back to a default. Without a rerank model, Quick Answer skips reranking and a Smart Reasoning agent with knowledge search refuses to run. Deleting the default chat model leaves built-in agents with an empty slot not ready unless a built-in default remains; the model usage check does not list them, since they store no model ID.
 - Validation: a non-empty id of at most 64 characters (`ModelIDMaxLen`), a type among `KnowledgeQA | Embedding | Rerank | VLLM | ASR`, a valid or empty status; a YAML parse failure aborts the reconciliation (no drift cleanup).
 - `parameters` go through the same catalog validation as the REST API (`runtime.ValidateRow`): rows that cannot be resolved (unknown protocol, misspelled compat key, invalid effort level) only log a WARN and do not block startup.

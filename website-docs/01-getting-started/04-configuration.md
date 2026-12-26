@@ -428,7 +428,7 @@ builtin_models:
   - id: builtin-llm-default        # stable ID; repeated starts update idempotently by ID
     type: KnowledgeQA              # KnowledgeQA | Embedding | Rerank | VLLM | ASR
     source: remote                 # remote (default) | local
-    is_default: true               # whether this is the default model of its type
+    is_default: true               # the built-in default of its type; a workspace's own default wins
     name: ${LLM_MODEL_NAME}        # every string field accepts ${ENV} references (.env reaches the container via env_file)
     parameters:
       base_url: ${LLM_BASE_URL}

@@ -21,7 +21,27 @@ func NewModelRepository(db *gorm.DB) interfaces.ModelRepository {
 
 // Create creates a new model
 func (r *modelRepository) Create(ctx context.Context, m *types.Model) error {
-	return r.db.WithContext(ctx).Create(m).Error
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(m).Error; err != nil {
+			return err
+		}
+		return clearOtherDefaults(tx, m)
+	})
+}
+
+// clearOtherDefaults keeps one default per workspace and type. Built-in rows
+// have their own: they belong to an ordinary workspace, whose admins must not
+// unset the default that every other workspace falls back to. A model that is
+// still downloading, or failed to, does not replace a working default; the
+// update that makes it active does.
+func clearOtherDefaults(tx *gorm.DB, m *types.Model) error {
+	if !m.IsDefault || m.Status == types.ModelStatusDownloading || m.Status == types.ModelStatusDownloadFailed {
+		return nil
+	}
+	return tx.Model(&types.Model{}).Where(
+		"tenant_id = ? AND type = ? AND is_builtin = ? AND is_default = ? AND id <> ?",
+		m.TenantID, m.Type, m.IsBuiltin, true, m.ID,
+	).Update("is_default", false).Error
 }
 
 // GetByID retrieves a model by ID
@@ -64,10 +84,15 @@ func (r *modelRepository) List(
 
 // Update updates a model
 func (r *modelRepository) Update(ctx context.Context, m *types.Model) error {
-	// Use Select to explicitly update all fields, including zero values like false
-	return r.db.WithContext(ctx).Debug().Model(&types.Model{}).Where(
-		"id = ? AND tenant_id = ?", m.ID, m.TenantID,
-	).Select("*").Updates(m).Error
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Use Select to explicitly update all fields, including zero values like false
+		if err := tx.Debug().Model(&types.Model{}).Where(
+			"id = ? AND tenant_id = ?", m.ID, m.TenantID,
+		).Select("*").Updates(m).Error; err != nil {
+			return err
+		}
+		return clearOtherDefaults(tx, m)
+	})
 }
 
 // Delete deletes a model

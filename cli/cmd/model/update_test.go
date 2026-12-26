@@ -32,7 +32,7 @@ func (f *fakeUpdateSvc) UpdateModel(_ context.Context, id string, req *sdk.Updat
 	f.gotID = id
 	f.gotReq = req
 	return &sdk.Model{
-		ID: id, Name: req.Name, DisplayName: req.DisplayName, Parameters: req.Parameters, IsDefault: req.IsDefault,
+		ID: id, Name: req.Name, DisplayName: req.DisplayName, Parameters: req.Parameters,
 		Credentials: map[string]sdk.ModelCredentialStatus{"api_key": {Configured: !f.dropsKey}},
 	}, nil
 }
@@ -68,6 +68,14 @@ func TestModelUpdate_SurgicalOverlay(t *testing.T) {
 	assert.Equal(t, "olddesc", svc.gotReq.Description, "untouched description round-trips")
 	assert.Equal(t, "http://old", svc.gotReq.Parameters["base_url"], "untouched params round-trip")
 	assert.Empty(t, svc.gotKey, "no key is sent when not rotating")
+	assert.Nil(t, svc.gotReq.IsDefault, "an untouched default is not sent")
+
+	for _, def := range []bool{true, false} {
+		opts := &UpdateOptions{Default: def, flags: modelUpdateFlags{def: true}}
+		require.NoError(t, runUpdate(context.Background(), opts, &cmdutil.FormatOptions{}, svc, "mdl_x", nil))
+		require.NotNil(t, svc.gotReq.IsDefault)
+		assert.Equal(t, def, *svc.gotReq.IsDefault)
+	}
 }
 
 // TestModelUpdate_RotateKeyAndBaseURL: the update ignores an api_key in its

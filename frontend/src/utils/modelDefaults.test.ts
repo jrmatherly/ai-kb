@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { initialChatModelId, resolveBuiltinDefaultModelId } from './modelDefaults.ts'
+import { initialChatModelId, resolveBuiltinDefaultModelId, selectInitialModelId } from './modelDefaults.ts'
 
 const tenantChat = { id: 'tenant-chat', type: 'KnowledgeQA', is_default: true }
 const builtinChat = { id: 'builtin-chat', type: 'KnowledgeQA', is_default: true, is_builtin: true }
@@ -30,6 +30,12 @@ test('resolveBuiltinDefaultModelId skips defaults that are not active', () => {
   const activeBuiltin = { ...builtinChat, status: 'active' }
   assert.equal(resolveBuiltinDefaultModelId([downloading, activeBuiltin], 'KnowledgeQA'), 'builtin-chat')
   assert.equal(resolveBuiltinDefaultModelId([downloading], 'KnowledgeQA'), null)
+})
+
+test('selectInitialModelId prefers the workspace default, then the built-in one, then the first', () => {
+  assert.equal(selectInitialModelId([plainChat, builtinChat, tenantChat], 'KnowledgeQA'), 'tenant-chat')
+  assert.equal(selectInitialModelId([plainChat, builtinChat], 'KnowledgeQA'), 'builtin-chat')
+  assert.equal(selectInitialModelId([plainChat], 'KnowledgeQA'), 'plain-chat')
 })
 
 test('initialChatModelId is empty when the agent has no effective model', () => {

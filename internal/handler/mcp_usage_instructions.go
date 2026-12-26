@@ -82,23 +82,12 @@ func (h *MCPServiceHandler) GenerateMCPUsageInstructions(c *gin.Context) {
 		_ = c.Error(errors.NewInternalServerError("Failed to read chat models"))
 		return
 	}
-	var selected *types.Model
-	for _, model := range models {
-		if model == nil || model.Type != types.ModelTypeKnowledgeQA || model.Status != types.ModelStatusActive {
-			continue
-		}
-		if selected == nil || model.IsDefault {
-			selected = model
-		}
-		if model.IsDefault {
-			break
-		}
-	}
-	if selected == nil {
+	modelID := types.DefaultOrFirstModelID(models, types.ModelTypeKnowledgeQA)
+	if modelID == "" {
 		_ = c.Error(errors.NewBadRequestError("Configure an active chat model before generating usage instructions"))
 		return
 	}
-	model, err := h.modelService.GetChatModel(ctx, selected.ID)
+	model, err := h.modelService.GetChatModel(ctx, modelID)
 	if err != nil {
 		_ = c.Error(errors.NewServiceUnavailableError("Chat model is unavailable"))
 		return

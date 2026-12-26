@@ -251,12 +251,17 @@ func TestLoadBuiltinModelsConfig_ResurrectsSoftDeleted(t *testing.T) {
 func TestLoadBuiltinModelsConfig_ClearsExistingDefault(t *testing.T) {
 	db := setupBuiltinModelsDB(t)
 
-	// Seed an existing default (manual, e.g. user picked it via UI).
-	require.NoError(t, db.Create(&Model{
+	// The workspace that owns the built-in rows picked its own default, and an
+	// administrator took over an older built-in one.
+	require.NoError(t, db.Create([]*Model{{
 		ID: "user-default", Name: "user", Type: ModelTypeKnowledgeQA,
 		TenantID: 10000, Source: ModelSourceRemote, Status: ModelStatusActive,
 		IsDefault: true, IsBuiltin: false, ManagedBy: "",
-	}).Error)
+	}, {
+		ID: "old-builtin", Name: "old", Type: ModelTypeKnowledgeQA,
+		TenantID: 10000, Source: ModelSourceRemote, Status: ModelStatusActive,
+		IsDefault: true, IsBuiltin: true, ManagedBy: "",
+	}}).Error)
 
 	dir := writeYAML(t, `builtin_models:
   - id: builtin-llm
@@ -267,9 +272,13 @@ func TestLoadBuiltinModelsConfig_ClearsExistingDefault(t *testing.T) {
 	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
 
 	var prev Model
-	require.NoError(t, db.Where("id = ?", "user-default").First(&prev).Error)
+	require.NoError(t, db.Where("id = ?", "old-builtin").First(&prev).Error)
 	assert.False(t, prev.IsDefault,
-		"YAML is_default=true must clear other defaults in same (tenant,type)")
+		"YAML is_default=true must clear other built-in defaults in same (tenant,type)")
+
+	var own Model
+	require.NoError(t, db.Where("id = ?", "user-default").First(&own).Error)
+	assert.True(t, own.IsDefault, "a restart must not unset the workspace's own default")
 
 	var newDefault Model
 	require.NoError(t, db.Where("id = ?", "builtin-llm").First(&newDefault).Error)

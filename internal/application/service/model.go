@@ -220,18 +220,26 @@ func (s *modelService) downloadModelAsync(ctx context.Context, model *types.Mode
 	newCtx := logger.CloneContext(ctx)
 	go func() {
 		logger.Info(newCtx, "Background download started")
-		err := s.ollamaService.PullModel(newCtx, model.Name)
-		if err != nil {
+		status := types.ModelStatusActive
+		if err := s.ollamaService.PullModel(newCtx, model.Name); err != nil {
 			logger.ErrorWithFields(newCtx, err, map[string]interface{}{
 				"model_name": model.Name,
 			})
-			model.Status = types.ModelStatusDownloadFailed
+			status = types.ModelStatusDownloadFailed
 		} else {
 			logger.Infof(newCtx, "Model download completed successfully: %s", model.Name)
-			model.Status = types.ModelStatusActive
 		}
-		logger.Infof(newCtx, "Updating model status to: %s", model.Status)
-		s.repo.Update(newCtx, model)
+		logger.Infof(newCtx, "Updating model status to: %s", status)
+		// The row may have changed during the download, its default flag
+		// included, so write the status onto the current one.
+		current, err := s.repo.GetByID(newCtx, model.TenantID, model.ID)
+		if err == nil && current != nil {
+			current.Status = status
+			err = s.repo.Update(newCtx, current)
+		}
+		if err != nil {
+			logger.ErrorWithFields(newCtx, err, map[string]interface{}{"model_id": model.ID})
+		}
 	}()
 }
 
