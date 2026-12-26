@@ -74,7 +74,8 @@ type Options struct {
 	// where the provider accepts it.
 	CacheRetention CacheRetention `json:"-"`
 	// RequireImageInput fails the call when the model or its settings refuse
-	// images. Without it the images are dropped and the text is answered alone.
+	// images, or when one of them cannot be loaded. Without it the images are
+	// dropped and the text is answered alone.
 	RequireImageInput bool `json:"-"`
 }
 

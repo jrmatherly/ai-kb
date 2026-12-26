@@ -99,7 +99,7 @@ func TestVisionCheck(t *testing.T) {
 		message    string
 	}{
 		{"reads the image", completion(" A red square\n"), 200, true, "Connected. The model says: A red square"},
-		{"refuses images", refused, 400, false, "does not support image input"},
+		{"refuses images", refused, 400, false, "The model does not accept images: "},
 		{"unknown model", `{"error":{"message":"model not found"}}`, 400, false, "model not found"},
 		{"wrong key", `{"error":{"message":"invalid api key"}}`, 401, false, "Authentication failed"},
 		{"empty answer", completion("  "), 200, false, "The vision model gave no answer"},
@@ -162,9 +162,8 @@ func TestVisionCheckUsesTheStoredModel(t *testing.T) {
 		require.Equal(t, "Bearer sk-stored", sent()[0].authorization)
 	})
 
-	// The handler under test has no Ollama service, so this checks what the
-	// request is filled with. It carries every secret, which used to end the
-	// lookup early.
+	// The request carries every secret, so only the missing interface makes the
+	// lookup necessary.
 	t.Run("interface", func(t *testing.T) {
 		for _, tc := range []struct {
 			name      string
@@ -186,6 +185,18 @@ func TestVisionCheckUsesTheStoredModel(t *testing.T) {
 				require.Equal(t, tc.want, req.InterfaceType)
 			})
 		}
+	})
+
+	t.Run("interface through the endpoint", func(t *testing.T) {
+		stored.Type, stored.Parameters.InterfaceType = types.ModelTypeVLLM, "ollama"
+		before := len(sent())
+		result, err := runRemoteCheck(t.Context(), t, h, map[string]any{
+			"modelType": "VLLM", "modelName": "vision", "baseUrl": url, "modelId": "m-1",
+		})
+		require.NoError(t, err)
+		require.False(t, result.Available)
+		require.Contains(t, result.Message, "ollama service is required")
+		require.Len(t, sent(), before)
 	})
 
 	t.Run("base URL is required", func(t *testing.T) {

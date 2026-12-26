@@ -38,6 +38,17 @@ func TestResolveImageForOllamaBlocksRedirectToInternalURL(t *testing.T) {
 	}
 }
 
+func TestResolveImageForOllamaRejectsAnErrorPage(t *testing.T) {
+	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
+	secutils.ResetSSRFWhitelistForTest()
+	t.Cleanup(secutils.ResetSSRFWhitelistForTest)
+	server := httptest.NewServer(http.NotFoundHandler())
+	defer server.Close()
+	if data := resolveImageForOllama(server.URL); data != nil {
+		t.Fatalf("a 404 page was used as an image: %q", data)
+	}
+}
+
 // Graph extraction tells a prose refusal from an answer cut off by num_predict
 // through FinishReason, so the non-streaming Chat must carry Ollama's
 // done_reason instead of leaving it empty.
@@ -110,6 +121,12 @@ func TestOllamaChatRequiresALoadableImage(t *testing.T) {
 	}
 	if _, err := c.ChatStream(t.Context(), messages, required); !errors.Is(err, api.ErrImagesNotSent) {
 		t.Errorf("ChatStream error = %v, want ErrImagesNotSent", err)
+	}
+	partial := []Message{{Role: "user", Content: "describe", Images: []string{
+		"data:image/png;base64,AAAA", "local://missing.png",
+	}}}
+	if _, err := c.Chat(t.Context(), partial, required); !errors.Is(err, api.ErrImagesNotSent) {
+		t.Errorf("Chat with one of two images: error = %v, want ErrImagesNotSent", err)
 	}
 	if calls != 0 {
 		t.Errorf("calls = %d, want none", calls)

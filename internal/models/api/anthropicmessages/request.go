@@ -8,9 +8,7 @@ package anthropicmessages
 import (
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
 	"net/url"
-	"slices"
 	"strings"
 
 	"github.com/jrmatherly/ai-kb/internal/models/api"
@@ -182,6 +180,9 @@ func (c *Client) planThinking(opts *api.Options) thinkingPlan {
 
 // BuildRequestBody is the golden-test entry point.
 func (c *Client) BuildRequestBody(messages []api.Message, opts *api.Options, stream bool) (map[string]any, error) {
+	if err := api.CheckRequiredImages(messages, opts); err != nil {
+		return nil, err
+	}
 	s := c.cfg.Settings
 	body := map[string]any{"model": c.cfg.Endpoint.Model}
 	if stream {
@@ -252,10 +253,6 @@ func (c *Client) BuildRequestBody(messages []api.Message, opts *api.Options, str
 	}
 
 	systemParts, converted := c.convertMessages(messages, opts)
-	if opts != nil && opts.RequireImageInput && !hasImage(converted) {
-		return nil, fmt.Errorf("model %s: the image could not be loaded: %w",
-			c.cfg.Endpoint.Model, api.ErrImagesNotSent)
-	}
 	systemText := strings.Join(systemParts, "\n\n")
 	if marker == nil {
 		if systemText != "" {
@@ -452,18 +449,6 @@ func replayThinkingBlocks(msg api.Message) []contentBlock {
 		})
 	}
 	return blocks
-}
-
-// hasImage reports whether any message carries an image: userBlocks leaves out
-// the ones that cannot be loaded.
-func hasImage(messages []message) bool {
-	for _, msg := range messages {
-		blocks, _ := msg.Content.([]contentBlock)
-		if slices.ContainsFunc(blocks, func(b contentBlock) bool { return b.Type == "image" }) {
-			return true
-		}
-	}
-	return false
 }
 
 func userBlocks(msg api.Message, content string) []contentBlock {

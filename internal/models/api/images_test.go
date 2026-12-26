@@ -5,9 +5,8 @@ import (
 	"testing"
 )
 
-// The remote VLM path sends its pictures as image_url parts in MultiContent,
-// not in Images, so a strip that only cleared Images re-sent the identical
-// request and the "retry without images" fallback could never succeed.
+// Multimodal turns carry pictures as image_url parts in MultiContent, so a
+// strip that only cleared Images would send the same request again.
 func TestStripImagesFromMessages_RemovesMultiContentImageParts(t *testing.T) {
 	messages := []Message{{
 		Role:   "user",

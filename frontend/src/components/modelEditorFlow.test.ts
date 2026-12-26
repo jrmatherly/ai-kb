@@ -320,13 +320,29 @@ test('a vision check shows what the model says about the picture', async () => {
       assert.equal(f.vm.remoteMessage, want)
     } finally { f.close() }
   }
-  // The harness renders nothing, so match the block and the timeout in the source.
+  // The harness renders nothing, so match the block in the source.
   assert.match(
     descriptor.template!.content,
     /v-if="remoteChecked && remoteAvailable && activeModelType === 'vllm'"[^>]*>\s*<div class="connection-result__details"[^>]*>\{\{ remoteMessage \}\}/,
   )
-  const api = readFileSync(new URL('../api/initialization/index.ts', import.meta.url), 'utf8')
-  assert.match(api, /remote\/check'[^;]*timeout: 65000/)
+})
+
+test('only the vision check waits longer than the default request timeout', async () => {
+  const source = readFileSync(new URL('../api/initialization/index.ts', import.meta.url), 'utf8')
+  const code = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  const timeouts: any[] = []
+  const post = async (_url: string, _data: any, config?: any) => { timeouts.push(config?.timeout); return {} }
+  const exports: any = {}
+  runInNewContext(code, {
+    exports, console,
+    require: (name: string) => name === '../../utils/request' ? { post } : { default: { global: { t: (key: string) => key } } },
+  })
+  for (const modelType of ['VLLM', 'KnowledgeQA', undefined]) {
+    await exports.checkRemoteModel({ modelName: 'm', baseUrl: 'https://example.com', modelType })
+  }
+  assert.deepEqual(timeouts, [65000, undefined, undefined])
 })
 
 test('editing keeps the saved-key fallback and invalidates results after credential changes', async () => {

@@ -91,7 +91,8 @@ func readLocalStorageBytes(storagePath string) []byte {
 var ErrImagesNotSent = errors.New("the image was not sent to the model")
 
 // IsMultimodalNotSupportedError checks if an error indicates the model does not
-// support multimodal/image input.
+// support multimodal/image input. It also reports ErrImagesNotSent, where the
+// image never left this server.
 //
 // The status is read off the error, never matched as text: HTTPError.Error()
 // prints "status 400" for every 400, and vendor bodies carry "400" inside
@@ -130,13 +131,56 @@ func ShouldRetryWithoutImages(opts *Options, err error) bool {
 	return IsMultimodalNotSupportedError(err)
 }
 
+// ImageRefs lists the images of all messages, in both shapes they travel in.
+func ImageRefs(messages []Message) []string {
+	var refs []string
+	for _, msg := range messages {
+		refs = append(refs, msg.Images...)
+		for _, part := range msg.MultiContent {
+			if part.ImageURL != nil {
+				refs = append(refs, part.ImageURL.URL)
+			}
+		}
+	}
+	return refs
+}
+
+// CheckRequiredImages fails a call with RequireImageInput unless every image
+// can be sent. The protocol packages leave out an image that cannot be loaded
+// or send its storage reference, which no vendor can read.
+func CheckRequiredImages(messages []Message, opts *Options) error {
+	if opts == nil || !opts.RequireImageInput {
+		return nil
+	}
+	refs := ImageRefs(messages)
+	if len(refs) == 0 {
+		return fmt.Errorf("the call has no image: %w", ErrImagesNotSent)
+	}
+	for _, ref := range refs {
+		if !sendableImage(ResolveImageURLForLLM(ref)) {
+			return fmt.Errorf("an image could not be loaded: %w", ErrImagesNotSent)
+		}
+	}
+	return nil
+}
+
+func sendableImage(ref string) bool {
+	if strings.HasPrefix(ref, "data:") {
+		_, payload, ok := strings.Cut(ref, ";base64,")
+		if !ok || payload == "" {
+			return false
+		}
+		_, err := base64.StdEncoding.DecodeString(payload)
+		return err == nil
+	}
+	return strings.HasPrefix(ref, "http://") || strings.HasPrefix(ref, "https://")
+}
+
 // StripImagesFromMessages returns a copy of messages with all image data removed.
 //
 // Images travel in two shapes: the Images list (chat history, Ollama) and
-// image_url parts inside MultiContent, which is what the remote VLM path and
-// every assembled multimodal turn actually send. Clearing only the first left
-// the retry sending the identical request, so the "retry without images"
-// fallback never recovered anything on those paths.
+// image_url parts inside MultiContent (assembled multimodal turns). Both must
+// go, or the retry sends the same request again.
 func StripImagesFromMessages(messages []Message) []Message {
 	cleaned := make([]Message, len(messages))
 	for i, msg := range messages {

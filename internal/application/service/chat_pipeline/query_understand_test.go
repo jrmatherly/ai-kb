@@ -3,9 +3,11 @@ package chatpipeline
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jrmatherly/ai-kb/internal/config"
+	"github.com/jrmatherly/ai-kb/internal/models/api"
 	"github.com/jrmatherly/ai-kb/internal/models/chat"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/stretchr/testify/require"
@@ -203,44 +205,63 @@ func TestParseOutputNormalizesIntent(t *testing.T) {
 	}
 }
 
-// imageRefusingChat fails every call that carries an image and answers the rest.
-type imageRefusingChat struct {
+// strictChat treats RequireImageInput as the real clients do: such a call fails
+// when it has no image or the model cannot read one.
+type strictChat struct {
 	openStreamChat
-	err  error
-	opts []*chat.ChatOptions
+	reads   bool
+	failure error
+	prompts []string
 }
 
-func (m *imageRefusingChat) Chat(
+func (m *strictChat) Chat(
 	_ context.Context, messages []chat.Message, opts *chat.ChatOptions,
 ) (*types.ChatResponse, error) {
-	m.opts = append(m.opts, opts)
-	if len(messages[len(messages)-1].Images) > 0 {
-		return nil, m.err
+	last := messages[len(messages)-1]
+	m.prompts = append(m.prompts, last.Content)
+	if m.failure != nil {
+		return nil, m.failure
+	}
+	if opts.RequireImageInput && (len(last.Images) == 0 || !m.reads) {
+		return nil, fmt.Errorf("model m: %w", api.ErrImagesNotSent)
 	}
 	return &types.ChatResponse{
 		Content: `{"rewrite_query":"rewritten","intent":"kb_search","image_description":"a cat"}`,
 	}, nil
 }
 
-func TestQueryUnderstandDropsTheDescriptionOfARefusedImage(t *testing.T) {
+func TestQueryUnderstandKeepsOnlyDescriptionsOfReadImages(t *testing.T) {
+	const image, noImage = `<images_uploaded count="1" />`, `<no_image_attached />`
 	for _, tc := range []struct {
-		name, err, rewrite string
-		calls              int
+		name          string
+		model         strictChat
+		images        []string
+		vision        bool
+		markers       []string // what each call's prompt says about images
+		rewrite, desc string
 	}{
-		{"image refused", "this model does not support image input", "rewritten", 2},
-		{"other failure", "connection refused", "original", 1},
+		{"read", strictChat{reads: true}, []string{"data:x"}, true, []string{image}, "rewritten", "a cat"},
+		{"refused", strictChat{}, []string{"data:x"}, true, []string{image, noImage}, "rewritten", ""},
+		{"no vision model", strictChat{}, []string{"data:x"}, false, []string{noImage}, "rewritten", ""},
+		{"no picture", strictChat{}, nil, true, []string{noImage}, "rewritten", ""},
+		{
+			"other failure",
+			strictChat{failure: errors.New("connection refused")},
+			[]string{"data:x"},
+			true,
+			[]string{image},
+			"original", "",
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			model := &imageRefusingChat{err: errors.New(tc.err)}
 			p := &PluginQueryUnderstand{
-				modelService: &stubModelService{model: model},
-				config:       &config.Config{Conversation: &config.ConversationConfig{}},
+				modelService: &stubModelService{model: &tc.model},
+				config: &config.Config{Conversation: &config.ConversationConfig{
+					RewritePromptUser: "{{query}}",
+				}},
 			}
-			// No UserMessageID: the caption write is skipped whenever the
-			// description is empty, which is what this test asserts.
 			cm := &types.ChatManage{PipelineRequest: types.PipelineRequest{
-				Query: "original", EnableRewrite: true, ChatModelSupportsVision: true,
-				Images: []string{"data:image/png;base64,AAAA"},
+				Query: "original", EnableRewrite: true, ChatModelSupportsVision: tc.vision, Images: tc.images,
 			}}
 			nextRan := false
 			require.Nil(t, p.OnEvent(t.Context(), types.QUERY_UNDERSTAND, cm, func() *PluginError {
@@ -248,10 +269,27 @@ func TestQueryUnderstandDropsTheDescriptionOfARefusedImage(t *testing.T) {
 				return nil
 			}))
 			require.True(t, nextRan)
-			require.Len(t, model.opts, tc.calls)
-			require.True(t, model.opts[0].RequireImageInput)
+			require.Len(t, tc.model.prompts, len(tc.markers))
+			for i, marker := range tc.markers {
+				require.Contains(t, tc.model.prompts[i], marker)
+			}
 			require.Equal(t, tc.rewrite, cm.RewriteQuery)
-			require.Empty(t, cm.ImageDescription)
+			require.Equal(t, tc.desc, cm.ImageDescription)
 		})
 	}
+}
+
+// The chat handler may have had the picture analyzed before this step.
+func TestQueryUnderstandKeepsAnEarlierDescription(t *testing.T) {
+	p := &PluginQueryUnderstand{
+		modelService: &stubModelService{model: &strictChat{}},
+		config:       &config.Config{Conversation: &config.ConversationConfig{}},
+	}
+	cm := &types.ChatManage{PipelineRequest: types.PipelineRequest{
+		Query: "original", EnableRewrite: true, Images: []string{"data:x"},
+	}}
+	cm.ImageDescription = "a red square"
+	require.Nil(t, p.OnEvent(t.Context(), types.QUERY_UNDERSTAND, cm, func() *PluginError { return nil }))
+	require.Equal(t, "rewritten", cm.RewriteQuery)
+	require.Equal(t, "a red square", cm.ImageDescription)
 }

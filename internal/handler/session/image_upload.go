@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -63,17 +64,22 @@ func (h *Handler) saveImageAttachments(ctx context.Context, images []ImageAttach
 // analyzeImageAttachments runs VLM analysis on saved images and populates Caption.
 // Used as a fallback for pure chat paths where the pipeline rewrite step won't run.
 // For RAG paths, image analysis is handled in the pipeline rewrite step instead.
-func (h *Handler) analyzeImageAttachments(ctx context.Context, images []ImageAttachment, vlmModelID string, userQuery string) {
+// It returns an error when an image could not be analyzed; the others keep
+// their caption.
+func (h *Handler) analyzeImageAttachments(
+	ctx context.Context, images []ImageAttachment, vlmModelID string, userQuery string,
+) error {
 	if len(images) == 0 || vlmModelID == "" {
-		return
+		return nil
 	}
 
 	vlmModel, err := h.modelService.GetVLMModel(ctx, vlmModelID)
 	if err != nil {
 		logger.Warnf(ctx, "No VLM model available for image analysis, skipping: %v", err)
-		return
+		return errors.New("the vision model is not available")
 	}
 
+	failed := 0
 	for i := range images {
 		img := &images[i]
 		if img.Data == "" {
@@ -82,16 +88,22 @@ func (h *Handler) analyzeImageAttachments(ctx context.Context, images []ImageAtt
 		imgBytes, _, decErr := decodeDataURI(img.Data)
 		if decErr != nil {
 			logger.Warnf(ctx, "Failed to decode image %d for VLM analysis: %v", i, decErr)
+			failed++
 			continue
 		}
 		prompt := buildImageAnalysisPrompt(userQuery)
 		analysis, analysisErr := vlmModel.Predict(ctx, [][]byte{imgBytes}, prompt)
 		if analysisErr != nil {
 			logger.Warnf(ctx, "VLM analysis failed for image %d: %v", i, analysisErr)
+			failed++
 		} else {
 			img.Caption = analysis
 		}
 	}
+	if failed > 0 {
+		return fmt.Errorf("%d of %d images could not be analyzed", failed, len(images))
+	}
+	return nil
 }
 
 // buildImageAnalysisPrompt generates a context-aware VLM prompt based on the

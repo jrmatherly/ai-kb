@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	modelapi "github.com/jrmatherly/ai-kb/internal/models/api"
 	"github.com/jrmatherly/ai-kb/internal/models/vlm"
 	"github.com/jrmatherly/ai-kb/internal/types"
 )
@@ -53,7 +54,11 @@ func (h *InitializationHandler) checkVisionModelConnection(
 	}
 	answer, err := instance.Predict(ctx, [][]byte{picture}, visionCheckPrompt)
 	if err != nil {
-		return false, fmt.Sprintf("%s: %v", classifyConnectionError(err.Error()), err)
+		hint := classifyConnectionError(err.Error())
+		if modelapi.IsMultimodalNotSupportedError(err) {
+			hint = "The model does not accept images"
+		}
+		return false, fmt.Sprintf("%s: %v", hint, err)
 	}
 	answer = strings.TrimSpace(answer)
 	if answer == "" {

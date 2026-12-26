@@ -202,6 +202,9 @@ func (c *Client) buildBody(messages []api.Message, opts *api.Options, stream boo
 		return nil, fmt.Errorf("model %s: its settings do not allow image input: %w",
 			c.cfg.Endpoint.Model, api.ErrImagesNotSent)
 	}
+	if err := api.CheckRequiredImages(messages, opts); err != nil {
+		return nil, err
+	}
 	body := map[string]any{
 		"model":    c.cfg.Endpoint.Model,
 		"messages": c.convertMessages(messages),

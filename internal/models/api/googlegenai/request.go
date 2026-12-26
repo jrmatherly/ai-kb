@@ -277,6 +277,9 @@ func guessImageMIME(ref string) string {
 // same for streaming and non-streaming calls; streaming is selected by the
 // URL. It returns nested maps so golden tests can inspect it.
 func (c *Client) buildBody(messages []api.Message, opts *api.Options) (map[string]any, error) {
+	if err := api.CheckRequiredImages(messages, opts); err != nil {
+		return nil, err
+	}
 	s := c.cfg.Settings
 	system, contents := c.convertMessages(messages)
 	if contents == nil {

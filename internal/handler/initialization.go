@@ -1787,7 +1787,7 @@ func (h *InitializationHandler) buildConfigResponse(ctx context.Context, models 
 
 // ModelTestRequest is the shared "Test connection" request body.
 //
-// The chat, embedding, rerank and ASR test endpoints share one struct so that:
+// The chat, vision, embedding, rerank and ASR tests share one struct so that:
 //   - the frontend maintains a single form-to-backend mapping.
 //   - the backend turns the request into a *types.Model and calls each package's ConfigFromModel,
 //     the same assembly path production uses (service.modelService.GetXxxModel),
@@ -1831,6 +1831,7 @@ type ModelTestRequest struct {
 // settings (thinking_control, api_version, remote_model_name, ...) must
 // apply to the connection test exactly as they apply to real traffic, and
 // the frontend only sends extraConfig when the user actively edits it.
+// A vision check also takes a missing InterfaceType from a stored vision model.
 // Non-empty request values are always preferred - they represent the user
 // actively typing a new key they want to verify. Missing or inaccessible
 // model is treated as a no-op (the connection test will fail downstream

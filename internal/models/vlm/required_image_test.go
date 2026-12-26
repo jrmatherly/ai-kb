@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/jrmatherly/ai-kb/internal/models/api"
+	"github.com/jrmatherly/ai-kb/internal/models/chat"
 	"github.com/jrmatherly/ai-kb/internal/models/utils/ollama"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/stretchr/testify/require"
@@ -63,6 +64,56 @@ func TestVisionCallFailsWhenTheModelRefusesTheImage(t *testing.T) {
 			require.ErrorContains(t, err, "does not support image input")
 			require.Empty(t, got)
 			require.EqualValues(t, 1, calls.Load())
+		})
+	}
+}
+
+// The model debugger streams, so the streaming half needs its own check.
+func TestStreamFailsWhenTheModelRefusesARequiredImage(t *testing.T) {
+	uri := "data:image/png;base64," + base64.StdEncoding.EncodeToString(testPNG)
+	messages := []chat.Message{{Role: "user", MultiContent: []chat.MessageContentPart{
+		{Type: "text", Text: "describe"}, {Type: "image_url", ImageURL: &chat.ImageURL{URL: uri}},
+	}}}
+	for protocol := range textOnlyCompletions {
+		t.Run(protocol, func(t *testing.T) {
+			v, calls := newTextOnlyVLM(t, protocol, nil)
+			_, err := v.chat.ChatStream(t.Context(), messages, &chat.ChatOptions{RequireImageInput: true})
+			require.ErrorContains(t, err, "does not support image input")
+			require.EqualValues(t, 1, calls.Load())
+		})
+	}
+}
+
+// Every picture of the call has to go out, not only one of them.
+func TestRequiredImagesMustAllBeLoadable(t *testing.T) {
+	t.Setenv("LOCAL_STORAGE_BASE_DIR", t.TempDir())
+	good := "data:image/png;base64," + base64.StdEncoding.EncodeToString(testPNG)
+	for protocol := range textOnlyCompletions {
+		for name, bad := range map[string]string{
+			"missing file": "local://missing.png", "broken data URI": "data:image/png;base64,%%",
+		} {
+			t.Run(protocol+"/"+name, func(t *testing.T) {
+				v, calls := newTextOnlyVLM(t, protocol, nil)
+				messages := []chat.Message{{Role: "user", Content: "describe", Images: []string{bad, good}}}
+				_, err := v.chat.Chat(t.Context(), messages, &chat.ChatOptions{RequireImageInput: true})
+				require.ErrorIs(t, err, api.ErrImagesNotSent)
+				require.Zero(t, calls.Load())
+			})
+		}
+	}
+}
+
+// Ordinary chat goes on without the picture when the model cannot read it.
+func TestChatFallsBackToTextInEveryProtocol(t *testing.T) {
+	uri := "data:image/png;base64," + base64.StdEncoding.EncodeToString(testPNG)
+	messages := []chat.Message{{Role: "user", Content: "describe", Images: []string{uri}}}
+	for protocol := range textOnlyCompletions {
+		t.Run(protocol, func(t *testing.T) {
+			v, calls := newTextOnlyVLM(t, protocol, nil)
+			resp, err := v.chat.Chat(t.Context(), messages, &chat.ChatOptions{})
+			require.NoError(t, err)
+			require.Equal(t, "a cat", resp.Content)
+			require.EqualValues(t, 2, calls.Load())
 		})
 	}
 }

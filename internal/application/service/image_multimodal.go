@@ -252,8 +252,8 @@ func (s *ImageMultimodalService) Handle(ctx context.Context, task *asynq.Task) (
 //
 // An observation (describe) failure is not fatal. The attributes then stay at
 // their conservative defaults, which keeps OCR running, so a model that cannot
-// observe costs one extra call rather than losing the text. This mirrors the
-// upstream caption path, where a failed caption is also just a warning.
+// observe costs one extra call rather than losing the text. The trace marks the
+// failure in outcome, as it does for a failed caption.
 //
 // out is the per-image trace map, owned by the caller and closed by the span
 // this function ends; every field the pipeline discovers is written into it.
