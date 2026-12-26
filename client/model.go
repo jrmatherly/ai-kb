@@ -87,6 +87,20 @@ type Model struct {
 	IsDefault   bool            `json:"is_default"`
 	CreatedAt   string          `json:"created_at"`
 	UpdatedAt   string          `json:"updated_at"`
+	// Credentials reports which secrets are stored, never their values. It is
+	// empty for built-in models unless the caller is a system administrator.
+	Credentials map[string]ModelCredentialStatus `json:"credentials,omitempty"`
+}
+
+// ModelCredentialStatus says whether a model credential is stored.
+type ModelCredentialStatus struct {
+	Configured bool `json:"configured"`
+}
+
+// UpdateModelCredentialsRequest sets model credentials. An empty field is left unchanged.
+type UpdateModelCredentialsRequest struct {
+	APIKey    string `json:"api_key,omitempty"`
+	AppSecret string `json:"app_secret,omitempty"`
 }
 
 // CreateModelRequest model creation request
@@ -167,7 +181,9 @@ func (c *Client) ListModels(ctx context.Context) ([]Model, error) {
 	return response.Data, nil
 }
 
-// UpdateModel updates a model
+// UpdateModel updates a model. The server ignores credentials in the request;
+// set them with UpdateModelCredentials. When the base URL moves to another
+// scheme, host or port, the stored credentials are removed.
 func (c *Client) UpdateModel(ctx context.Context, modelID string, request *UpdateModelRequest) (*Model, error) {
 	path := fmt.Sprintf("/api/v1/models/%s", modelID)
 	resp, err := c.doRequest(ctx, http.MethodPut, path, request, nil)
@@ -181,6 +197,18 @@ func (c *Client) UpdateModel(ctx context.Context, modelID string, request *Updat
 	}
 
 	return &response.Data, nil
+}
+
+// UpdateModelCredentials stores new credentials for a model.
+func (c *Client) UpdateModelCredentials(
+	ctx context.Context, modelID string, request *UpdateModelCredentialsRequest,
+) error {
+	path := fmt.Sprintf("/api/v1/models/%s/credentials", modelID)
+	resp, err := c.doRequest(ctx, http.MethodPut, path, request, nil)
+	if err != nil {
+		return err
+	}
+	return parseResponse(resp, nil)
 }
 
 // DeleteModel deletes a model

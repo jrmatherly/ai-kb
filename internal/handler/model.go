@@ -742,12 +742,12 @@ func (h *ModelHandler) DebugModel(c *gin.Context) {
 // UpdateModelRequest defines the structure for model update requests
 // Contains fields that can be updated for an existing model
 type UpdateModelRequest struct {
-	Name        string                `json:"name"`
-	DisplayName *string               `json:"display_name"`
-	Description string                `json:"description"`
-	Parameters  types.ModelParameters `json:"parameters"`
-	Source      types.ModelSource     `json:"source"`
-	Type        types.ModelType       `json:"type"`
+	Name        string                 `json:"name"`
+	DisplayName *string                `json:"display_name"`
+	Description *string                `json:"description"`
+	Parameters  *types.ModelParameters `json:"parameters"`
+	Source      types.ModelSource      `json:"source"`
+	Type        types.ModelType        `json:"type"`
 }
 
 // UpdateModel godoc
@@ -795,6 +795,23 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 		return
 	}
 
+	if req.Parameters == nil {
+		// Omitted means unchanged. Zero parameters would erase the connection.
+		current := model.Parameters
+		req.Parameters = &current
+	} else if req.Parameters.BaseURL == "" && !dto.CanViewIntegrationSecrets(ctx) &&
+		(!model.IsBuiltin || !types.IsSystemAdminFromContext(ctx)) {
+		// GET hides the connection from this caller, so a blank one is that
+		// answer sent back, not a move to the vendor's default server.
+		req.Parameters.BaseURL = model.Parameters.BaseURL
+		if req.Parameters.CustomHeaders == nil {
+			req.Parameters.CustomHeaders = model.Parameters.CustomHeaders
+		}
+		if req.Parameters.Spec == nil {
+			req.Parameters.Spec = model.Parameters.Spec
+		}
+	}
+
 	// Update model fields if they are provided in the request
 	if req.Name != "" {
 		model.Name = req.Name
@@ -802,7 +819,9 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 	if req.DisplayName != nil {
 		model.DisplayName = secutils.SanitizeForLog(*req.DisplayName)
 	}
-	model.Description = req.Description
+	if req.Description != nil {
+		model.Description = *req.Description
+	}
 
 	// The request's parameters replace the stored ones, so gating the request
 	// provider refuses to keep a weknoracloud model while still allowing a
@@ -826,7 +845,7 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 	if effectiveType == "" {
 		effectiveType = model.Type
 	}
-	if err := validateCatalogParameters(effectiveName, effectiveType, &req.Parameters); err != nil {
+	if err := validateCatalogParameters(effectiveName, effectiveType, req.Parameters); err != nil {
 		_ = c.Error(errors.NewBadRequestError(err.Error()))
 		return
 	}
@@ -835,8 +854,11 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 	// snapshotting the stored values before copying request fields in, so
 	// that even a misbehaving caller that puts api_key in the body cannot
 	// clobber a stored credential. Log a warning to spot stale callers.
-	storedAPIKey := model.Parameters.APIKey
-	storedAppSecret := model.Parameters.AppSecret
+	// They do not follow the model to another server, where whoever edits it
+	// could read them.
+	kept, dropped := parametersForServer(model, req.Parameters.Provider, req.Parameters.BaseURL, effectiveType)
+	storedAPIKey := kept.APIKey
+	storedAppSecret := kept.AppSecret
 	if req.Parameters.APIKey != "" && req.Parameters.APIKey != storedAPIKey {
 		logger.Warnf(ctx,
 			"deprecated: api_key in PUT /models/%s body is ignored; use PUT /credentials instead", id)
@@ -845,7 +867,7 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 		logger.Warnf(ctx,
 			"deprecated: app_secret in PUT /models/%s body is ignored; use PUT /credentials instead", id)
 	}
-	newParams := req.Parameters
+	newParams := *req.Parameters
 	newParams.APIKey = storedAPIKey
 	newParams.AppSecret = storedAppSecret
 	// Preserve backend-managed fields not sent by the frontend either.
@@ -863,14 +885,18 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 	// Both vendor identities are passed: moving the row to another vendor
 	// must drop the old credential, not merge it back in.
 	newParams.ExtraConfig = dto.PreserveStoredSecretExtras(
-		model.Parameters.ExtraConfig, newParams.ExtraConfig,
+		kept.ExtraConfig, newParams.ExtraConfig,
 		dto.VendorRef{Provider: model.Parameters.Provider, BaseURL: model.Parameters.BaseURL},
 		dto.VendorRef{Provider: newParams.Provider, BaseURL: newParams.BaseURL},
 	)
 	model.Parameters = newParams
 
-	model.Source = req.Source
-	model.Type = req.Type
+	// The SDK and CLI send neither; a blank type or source would leave a row
+	// nothing can call.
+	if req.Source != "" {
+		model.Source = req.Source
+	}
+	model.Type = effectiveType
 
 	logger.Infof(ctx, "Updating model, ID: %s, Name: %s", id, model.Name)
 	if err := h.service.UpdateModel(ctx, model); err != nil {
@@ -885,7 +911,8 @@ func (h *ModelHandler) UpdateModel(c *gin.Context) {
 
 	logger.Infof(ctx, "Model updated successfully, ID: %s", id)
 
-	emitAudit(ctx, h.auditSvc, changeRow(types.AuditActionModelChanged, "model", id, "updated", "parameters"))
+	emitAudit(ctx, h.auditSvc, changeRow(
+		types.AuditActionModelChanged, "model", id, "updated", append([]string{"parameters"}, dropped...)...))
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data":    dto.NewModelResponse(ctx, model),

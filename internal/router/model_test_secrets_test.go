@@ -85,6 +85,7 @@ type modelCaller struct {
 }
 
 // newModelRoutes serves the real model and test-connection routes over SQLite.
+// A path is POSTed to unless it starts with another method ("PUT /models/x").
 // The caller is an administrator of workspace 2; built-in models belong to 1.
 func newModelRoutes(t *testing.T, models ...*types.Model) func(modelCaller, string, any) *httptest.ResponseRecorder {
 	t.Helper()
@@ -118,7 +119,11 @@ func newModelRoutes(t *testing.T, models ...*types.Model) func(modelCaller, stri
 		}
 		set(types.TenantIDContextKey, tenant.ID)
 		set(types.TenantInfoContextKey, tenant)
-		set(types.TenantRoleContextKey, types.TenantRoleAdmin)
+		role := types.TenantRoleAdmin
+		if caller.apiKey {
+			role = types.TenantRoleViewer
+		}
+		set(types.TenantRoleContextKey, role)
 		set(types.SystemAdminContextKey, caller.systemAdmin)
 		if caller.apiKey {
 			scope := types.TenantAPIKeyScope{
@@ -148,7 +153,11 @@ func newModelRoutes(t *testing.T, models ...*types.Model) func(modelCaller, stri
 			require.NoError(t, err)
 			body = string(raw)
 		}
-		req := httptest.NewRequest(http.MethodPost, "/api/v1"+path, strings.NewReader(body))
+		method := http.MethodPost
+		if m, rest, ok := strings.Cut(path, " "); ok {
+			method, path = m, rest
+		}
+		req := httptest.NewRequest(method, "/api/v1"+path, strings.NewReader(body))
 		req.Header.Set("Content-Type", contentType)
 		rec := httptest.NewRecorder()
 		engine.ServeHTTP(rec, req)
@@ -226,7 +235,7 @@ func TestConnectionTestSendsStoredKeyOnlyToItsServer(t *testing.T) {
 
 				rec := test(gin.H{"baseUrl": other.URL + "/v1"})
 				assert.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
-				assert.Contains(t, rec.Body.String(), "Save the new base URL")
+				assert.Contains(t, rec.Body.String(), "Enter the credentials for the new server")
 				assert.NotContains(t, rec.Body.String(), key)
 
 				rec = test(gin.H{"baseUrl": other.URL + "/v1", "apiKey": "sk-typed"})
@@ -302,4 +311,81 @@ func TestDebugPreviewHidesBuiltinConfigFromWorkspaceAdmins(t *testing.T) {
 		assert.Equal(t, caller.systemAdmin, strings.Contains(rec.Body.String(), "stored-name"))
 		assert.Equal(t, caller.systemAdmin, strings.Contains(rec.Body.String(), "X-Internal"))
 	}
+}
+
+func TestSavedModelKeepsSecretsOnlyOnItsServer(t *testing.T) {
+	home, other := newRecordingServer(t), newRecordingServer(t)
+	m := storedModel("stored", home.URL+"/v1", workspaceKey, false)
+	m.Parameters.AppSecret = "stored-app-secret"
+	call := newModelRoutes(t, m)
+	save := func(baseURL string) string {
+		// The fields the CLI sends: no type and no source.
+		rec := call(modelCaller{}, "PUT /models/stored", gin.H{
+			"name": "m", "parameters": gin.H{"base_url": baseURL, "provider": "generic"},
+		})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+	use := func() {
+		rec := call(modelCaller{}, "/models/stored/debug", url.Values{"input": {"q"}})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+
+	body := save(home.URL + "/v2")
+	assert.Contains(t, body, `"api_key":{"configured":true}`)
+	assert.Contains(t, body, `"type":"KnowledgeQA"`)
+	assert.Contains(t, body, `"source":"remote"`)
+	use()
+	assert.Contains(t, home.received(), "Bearer "+workspaceKey)
+
+	// Without parameters the connection is left alone.
+	rec := call(modelCaller{}, "PUT /models/stored", gin.H{"display_name": "New name"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), home.URL+"/v2")
+	assert.Contains(t, rec.Body.String(), `"api_key":{"configured":true}`)
+
+	body = save(other.URL + "/v1")
+	for _, field := range []string{"api_key", "app_secret", "secret_key"} {
+		assert.NotContains(t, body, `"`+field+`":{"configured":true}`)
+	}
+	use()
+	assert.NotEmpty(t, other.received())
+	assert.NotContains(t, other.received(), workspaceKey)
+
+	// Moving back does not revive the key, and a new one works.
+	save(home.URL + "/v1")
+	rec = call(modelCaller{}, "PUT /models/stored/credentials", gin.H{"api_key": "sk-new"})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	use()
+	assert.Contains(t, home.received(), "Bearer sk-new")
+}
+
+// GET hides the base URL from an API key that may only manage models. Sending
+// that answer back with a new name is not a move to another server.
+func TestSavingAHiddenConnectionKeepsIt(t *testing.T) {
+	home := newRecordingServer(t)
+	m := storedModel("stored", home.URL+"/v1", workspaceKey, false)
+	m.Description = "kept"
+	m.Parameters.CustomHeaders = map[string]string{"X-Team": "rag"}
+	call := newModelRoutes(t, m)
+	scoped := modelCaller{apiKey: true}
+
+	rec := call(scoped, "GET /models/stored", nil)
+	var got struct {
+		Data struct {
+			Parameters map[string]any `json:"parameters"`
+		} `json:"data"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got), rec.Body.String())
+	require.Empty(t, got.Data.Parameters["base_url"])
+
+	rec = call(scoped, "PUT /models/stored", gin.H{"display_name": "New", "parameters": got.Data.Parameters})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Body.String(), `"api_key":{"configured":true}`)
+	assert.Contains(t, rec.Body.String(), `"description":"kept"`)
+
+	rec = call(modelCaller{}, "/models/stored/debug", url.Values{"input": {"q"}})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, home.received(), "Bearer "+workspaceKey)
+	assert.Contains(t, home.received(), "X-Team: rag")
 }

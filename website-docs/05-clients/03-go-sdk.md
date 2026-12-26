@@ -233,7 +233,8 @@ Two request fields to note:
 | `CreateModel` | Creates a model |
 | `GetModel` | Returns a model |
 | `ListModels` | Lists models |
-| `UpdateModel` | Updates a model |
+| `UpdateModel` | Updates a model; credentials in the request are ignored |
+| `UpdateModelCredentials` | Stores a new API key or App Secret for a model |
 | `DeleteModel` | Deletes a model |
 | `ListModelProviders` | Lists model providers, optionally filtered by model type |
 

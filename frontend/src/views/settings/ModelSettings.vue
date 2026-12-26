@@ -322,6 +322,7 @@ import {
   createModel,
   copyModelConfig,
   updateModel as updateModelAPI,
+  putModelCredentials,
   deleteModel as deleteModelAPI,
   ModelInUseError,
   modelUsageBindingI18nKey,
@@ -654,9 +655,10 @@ const handleModelSave = async (modelData: any) => {
       }
     }
 
-    // api_key flows in only on initial create (modelData.apiKey is wiped on
-    // every edit-mode open). Edits to existing models commit credentials via
-    // the /credentials subresource (handled inside ModelEditorDialog).
+    // Only a create sends credentials in the body. An edit carries them only
+    // when the model moves to another server; they are stored after the update,
+    // which removes the old ones. Any other edit commits them through the
+    // credential card in ModelEditorDialog.
     const trimmedApiKey = (modelData.apiKey ?? '').trim()
     const apiKeyFields: { api_key?: string } =
       !editingModel.value && trimmedApiKey ? { api_key: trimmedApiKey } : {}
@@ -746,7 +748,21 @@ const handleModelSave = async (modelData: any) => {
     }
 
     if (editingModel.value && editingModel.value.id) {
-      await updateModelAPI(editingModel.value.id, apiModelData)
+      const { id, credentials: before } = editingModel.value
+      const updated = await updateModelAPI(id, apiModelData)
+      if (trimmedApiKey || trimmedAppSecret) {
+        try {
+          await putModelCredentials(id, {
+            ...(trimmedApiKey ? { api_key: trimmedApiKey } : {}),
+            ...(trimmedAppSecret ? { app_secret: trimmedAppSecret } : {}),
+          })
+        } catch (error: any) {
+          await loadModels() // the model did move
+          throw new Error(t('modelSettings.toasts.keyNotStored', { reason: error?.message || '' }))
+        }
+      } else if (before?.api_key?.configured && !updated.credentials?.api_key?.configured) {
+        MessagePlugin.warning(t('modelSettings.toasts.keyRemoved'))
+      }
       MessagePlugin.success(t('modelSettings.toasts.updated'))
     } else {
       await createModel(apiModelData)

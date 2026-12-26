@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 
 	"github.com/spf13/cobra"
 
@@ -34,6 +36,7 @@ type modelUpdateFlags struct{ displayName, description, baseURL, def bool }
 type UpdateService interface {
 	GetModel(ctx context.Context, id string) (*sdk.Model, error)
 	UpdateModel(ctx context.Context, id string, req *sdk.UpdateModelRequest) (*sdk.Model, error)
+	UpdateModelCredentials(ctx context.Context, id string, req *sdk.UpdateModelCredentialsRequest) error
 }
 
 // NewCmdUpdate builds `aikb model update <model-id>` - update a registered
@@ -100,7 +103,8 @@ Reversible write: without -y/--yes in a non-TTY / JSON context it exits 10
 	}
 	cmd.Flags().StringVar(&opts.DisplayName, "display-name", "", "New human-friendly name")
 	cmd.Flags().StringVar(&opts.Description, "description", "", "New description")
-	cmd.Flags().StringVar(&opts.BaseURL, "base-url", "", "New model API base URL")
+	cmd.Flags().StringVar(&opts.BaseURL, "base-url", "", "New model API base URL "+
+		"(another scheme, host or port removes the stored API key; add --api-key-stdin)")
 	cmd.Flags().BoolVar(&opts.APIKeyStdin, "api-key-stdin", false, "Rotate the provider API key, read from stdin (kept out of argv / history)")
 	cmd.Flags().StringArrayVar(&opts.Params, "param", nil, "Set an extra provider parameter as key=value, repeatable (value parsed as JSON)")
 	cmd.Flags().BoolVar(&opts.Default, "default", false, "Mark this the default model for its type (--default=false to unset)")
@@ -112,12 +116,15 @@ Reversible write: without -y/--yes in a non-TTY / JSON context it exits 10
 		RequiredFlags: []string{"<model-id> (positional)", "at least one update flag"},
 		Examples: []string{
 			`printf '%s' "$NEW_KEY" | aikb model update mdl_abc --api-key-stdin -y`,
-			`aikb model update mdl_abc --base-url https://api.example.com/v1 -y`,
+			`printf '%s' "$NEW_KEY" | aikb model update mdl_abc ` +
+				`--base-url https://api.example.com/v1 --api-key-stdin -y`,
 			`aikb model update mdl_abc --default -y`,
 		},
 		Output: "envelope.data is the updated Model object (id preserved; provider api key never echoed)",
 		Warnings: []string{
 			"Reversible write: requires explicit approval (exit 10 / input.confirmation_required) unless -y; never auto-add -y.",
+			"Moving --base-url to another scheme, host or port removes the stored API key; " +
+				"pass --api-key-stdin in the same call.",
 			"Server-side this is an admin operation; a non-admin credential gets auth.forbidden (exit 3).",
 		},
 	})
@@ -146,15 +153,15 @@ func runUpdate(ctx context.Context, opts *UpdateOptions, fopts *cmdutil.FormatOp
 	if opts.flags.baseURL {
 		merged["base_url"] = opts.BaseURL
 	}
+	var key string
 	if opts.APIKeyStdin {
-		key, err := readStdinTrimmed(opts.StdinReader)
+		key, err = readStdinTrimmed(opts.StdinReader)
 		if err != nil {
 			return cmdutil.Wrapf(cmdutil.CodeLocalFileIO, err, "read API key from stdin")
 		}
 		if key == "" {
 			return cmdutil.NewError(cmdutil.CodeInputMissingFlag, "--api-key-stdin requires the key piped to stdin")
 		}
-		merged["api_key"] = key
 	}
 
 	req := &sdk.UpdateModelRequest{
@@ -177,6 +184,22 @@ func runUpdate(ctx context.Context, opts *UpdateOptions, fopts *cmdutil.FormatOp
 	updated, err := svc.UpdateModel(ctx, id, req)
 	if err != nil {
 		return cmdutil.WrapHTTP(err, "update model %s", id)
+	}
+	// After the update: moving to another server removes the stored key.
+	if key != "" {
+		err := svc.UpdateModelCredentials(ctx, id, &sdk.UpdateModelCredentialsRequest{APIKey: key})
+		if err != nil {
+			return cmdutil.WrapHTTP(err, "model %s was updated, but its API key was not stored", id)
+		}
+		if updated.Credentials != nil {
+			updated.Credentials["api_key"] = sdk.ModelCredentialStatus{Configured: true}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(cur.Credentials)) {
+		if cur.Credentials[name].Configured && !updated.Credentials[name].Configured {
+			_, _ = fmt.Fprintf(iostreams.IO.Err, "! The stored %s belongs to the old server and was removed. "+
+				"Set the new one before using the model.\n", name)
+		}
 	}
 	if fopts.WantsJSON() {
 		return fopts.Emit(iostreams.IO.Out, updated, nil)

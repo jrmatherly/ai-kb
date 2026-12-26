@@ -856,6 +856,15 @@ func (h *InitializationHandler) processInitializationModels(
 			if !h.canUpdateTenantModels(ctx) {
 				return nil, errors.NewForbiddenError("Changing an existing model requires workspace admin permission")
 			}
+			if descriptor.baseURL != "" {
+				kept, dropped := parametersForServer(
+					existingModel, existingModel.Parameters.Provider, descriptor.baseURL, existingModel.Type)
+				if len(dropped) > 0 {
+					logger.Warnf(ctx, "Model %s moves to another server, removing its stored %v",
+						existingModel.ID, dropped)
+				}
+				existingModel.Parameters = kept
+			}
 			existingModel.Name = model.Name
 			existingModel.Source = model.Source
 			existingModel.Description = model.Description
@@ -1807,18 +1816,10 @@ func (h *InitializationHandler) fillSecretsFromStoredModel(
 	if stored.IsBuiltin && !types.IsSystemAdminFromContext(ctx) {
 		return errors.NewForbiddenError("Only system administrators can test built-in models")
 	}
-	params := stored.Parameters
-	if !utils.SameHTTPOrigin(
-		modelruntime.ServerURL(params.Provider, params.BaseURL, stored.Type),
-		modelruntime.ServerURL(req.Provider, req.BaseURL, testType),
-	) {
-		plainExtras := dto.WithoutSecretExtras(params.ExtraConfig)
-		hasSecret := params.APIKey != "" || params.AppSecret != "" || len(plainExtras) < len(params.ExtraConfig)
-		if hasSecret && req.APIKey == "" && req.AppSecret == "" {
-			return errors.NewBadRequestError("The stored credentials are only sent to the server they were saved " +
-				"for. Save the new base URL first, then test the connection")
-		}
-		params.APIKey, params.AppSecret, params.ExtraConfig = "", "", plainExtras
+	params, dropped := parametersForServer(stored, req.Provider, req.BaseURL, testType)
+	if len(dropped) > 0 && req.APIKey == "" && req.AppSecret == "" {
+		return errors.NewBadRequestError("The stored credentials are only sent to the server they were saved " +
+			"for. Enter the credentials for the new server")
 	}
 	if req.Spec == nil && req.Provider == params.Provider {
 		req.Spec = params.Spec
@@ -1839,6 +1840,34 @@ func (h *InitializationHandler) fillSecretsFromStoredModel(
 		dto.VendorRef{Provider: req.Provider, BaseURL: req.BaseURL},
 	)
 	return nil
+}
+
+// parametersForServer returns the stored parameters for use on the server that
+// provider and baseURL name. A secret is bound to the server it was entered
+// for: on any other one the secrets are left out, and dropped names them.
+func parametersForServer(
+	stored *types.Model, provider, baseURL string, modelType types.ModelType,
+) (params types.ModelParameters, dropped []string) {
+	params = stored.Parameters
+	from := modelruntime.ServerURL(params.Provider, params.BaseURL, stored.Type)
+	to := modelruntime.ServerURL(provider, baseURL, modelType)
+	if from == to || utils.SameHTTPOrigin(from, to) {
+		return params, nil
+	}
+	if params.APIKey != "" {
+		dropped = append(dropped, "api_key")
+	}
+	if params.AppSecret != "" {
+		dropped = append(dropped, "app_secret")
+	}
+	plain := dto.WithoutSecretExtras(params.ExtraConfig)
+	for key := range params.ExtraConfig {
+		if _, kept := plain[key]; !kept {
+			dropped = append(dropped, key)
+		}
+	}
+	params.APIKey, params.AppSecret, params.ExtraConfig = "", "", plain
+	return params, dropped
 }
 
 // RemoteModelCheckRequest keeps the old swagger definition.

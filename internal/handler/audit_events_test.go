@@ -149,6 +149,20 @@ func TestDeleteModelEmitsChangedRow(t *testing.T) {
 	require.Contains(t, string(row.Details), `"op":"deleted"`)
 }
 
+func TestUpdateModelAuditNamesDroppedCredentials(t *testing.T) {
+	audit := &recordingAudit{}
+	stored := &types.Model{ID: "m-1", Type: types.ModelTypeKnowledgeQA, Parameters: types.ModelParameters{
+		Provider: "deepseek", APIKey: "stored-key",
+	}}
+	h := NewModelHandler(&stubUpdateModelService{stored: stored}, audit)
+	rec := serve(auditTestRouter(func(c *gin.Context) {
+		c.Params = gin.Params{{Key: "id", Value: "m-1"}}
+		h.UpdateModel(c)
+	}), http.MethodPut, "/models/m-1", `{"name":"m","parameters":{"provider":"openai"}}`)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	require.JSONEq(t, `{"op":"updated","fields":["parameters","api_key"]}`, string(audit.only(t).Details))
+}
+
 type deleteMCPService struct{ interfaces.MCPServiceService }
 
 func (deleteMCPService) DeleteMCPService(context.Context, uint64, string) error { return nil }

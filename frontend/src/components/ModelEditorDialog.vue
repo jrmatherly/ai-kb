@@ -28,7 +28,7 @@
         <div class="connection-result__details" tabindex="0">{{ saveError }}</div>
       </div>
       <div v-if="formData.source === 'remote'" class="connection-feedback" aria-live="polite">
-        <p class="connection-hint">{{ $t(isEdit ? 'model.editor.testDraftEditHint' : 'model.editor.testDraftHint') }}</p>
+        <p class="connection-hint">{{ $t(isEdit && !serverChanged ? 'model.editor.testDraftEditHint' : 'model.editor.testDraftHint') }}</p>
         <p v-if="remoteStale" class="connection-hint">{{ $t('model.editor.testStale') }}</p>
         <div v-if="remoteChecked && !remoteAvailable" class="connection-result error">
           <div class="connection-result__header">
@@ -323,9 +323,12 @@
               "card inside a card" feel.
               Create mode: the resource doesn't exist yet, so we render a
               plain password input with a leading lock icon; TDesign's password
-              input provides the show/hide toggle.
+              input provides the show/hide toggle. The same input is shown
+              when an edit moves the model to another server: the server
+              removes the stored credentials on save, so a key saved by the
+              card before that would be lost.
             -->
-            <CredentialResource v-if="isEdit && props.modelData?.id" :api="credentialApi" :fields="credentialFields"
+            <CredentialResource v-if="isEdit && props.modelData?.id && !serverChanged" :api="credentialApi" :fields="credentialFields"
               :meta="credentialMeta" @changed="invalidateConnectionTest()" />
             <t-input v-else v-model="formData.apiKey" type="password"
               :placeholder="apiKeyPlaceholder"
@@ -333,13 +336,14 @@
               <template #prefix-icon><t-icon name="lock-on" /></template>
             </t-input>
             <p v-if="apiKeyHint" class="form-desc">{{ apiKeyHint }}</p>
+            <p v-if="serverChanged" class="form-desc" role="status">{{ $t('model.editor.serverChangedHint') }}</p>
           </div>
 
           <!--
             Secret extra fields the vendor declares (the SecretKey of LKEAP / Volcano Engine Rerank and so on):
             create mode writes them to app_secret; edit mode manages them through the CredentialResource card above.
           -->
-          <div v-if="secretExtraField && !isEdit && formData.provider !== 'weknoracloud'" class="form-item">
+          <div v-if="secretExtraField && (!isEdit || serverChanged) && formData.provider !== 'weknoracloud'" class="form-item">
             <label class="form-label" :class="{ required: secretExtraField.required }">{{ extraFieldDisplayLabel(secretExtraField) }}</label>
             <t-input v-model="formData.appSecret" type="password"
               :placeholder="secretExtraField.placeholder || ''" autocomplete="new-password" spellcheck="false">
@@ -1333,6 +1337,29 @@ const formData = ref<ModelFormData>({
   appSecret: '',
 })
 
+// Stored credentials belong to the scheme, host and port they were saved for
+// (ServerURL in internal/models/runtime/connection.go).
+const serverChanged = computed(() => {
+  const saved = props.modelData
+  if (!saved || formData.value.source !== 'remote') return false
+  const providers = [formData.value.provider, saved.provider]
+  if (activeModelType.value === 'rerank' && providers.includes('lkeap')) {
+    // LKEAP rerank calls a fixed host whatever the base URL says.
+    return providers[0] !== providers[1]
+  }
+  try {
+    const target = new URL(formData.value.baseUrl || '').origin
+    return !saved.baseUrl || target !== new URL(saved.baseUrl).origin
+  } catch {
+    return false // an unfinished URL can be neither saved nor tested
+  }
+})
+watch(serverChanged, (changed) => {
+  // The card is back, and it owns the credentials. Keep a typed key while the
+  // URL is only being retyped.
+  if (!changed && isEdit.value && URL.canParse(formData.value.baseUrl || '')) Object.assign(formData.value, { apiKey: '', appSecret: '' })
+})
+
 const rules = computed<FormRules<ModelFormData>>(() => ({
   modelName: [
     { required: true, message: t('model.editor.validation.modelNameRequired') },
@@ -2049,7 +2076,7 @@ const handleConfirm = async () => {
           return
         }
       }
-      if (!isEdit.value && secretExtraField.value?.required && !(formData.value.appSecret || '').trim()) {
+      if ((!isEdit.value || serverChanged.value) && secretExtraField.value?.required && !(formData.value.appSecret || '').trim()) {
         MessagePlugin.warning(t('model.editor.validation.extraFieldRequired', { name: extraFieldDisplayLabel(secretExtraField.value) }))
         return
       }

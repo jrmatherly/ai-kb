@@ -19,6 +19,9 @@ type fakeUpdateSvc struct {
 	cur    *sdk.Model
 	gotReq *sdk.UpdateModelRequest
 	gotID  string
+	gotKey string
+	// dropsKey answers the update as the server does after a server change.
+	dropsKey bool
 }
 
 func (f *fakeUpdateSvc) GetModel(_ context.Context, _ string) (*sdk.Model, error) {
@@ -28,14 +31,25 @@ func (f *fakeUpdateSvc) GetModel(_ context.Context, _ string) (*sdk.Model, error
 func (f *fakeUpdateSvc) UpdateModel(_ context.Context, id string, req *sdk.UpdateModelRequest) (*sdk.Model, error) {
 	f.gotID = id
 	f.gotReq = req
-	return &sdk.Model{ID: id, Name: req.Name, DisplayName: req.DisplayName, Parameters: req.Parameters, IsDefault: req.IsDefault}, nil
+	return &sdk.Model{
+		ID: id, Name: req.Name, DisplayName: req.DisplayName, Parameters: req.Parameters, IsDefault: req.IsDefault,
+		Credentials: map[string]sdk.ModelCredentialStatus{"api_key": {Configured: !f.dropsKey}},
+	}, nil
+}
+
+func (f *fakeUpdateSvc) UpdateModelCredentials(
+	_ context.Context, _ string, req *sdk.UpdateModelCredentialsRequest,
+) error {
+	f.gotKey = req.APIKey
+	return nil
 }
 
 func baseModel() *sdk.Model {
 	return &sdk.Model{
 		ID: "mdl_x", Name: "keep-name", DisplayName: "old", Description: "olddesc",
-		Parameters: sdk.ModelParameters{"base_url": "http://old", "api_key": "SECRET-OLD", "provider": "generic"},
-		IsDefault:  false,
+		Parameters:  sdk.ModelParameters{"base_url": "http://old", "provider": "generic"},
+		Credentials: map[string]sdk.ModelCredentialStatus{"api_key": {Configured: true}, "app_secret": {}},
+		IsDefault:   false,
 	}
 }
 
@@ -53,14 +67,14 @@ func TestModelUpdate_SurgicalOverlay(t *testing.T) {
 	assert.Equal(t, "keep-name", svc.gotReq.Name, "untouched name round-trips")
 	assert.Equal(t, "olddesc", svc.gotReq.Description, "untouched description round-trips")
 	assert.Equal(t, "http://old", svc.gotReq.Parameters["base_url"], "untouched params round-trip")
-	assert.Equal(t, "SECRET-OLD", svc.gotReq.Parameters["api_key"], "existing key preserved when not rotating")
+	assert.Empty(t, svc.gotKey, "no key is sent when not rotating")
 }
 
-// TestModelUpdate_RotateKeyAndBaseURL: --api-key-stdin + --base-url overlay the
-// parameters map; the new key comes from stdin, never argv.
+// TestModelUpdate_RotateKeyAndBaseURL: the update ignores an api_key in its
+// parameters, so the key from stdin goes to the credentials route.
 func TestModelUpdate_RotateKeyAndBaseURL(t *testing.T) {
-	_, _ = iostreams.SetForTest(t)
-	svc := &fakeUpdateSvc{cur: baseModel()}
+	out, errOut := iostreams.SetForTest(t)
+	svc := &fakeUpdateSvc{cur: baseModel(), dropsKey: true}
 	opts := &UpdateOptions{
 		BaseURL: "http://new", APIKeyStdin: true,
 		StdinReader: strings.NewReader("NEW-KEY\n"),
@@ -68,7 +82,29 @@ func TestModelUpdate_RotateKeyAndBaseURL(t *testing.T) {
 	}
 	require.NoError(t, runUpdate(context.Background(), opts, &cmdutil.FormatOptions{Mode: cmdutil.FormatJSON}, svc, "mdl_x", nil))
 	assert.Equal(t, "http://new", svc.gotReq.Parameters["base_url"])
-	assert.Equal(t, "NEW-KEY", svc.gotReq.Parameters["api_key"], "rotated key read from stdin")
+	assert.Equal(t, "NEW-KEY", svc.gotKey, "rotated key read from stdin")
+	assert.NotContains(t, svc.gotReq.Parameters, "api_key")
+	assert.Contains(t, out.String(), `"api_key":{"configured":true}`)
+	assert.Empty(t, errOut.String())
+}
+
+// TestModelUpdate_WarnsWhenKeyIsRemoved: moving to another server without a
+// new key leaves the model without one.
+func TestModelUpdate_WarnsWhenKeyIsRemoved(t *testing.T) {
+	_, errOut := iostreams.SetForTest(t)
+	svc := &fakeUpdateSvc{cur: baseModel(), dropsKey: true}
+	opts := &UpdateOptions{BaseURL: "http://new", flags: modelUpdateFlags{baseURL: true}}
+	require.NoError(t, runUpdate(context.Background(), opts, &cmdutil.FormatOptions{}, svc, "mdl_x", nil))
+	assert.Contains(t, errOut.String(), "stored api_key belongs to the old server")
+	assert.NotContains(t, errOut.String(), "app_secret")
+
+	// A new API key does not replace the second secret some providers need.
+	_, errOut = iostreams.SetForTest(t)
+	svc.cur.Credentials["app_secret"] = sdk.ModelCredentialStatus{Configured: true}
+	opts.APIKeyStdin, opts.StdinReader = true, strings.NewReader("NEW-KEY")
+	require.NoError(t, runUpdate(context.Background(), opts, &cmdutil.FormatOptions{}, svc, "mdl_x", nil))
+	assert.NotContains(t, errOut.String(), "api_key")
+	assert.Contains(t, errOut.String(), "stored app_secret belongs to the old server")
 }
 
 // TestModelUpdate_RequiresAtLeastOneFlag: a bare `model update <id>` is rejected

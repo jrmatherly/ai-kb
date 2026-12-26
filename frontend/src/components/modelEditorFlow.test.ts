@@ -322,6 +322,45 @@ test('editing keeps the saved-key fallback and invalidates results after credent
   } finally { f.close() }
 })
 
+test('moving a saved model to another server asks for that server\'s credentials', async () => {
+  const f = await fixture({ edit: true })
+  try {
+    for (const [baseUrl, changed] of [
+      ['https://EXAMPLE.com:443/v2', false], ['https://', false], ['http://example.com/v1', true],
+      ['https://other.example/v1', true],
+    ] as const) {
+      f.vm.formData.baseUrl = baseUrl
+      assert.equal(f.vm.serverChanged, changed, baseUrl)
+    }
+    f.vm.formData.apiKey = 'new-key'
+    await f.vm.checkRemoteAPI()
+    assert.equal(f.requests[0].apiKey, 'new-key')
+    f.props.modelData.baseUrl = ''
+    assert.equal(f.vm.serverChanged, true, 'a row without a URL used the vendor default')
+    f.props.modelData.baseUrl = 'https://example.com/v1'
+    f.props.modelType = 'rerank'
+    f.vm.formData.provider = 'lkeap'
+    f.vm.formData.baseUrl = 'https://example.com/v1'
+    await nextTick()
+    assert.equal(f.vm.serverChanged, true, 'LKEAP rerank calls its own host')
+    f.props.modelData.provider = 'lkeap'
+    f.vm.formData.baseUrl = 'https://other.example/v1'
+    assert.equal(f.vm.serverChanged, false)
+    f.props.modelData.provider = f.vm.formData.provider = 'generic'
+    f.vm.formData.apiKey = 'new-key'
+    f.vm.formData.baseUrl = 'https://other.example'
+    await nextTick()
+    f.vm.formData.baseUrl = 'https://'
+    await nextTick()
+    assert.equal(f.vm.formData.apiKey, 'new-key', 'retyping the URL keeps the key')
+    f.vm.formData.baseUrl = 'https://other.example'
+    await nextTick()
+    f.vm.formData.baseUrl = 'https://example.com/v1'
+    await nextTick()
+    assert.equal(f.vm.formData.apiKey, '', 'a key typed for the other server must not be sent to this one')
+  } finally { f.close() }
+})
+
 test('long backend errors remain complete inline without duplicate error toasts', async () => {
   const message = 'Upstream rejected request\n' + 'diagnostic '.repeat(1000)
   for (const rejects of [false, true]) {
@@ -868,6 +907,34 @@ test('parent save serializes extra_config, spec.compat and max_output_tokens fro
   }), /compat\.invalid/)
 })
 
+test('parent save stores a key typed for a new server after the update', async () => {
+  const calls: any[] = []
+  const warnings: string[] = []
+  let storeFails = false, loads = 0
+  const save = runInNewContext(saveScript + '\nhandleModelSave', {
+    URL, console: { error() {} }, currentModelType: { value: 'chat' },
+    editingModel: { value: { id: 'saved-model', credentials: { api_key: { configured: true } } } },
+    getModelType: () => 'KnowledgeQA', t: (key: string) => key,
+    updateModelAPI: async (_id: string, data: any) => {
+      calls.push(['update', data.parameters.api_key])
+      return { credentials: { api_key: { configured: false } } }
+    },
+    putModelCredentials: async (id: string, body: any) => { if (storeFails) throw new Error('down'); calls.push(['credentials', id, plain(body)]) },
+    MessagePlugin: { success() {}, error() {}, warning: (text: string) => warnings.push(text) },
+    loadModels: async () => { loads++ },
+  })
+  const model = { modelName: 'm', source: 'remote', baseUrl: 'https://other.example/v1' }
+  await save({ ...model, apiKey: ' new-key ' })
+  assert.deepEqual(calls, [['update', undefined], ['credentials', 'saved-model', { api_key: 'new-key' }]])
+  assert.deepEqual(warnings, [])
+  await save(model)
+  assert.equal(calls.length, 3)
+  storeFails = true
+  await assert.rejects(save({ ...model, apiKey: 'new-key' }), /keyNotStored/)
+  assert.equal(loads, 3, 'the list shows the moved model')
+  assert.deepEqual(warnings, ['modelSettings.toasts.keyRemoved'])
+})
+
 // PUT /models/:id restores the stored extra_config when the field is absent
 // (internal/handler/model.go), so clearing the last key has to be sent as {}.
 test('parent save sends an empty extra_config so cleared vendor fields really clear', async () => {
@@ -878,7 +945,7 @@ test('parent save sends an empty extra_config so cleared vendor fields really cl
     currentModelType: { value: 'chat' }, editingModel: { value: { id: 'saved-model' } },
     getModelType: () => 'KnowledgeQA', t: (key: string) => key,
     createModel: async (data: any) => { creates.push(data) },
-    updateModelAPI: async (_id: string, data: any) => { updates.push(data) },
+    updateModelAPI: async (_id: string, data: any) => { updates.push(data); return {} },
     MessagePlugin: { success() {}, error() {}, warning() {} }, loadModels: async () => {},
   })
   await save({

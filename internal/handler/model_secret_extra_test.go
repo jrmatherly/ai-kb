@@ -68,7 +68,6 @@ func storedSecretExtraModel() *types.Model {
 		Source: types.ModelSourceRemote,
 		Parameters: types.ModelParameters{
 			Provider: secretExtraProvider,
-			BaseURL:  "https://rerank.example/v1",
 			APIKey:   "AKID-public-id",
 			ExtraConfig: map[string]string{
 				"secret_key": "cam-secret-stored",
@@ -92,7 +91,7 @@ func putModelAs(t *testing.T, provider string, extraConfig map[string]string) (*
 		Name:   "rerank-v1",
 		Type:   types.ModelTypeRerank,
 		Source: types.ModelSourceRemote,
-		Parameters: types.ModelParameters{
+		Parameters: &types.ModelParameters{
 			Provider:    provider,
 			ExtraConfig: extraConfig,
 		},
@@ -191,6 +190,7 @@ func TestUpdateModel_KeepsSecretExtraWhenRequestNamesNoProvider(t *testing.T) {
 func TestFillSecretsFromStoredModel_FillsRedactedSecretExtra(t *testing.T) {
 	registerSecretExtraVendor(t)
 	stored := storedSecretExtraModel()
+	stored.Parameters.BaseURL = "https://rerank.example/v1"
 	h := &InitializationHandler{
 		modelService: &stubFillSecretsModelService{
 			getModelByID: func(context.Context, string) (*types.Model, error) { return stored, nil },
@@ -217,6 +217,7 @@ func TestFillSecretsFromStoredModel_FillsRedactedSecretExtra(t *testing.T) {
 func TestFillSecretsFromStoredModel_SkipsSecretExtraOfAnotherVendor(t *testing.T) {
 	registerSecretExtraVendor(t)
 	stored := storedSecretExtraModel()
+	stored.Parameters.BaseURL = "https://rerank.example/v1"
 	h := &InitializationHandler{
 		modelService: &stubFillSecretsModelService{
 			getModelByID: func(context.Context, string) (*types.Model, error) { return stored, nil },
