@@ -185,9 +185,19 @@ func (s *DataSourceService) UpdateDataSource(
 	if ds.TenantID != existing.TenantID {
 		return nil, datasource.ErrDataSourceInvalid
 	}
+	// Another connector could read the stored credentials and send them to a
+	// server named in its settings.
+	if ds.Type == "" {
+		ds.Type = existing.Type
+	}
+	if ds.Type != existing.Type {
+		return nil, apperrors.NewBadRequestError("changing the data source type is not allowed")
+	}
 	if err := datasource.ValidateSyncSchedule(ds.SyncSchedule); err != nil {
 		return nil, err
 	}
+
+	changedFields := []string{"settings"}
 
 	// Credentials NEVER flow through this endpoint - they live behind the
 	// /credentials subresource. Force-preserve the stored credentials map
@@ -205,10 +215,13 @@ func (s *DataSourceService) UpdateDataSource(
 					secutils.SanitizeForLog(ds.ID))
 			}
 			merged := *incomingCfg
+			merged.Credentials = nil
 			if existingCfg != nil {
-				merged.Credentials = existingCfg.Credentials
-			} else {
-				merged.Credentials = nil
+				if existingCfg.CredentialsLeaveServer(merged, ds.Type) {
+					changedFields = append(changedFields, "credentials")
+				} else {
+					merged.Credentials = existingCfg.Credentials
+				}
 			}
 			merged.StripNonSecretCredentials(ds.Type)
 			if blob, err := merged.ToJSON(); err == nil {
@@ -228,7 +241,7 @@ func (s *DataSourceService) UpdateDataSource(
 		configActuallyChanged = !reflect.DeepEqual(*mergedCfg, *existingParsedCfg)
 	}
 	hasCreds := mergedCfg != nil && mergedCfg.HasConfiguredCredentials(ds.Type)
-	if hasCreds && (ds.Type != existing.Type || configActuallyChanged) {
+	if hasCreds && configActuallyChanged {
 		if err := s.validateDataSourceConfig(ctx, ds); err != nil {
 			return nil, err
 		}
@@ -247,7 +260,7 @@ func (s *DataSourceService) UpdateDataSource(
 	logger.Infof(ctx, "data source updated: id=%s", ds.ID)
 	recordKBActivity(ctx, s.audit, ds.TenantID, ds.KnowledgeBaseID, types.AuditActionDataSourceUpdated,
 		"data_source", ds.ID, types.AuditOutcomeSuccess,
-		map[string]any{"name": ds.Name, "type": ds.Type, "changed_fields": []string{"settings"}})
+		map[string]any{"name": ds.Name, "type": ds.Type, "changed_fields": changedFields})
 	return ds, nil
 }
 

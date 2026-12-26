@@ -398,9 +398,10 @@ if key := utils.GetAESKey(); key != nil && len(out.Credentials) > 0 {
 
 - `PUT /api/v1/datasource/:id/credentials` replaces the credential map as a whole, then immediately calls the connector's `Validate` for an online check (invalid credentials return an error right away)
 - `DELETE /api/v1/datasource/:id/credentials/credentials` clears the whole map
+- An ordinary `PUT /datasource/:id` clears the map when it would send the credentials to another scheme, host or port (`CredentialsLeaveServer` in `internal/types/datasource.go`): a new Notion `settings.base_url`, an RSS feed on a server the data source did not use yet, or a new Confluence `settings.base_url` when the credentials hold no `base_url`. The other connectors use a fixed host or read `base_url` from the credentials
 - Responses **never return ciphertext or plaintext**, only `{"credentials": {"configured": true/false}}`; the list and detail endpoints serialize through `dto.NewDataSourceResponse`, which strips `Credentials` by construction
 
-The ordinary update endpoint `UpdateDataSource` (`datasource_service.go`) **always keeps the stored credentials**: credentials in the request body are ignored with a warning in the log. `StripNonSecretCredentials` also removes non-secret fields that were put into credentials by mistake (currently only RSS `feed_urls`, which belongs in `Settings`).
+The ordinary update endpoint `UpdateDataSource` (`datasource_service.go`) never takes credentials from the request body (they are ignored with a warning in the log). It keeps the stored ones unless the new settings would send them to another server, and it refuses a change of `type` (400). `StripNonSecretCredentials` also removes non-secret fields that were put into credentials by mistake (currently only RSS `feed_urls`, which belongs in `Settings`).
 
 ### Security limits (internal/datasource/httpclient.go and errors.go)
 

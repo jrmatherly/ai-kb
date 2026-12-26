@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"log"
 	"path"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/jrmatherly/ai-kb/internal/utils"
@@ -268,6 +270,59 @@ func (d DataSourceConfig) HasConfiguredCredentials(connectorType string) bool {
 	default:
 		return len(d.Credentials) > 0
 	}
+}
+
+// credentialServers lists the addresses in this config that receive the stored
+// credentials and can be edited without them. The other connectors call a fixed
+// host or read base_url from the credentials themselves.
+func (c *DataSourceConfig) credentialServers(connectorType string) []string {
+	value := func(values map[string]interface{}, key string) string {
+		s, _ := values[key].(string)
+		return strings.TrimSpace(s)
+	}
+	switch connectorType {
+	case ConnectorTypeRSS:
+		feeds := value(c.Settings, "feed_urls")
+		if feeds == "" {
+			feeds = value(c.Credentials, "feed_urls") // older rows
+		}
+		servers := strings.FieldsFunc(feeds, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+		return append(servers, c.ResourceIDs...) // a sync fetches the selected feeds by these
+	case ConnectorTypeNotion:
+		return []string{value(c.Settings, "base_url")}
+	case ConnectorTypeConfluence:
+		if base := value(c.Credentials, "base_url"); base != "" {
+			return []string{base}
+		}
+		return []string{value(c.Settings, "base_url")}
+	default:
+		return nil
+	}
+}
+
+// CredentialsLeaveServer reports whether next would send the credentials stored
+// in c to a scheme, host or port they do not go to today.
+func (c *DataSourceConfig) CredentialsLeaveServer(next DataSourceConfig, connectorType string) bool {
+	if !c.HasConfiguredCredentials(connectorType) {
+		return false
+	}
+	// Confluence reads an address without a scheme as https; the others refuse it.
+	withScheme := func(address string) string {
+		if address != "" && !strings.Contains(address, "://") {
+			return "https://" + address
+		}
+		return address
+	}
+	next.Credentials = c.Credentials
+	current := c.credentialServers(connectorType)
+	for _, address := range next.credentialServers(connectorType) {
+		if !slices.ContainsFunc(current, func(old string) bool {
+			return old == address || utils.SameHTTPOrigin(withScheme(old), withScheme(address))
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // StripNonSecretCredentials removes non-secret values mistakenly stored in the
