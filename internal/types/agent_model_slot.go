@@ -58,3 +58,17 @@ func DeclaredDefaultModelID(models []*Model, modelType ModelType) string {
 	}
 	return builtin
 }
+
+// DefaultOrFirstModelID returns DeclaredDefaultModelID, else the first active
+// model of modelType, else "". It is for one-off jobs that any model can do.
+func DefaultOrFirstModelID(models []*Model, modelType ModelType) string {
+	if id := DeclaredDefaultModelID(models, modelType); id != "" {
+		return id
+	}
+	for _, m := range models {
+		if m != nil && m.Type == modelType && m.Status == ModelStatusActive {
+			return m.ID
+		}
+	}
+	return ""
+}

@@ -5874,6 +5874,11 @@ definitions:
         type: string
       display_name:
         type: string
+      is_default:
+        description: |-
+          IsDefault makes this the workspace's default model of its type and
+          unsets the previous one, for a local model once it has downloaded.
+        type: boolean
       name:
         type: string
       parameters:
@@ -6179,8 +6184,8 @@ definitions:
             type: array
           strategy:
             description: |-
-              Strategy / TokenLimit / Languages use pointer types so the
-              handler can distinguish "field absent in payload" (no change)
+              The pointer types (and a nil ParserEngineRules) let the
+              handler distinguish "field absent in payload" (no change)
               from "field present with empty/zero value" (clear / disable).
               Without that distinction, users could set strategy="auto" once
               but never reset it back to legacy / unset.
@@ -6856,6 +6861,12 @@ definitions:
         type: string
       display_name:
         type: string
+      is_default:
+        description: |-
+          IsDefault makes this the default model of its type and unsets the
+          previous one, or unsets it. Omitted means unchanged, unless the type
+          changes, which unsets it.
+        type: boolean
       name:
         type: string
       parameters:

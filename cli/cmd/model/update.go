@@ -77,9 +77,29 @@ Reversible write: without -y/--yes in a non-TTY / JSON context it exits 10
 			if err != nil {
 				return err
 			}
+			// The server ignores secrets in an update and still answers success.
+			for _, name := range []string{"api_key", "app_secret"} {
+				if _, ok := params[name]; ok {
+					return &cmdutil.Error{
+						Code:    cmdutil.CodeInputInvalidArgument,
+						Message: "model update cannot set " + name + " with --param",
+						Hint: "pipe an API key to --api-key-stdin, or send either secret with " +
+							"`aikb api -X PUT /api/v1/models/" + id + "/credentials`",
+					}
+				}
+			}
+			plan := map[string]any{"model": id, "rotate_api_key": opts.APIKeyStdin, "param_count": len(params)}
+			if opts.flags.displayName {
+				plan["display_name"] = opts.DisplayName
+			}
+			if opts.flags.baseURL {
+				plan["base_url"] = opts.BaseURL
+			}
+			if opts.flags.def {
+				plan["default"] = opts.Default
+			}
 			if handled, err := cmdutil.HandleDryRun(c, opts.DryRun, cmdutil.DryRunPlan{
-				Action: "model.update",
-				Args:   map[string]any{"model": id, "display_name": opts.DisplayName, "base_url": opts.BaseURL, "default": opts.Default, "rotate_api_key": opts.APIKeyStdin, "param_count": len(params)},
+				Action: "model.update", Args: plan,
 			}); handled {
 				return err
 			}
@@ -107,7 +127,8 @@ Reversible write: without -y/--yes in a non-TTY / JSON context it exits 10
 		"(another scheme, host or port removes the stored API key; add --api-key-stdin)")
 	cmd.Flags().BoolVar(&opts.APIKeyStdin, "api-key-stdin", false, "Rotate the provider API key, read from stdin (kept out of argv / history)")
 	cmd.Flags().StringArrayVar(&opts.Params, "param", nil, "Set an extra provider parameter as key=value, repeatable (value parsed as JSON)")
-	cmd.Flags().BoolVar(&opts.Default, "default", false, "Mark this the default model for its type (--default=false to unset)")
+	cmd.Flags().BoolVar(&opts.Default, "default", false, "Make this the default model for its type, "+
+		"replacing the current one (--default=false to unset)")
 	cmdutil.AddFormatFlag(cmd, modelListFields...)
 	cmdutil.AddDryRunFlag(cmd, &opts.DryRun)
 	cmdutil.SetWriteRisk(cmd, "model.update")
@@ -169,7 +190,6 @@ func runUpdate(ctx context.Context, opts *UpdateOptions, fopts *cmdutil.FormatOp
 		DisplayName: cur.DisplayName,
 		Description: cur.Description,
 		Parameters:  merged,
-		IsDefault:   cur.IsDefault,
 	}
 	if opts.flags.displayName {
 		req.DisplayName = opts.DisplayName
@@ -178,7 +198,7 @@ func runUpdate(ctx context.Context, opts *UpdateOptions, fopts *cmdutil.FormatOp
 		req.Description = opts.Description
 	}
 	if opts.flags.def {
-		req.IsDefault = opts.Default
+		req.IsDefault = &opts.Default
 	}
 
 	updated, err := svc.UpdateModel(ctx, id, req)

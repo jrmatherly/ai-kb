@@ -328,10 +328,10 @@ The server resolves invitation candidates only by **full workspace ID**, never b
 
 | Method | Description |
 | --- | --- |
-| `GetInitializationConfig` / `InitializeByKB` / `UpdateKBConfig` / `SetKBModelConfig` | Knowledge base initialization and model configuration |
+| `GetInitializationConfig` / `InitializeByKB` / `SetKBModelConfig` | Knowledge base initialization and model configuration. `InitializeByKB` describes the models by name and connection, and changes models that the knowledge base already has in place; `SetKBModelConfig` binds registered models by ID |
 | `CheckOllamaStatus` / `ListOllamaModels` / `CheckOllamaModels` | Ollama status and model detection |
 | `DownloadOllamaModel` / `GetOllamaDownloadProgress` / `ListOllamaDownloadTasks` | Ollama model download tasks |
-| `CheckRemoteModel` / `TestEmbeddingModel` / `CheckRerankModel` / `TestMultimodalFunction` | Connectivity checks for remote LLM, embedding, rerank and multimodal models |
+| `CheckRemoteModel` / `TestEmbeddingModel` / `CheckRerankModel` / `TestMultimodalFunction` | Connectivity checks for remote LLM, embedding, rerank and multimodal models. `ModelCheckResult.Success` says whether the model answered |
 | `ExtractTextRelations` | Text relation extraction test |
 
 ### System: `client/system.go`

@@ -143,6 +143,8 @@ func runConfigSet(ctx context.Context, opts *ConfigSetOptions, fopts *cmdutil.Fo
 	result, err := svc.GetInitializationConfig(ctx, kbID)
 	if err != nil || result == nil {
 		// The write succeeded; surface what we applied if the read-back failed.
+		_, _ = fmt.Fprintf(iostreams.IO.Err, "! The models were set, but reading the configuration back failed (%v). "+
+			"Only the models below are certain.\n", err)
 		result = &sdk.KBModelConfigView{
 			RetrievalReady: opts.EmbeddingModel != "",
 			Embedding:      sdk.ModelSlotView{Configured: opts.EmbeddingModel != "", ModelName: opts.EmbeddingModel},
