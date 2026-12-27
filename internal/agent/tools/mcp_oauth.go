@@ -11,6 +11,7 @@ import (
 	"github.com/jrmatherly/ai-kb/internal/event"
 	"github.com/jrmatherly/ai-kb/internal/mcp"
 	"github.com/jrmatherly/ai-kb/internal/types"
+	"github.com/jrmatherly/ai-kb/internal/utils"
 	mcpclient "github.com/mark3labs/mcp-go/client"
 )
 
@@ -261,5 +262,5 @@ func isAuthorizationRequired(err error) bool {
 	msg := err.Error()
 	return strings.Contains(msg, "authorization required") ||
 		strings.Contains(msg, "no valid token") ||
-		strings.Contains(msg, "401")
+		utils.MentionsStatus(msg, "401")
 }

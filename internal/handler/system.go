@@ -1055,14 +1055,14 @@ func (h *SystemHandler) checkCOS(c *gin.Context, ctx context.Context, cfg *types
 	if err != nil {
 		logger.Errorf(ctx, "Storage check: COS connectivity failed, bucket: %s, error: %v", cfg.BucketName, err)
 		errMsg := err.Error()
-		if strings.Contains(errMsg, "403") {
+		if secutils.MentionsStatus(errMsg, "403") {
 			c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{
 				OK:      false,
 				Message: "Authentication failed: check the Secret ID and Secret Key",
 			}})
 			return
 		}
-		if strings.Contains(errMsg, "404") || strings.Contains(errMsg, "NoSuchBucket") {
+		if secutils.MentionsStatus(errMsg, "404") || strings.Contains(errMsg, "NoSuchBucket") {
 			c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{
 				OK:      false,
 				Message: fmt.Sprintf("Bucket '%s' does not exist: check the name and region", cfg.BucketName),
@@ -1101,14 +1101,14 @@ func (h *SystemHandler) checkTOS(c *gin.Context, ctx context.Context, cfg *types
 	if err != nil {
 		logger.Errorf(ctx, "Storage check: TOS connectivity failed, bucket: %s, error: %v", cfg.BucketName, err)
 		errMsg := err.Error()
-		if strings.Contains(errMsg, "403") {
+		if secutils.MentionsStatus(errMsg, "403") {
 			c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{
 				OK:      false,
 				Message: "Authentication failed: check the Access Key and Secret Key",
 			}})
 			return
 		}
-		if strings.Contains(errMsg, "404") {
+		if secutils.MentionsStatus(errMsg, "404") {
 			c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{
 				OK:      false,
 				Message: fmt.Sprintf("Bucket '%s' does not exist: check the name and region", cfg.BucketName),
@@ -1156,14 +1156,14 @@ func (h *SystemHandler) checkS3(c *gin.Context, ctx context.Context, cfg *types.
 	if err != nil {
 		logger.Errorf(ctx, "Storage check: S3 connectivity failed, bucket: %s, error: %v", cfg.BucketName, err)
 		errMsg := err.Error()
-		if strings.Contains(errMsg, "403") {
+		if secutils.MentionsStatus(errMsg, "403") {
 			c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{
 				OK:      false,
 				Message: "Authentication failed: check the static keys or the AWS IAM role / credential chain",
 			}})
 			return
 		}
-		if strings.Contains(errMsg, "404") || strings.Contains(errMsg, "NotFound") {
+		if secutils.MentionsStatus(errMsg, "404") || strings.Contains(errMsg, "NotFound") {
 			c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{
 				OK:      false,
 				Message: fmt.Sprintf("Bucket '%s' does not exist: check the name and region", cfg.BucketName),
@@ -1219,7 +1219,7 @@ func (h *SystemHandler) checkOSS(c *gin.Context, ctx context.Context, cfg *types
 	err := file.CheckOssConnectivity(ctx, endpoint, cfg.Region, accessKey, secretKey, cfg.BucketName)
 	if err != nil {
 		errMsg := err.Error()
-		if strings.Contains(errMsg, "403") || strings.Contains(errMsg, "AccessDenied") {
+		if secutils.MentionsStatus(errMsg, "403") || strings.Contains(errMsg, "AccessDenied") {
 			logger.Errorf(ctx, "Storage check: OSS auth failed, endpoint: %s, bucket: %s", endpoint, cfg.BucketName)
 			c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{
 				OK:      false,
@@ -1227,7 +1227,7 @@ func (h *SystemHandler) checkOSS(c *gin.Context, ctx context.Context, cfg *types
 			}})
 			return
 		}
-		if strings.Contains(errMsg, "404") || strings.Contains(errMsg, "NoSuchBucket") {
+		if secutils.MentionsStatus(errMsg, "404") || strings.Contains(errMsg, "NoSuchBucket") {
 			logger.Errorf(ctx, "Storage check: OSS bucket not found, bucket: %s", cfg.BucketName)
 			c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{
 				OK:      false,
@@ -1274,14 +1274,14 @@ func (h *SystemHandler) checkKS3(c *gin.Context, ctx context.Context, cfg *types
 	if err != nil {
 		logger.Errorf(ctx, "Storage check: KS3 connectivity failed, bucket: %s, error: %v", cfg.BucketName, err)
 		errMsg := err.Error()
-		if strings.Contains(errMsg, "403") || strings.Contains(errMsg, "AccessDenied") {
+		if secutils.MentionsStatus(errMsg, "403") || strings.Contains(errMsg, "AccessDenied") {
 			c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{
 				OK:      false,
 				Message: "Authentication failed: check the Access Key and Secret Key",
 			}})
 			return
 		}
-		if strings.Contains(errMsg, "404") || strings.Contains(errMsg, "NoSuchBucket") {
+		if secutils.MentionsStatus(errMsg, "404") || strings.Contains(errMsg, "NoSuchBucket") {
 			c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{
 				OK:      false,
 				Message: fmt.Sprintf("Bucket '%s' does not exist: check the name and region", cfg.BucketName),
@@ -1338,14 +1338,14 @@ func (h *SystemHandler) checkOBS(c *gin.Context, ctx context.Context, cfg *types
 	if err != nil {
 		logger.Errorf(ctx, "Storage check: OBS connectivity failed, bucket: %s, error: %v", cfg.BucketName, err)
 		errMsg := err.Error()
-		if strings.Contains(errMsg, "403") || strings.Contains(errMsg, "AccessDenied") {
+		if secutils.MentionsStatus(errMsg, "403") || strings.Contains(errMsg, "AccessDenied") {
 			c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{
 				OK:      false,
 				Message: "Authentication failed: check the Access Key and Secret Key",
 			}})
 			return
 		}
-		if strings.Contains(errMsg, "404") || strings.Contains(errMsg, "NoSuchBucket") {
+		if secutils.MentionsStatus(errMsg, "404") || strings.Contains(errMsg, "NoSuchBucket") {
 			c.JSON(200, gin.H{"code": 0, "data": StorageCheckResponse{
 				OK:      false,
 				Message: fmt.Sprintf("Bucket '%s' does not exist: check the name and region", cfg.BucketName),

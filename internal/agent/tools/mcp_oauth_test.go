@@ -150,3 +150,13 @@ func TestTemporaryRefreshFailureDoesNotAskForAuthorization(t *testing.T) {
 	require.False(t, isAuthorizationRequired(fmt.Errorf("connect: %w", temporary)))
 	require.True(t, isAuthorizationRequired(errors.New("status 401: authorization required")))
 }
+
+func TestUnreachableServerDoesNotAskForAuthorization(t *testing.T) {
+	down := errors.New(`failed to send request: Post "http://10.0.0.5:40111": connect: connection refused`)
+	if isAuthorizationRequired(down) {
+		t.Fatal("port 40111 is not a 401")
+	}
+	if !isAuthorizationRequired(errors.New("request failed with status 401")) {
+		t.Fatal("a 401 needs authorization")
+	}
+}

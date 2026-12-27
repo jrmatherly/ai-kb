@@ -23,11 +23,11 @@ func SanitizeStorageConnectivityError(err error) string {
 		return "No route to the target address; check the network configuration"
 	case strings.Contains(msg, "i/o timeout") || strings.Contains(msg, "deadline exceeded") || strings.Contains(msg, "context deadline"):
 		return "Connection timed out; check the network or the service status"
-	case strings.Contains(msg, "403") || strings.Contains(msg, "AccessDenied") || strings.Contains(msg, "access denied"):
+	case MentionsStatus(msg, "403") || strings.Contains(msg, "AccessDenied") || strings.Contains(msg, "access denied"):
 		return "Authentication failed; check that the access credentials are correct"
 	case strings.Contains(msg, "certificate") || strings.Contains(msg, "tls") || strings.Contains(msg, "x509"):
 		return "TLS/SSL certificate error; check the SSL configuration"
-	case strings.Contains(msg, "404") || strings.Contains(msg, "NoSuchBucket"):
+	case MentionsStatus(msg, "404") || strings.Contains(msg, "NoSuchBucket"):
 		return "Bucket does not exist; check the name and region"
 	default:
 		return "Connection failed; check that the configuration is correct"
