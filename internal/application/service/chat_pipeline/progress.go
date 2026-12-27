@@ -2,6 +2,7 @@ package chatpipeline
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -279,7 +280,7 @@ func ReportUnreadImages(
 // has reported needs no second step.
 func ReportUnreadLooseImages(ctx context.Context, cm *types.ChatManage) {
 	if cm.ChatModelSupportsVision || cm.VLMModelID == "" || cm.ImageDescription != "" ||
-		!hasLooseImages(cm.Images, cm.Attachments) ||
+		len(LooseImages(cm.Images, cm.Attachments)) == 0 ||
 		slices.ContainsFunc(cm.Attachments, func(att types.MessageAttachment) bool { return att.ImagesUnread }) {
 		return
 	}
@@ -294,7 +295,7 @@ func WatchRefusedImages(
 	ctx context.Context, bus types.EventBusInterface, sessionID string,
 	images []string, attachments types.MessageAttachments,
 ) context.Context {
-	missed := hasLooseImages(images, attachments)
+	missed := len(LooseImages(images, attachments)) > 0
 	for _, att := range attachments {
 		// ReportUnreadImages has reported one that was not sent completely.
 		reported := att.ImagesUnread && !att.ImagesAttached
@@ -312,18 +313,28 @@ func WatchRefusedImages(
 	})
 }
 
-// hasLooseImages reports whether images holds a picture that belongs to no
-// attachment: one sent inline, or from an IM channel without text that covers it.
-func hasLooseImages(images []string, attachments types.MessageAttachments) bool {
+// LooseImages returns the pictures that belong to no attachment: those sent
+// inline, or from an IM channel without text that covers them. The callers put
+// them before the pictures of attachments.
+func LooseImages(images []string, attachments types.MessageAttachments) []string {
 	loose := len(images)
 	for _, att := range attachments {
 		loose -= att.ImagesSent
 	}
-	return loose > 0
+	return images[:max(loose, 0)]
 }
 
 func emitUnreadImages(ctx context.Context, bus types.EventBusInterface, sessionID, reason string) {
+	RunImageAnalysisStep(ctx, bus, sessionID, func() error { return errors.New(reason) })
+}
+
+// RunImageAnalysisStep shows an image_analysis step while analyze runs, or only
+// runs it when bus is nil. The step fails with the error of analyze. A stopped
+// turn gets no result, so that the step does not come back from a reload as
+// failed.
+func RunImageAnalysisStep(ctx context.Context, bus types.EventBusInterface, sessionID string, analyze func() error) {
 	if bus == nil {
+		_ = analyze()
 		return
 	}
 	toolCallID := uuid.New().String()
@@ -332,14 +343,22 @@ func emitUnreadImages(ctx context.Context, bus types.EventBusInterface, sessionI
 		SessionID: sessionID,
 		Data:      event.AgentToolCallData{ToolCallID: toolCallID, ToolName: imageAnalysisTool},
 	})
+	start := time.Now()
+	result := event.AgentToolResultData{ToolCallID: toolCallID, ToolName: imageAnalysisTool}
+	err := analyze()
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
+		result.Error = err.Error()
+	} else {
+		result.Success, result.Output = true, "Image content viewed"
+	}
+	result.Duration = time.Since(start).Milliseconds()
 	_ = bus.Emit(ctx, types.Event{
 		Type:      types.EventType(event.EventAgentToolResult),
 		SessionID: sessionID,
-		Data: event.AgentToolResultData{
-			ToolCallID: toolCallID,
-			ToolName:   imageAnalysisTool,
-			Error:      reason,
-		},
+		Data:      result,
 	})
 }
 

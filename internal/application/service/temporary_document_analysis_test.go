@@ -294,7 +294,6 @@ func TestTurnReportsUnreadPicturesUnlessTheChatModelSeesThem(t *testing.T) {
 					ModelID: "m", KBSelectionMode: "none", AllowedTools: []string{tools.ToolThinking},
 				}},
 			}
-			require.Equal(t, tc.vision, svc.ChatModelReadsImages(ctx, req))
 			require.NoError(t, run(ctx, req, bus), name)
 			require.Equal(t, tc.reported, reported == 1, "%s, %+v: %d reports", name, tc, reported)
 			require.LessOrEqual(t, reported, 1)

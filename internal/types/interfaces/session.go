@@ -59,9 +59,6 @@ type SessionService interface {
 	// KnowledgeQA performs knowledge-based question answering.
 	// Events are emitted through eventBus (references, answer chunks, completion).
 	KnowledgeQA(ctx context.Context, req *types.QARequest, eventBus *event.EventBus) error
-	// ChatModelReadsImages reports whether the chat model of this request
-	// takes pictures itself.
-	ChatModelReadsImages(ctx context.Context, req *types.QARequest) bool
 	// KnowledgeQAByEvent performs knowledge-based question answering by event
 	KnowledgeQAByEvent(ctx context.Context, chatManage *types.ChatManage, eventList []types.EventType) error
 	// SearchKnowledge performs knowledge-based search, without summarization

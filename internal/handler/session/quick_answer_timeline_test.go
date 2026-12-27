@@ -212,12 +212,16 @@ func TestPicturesCountAsAttachedOnlyWhenTheAgentTakesImages(t *testing.T) {
 		reqCtx := newAttachmentReqCtx()
 		reqCtx.userMessageID = ""
 		reqCtx.attachmentIDs = []string{"a"}
+		reqCtx.assistantMessage = &types.Message{}
+		reqCtx.images = []ImageAttachment{{Data: "data:inline", URL: "local://inline.png"}}
 		reqCtx.customAgent = &types.CustomAgent{Config: types.CustomAgentConfig{ImageUploadEnabled: upload}}
 		h := &Handler{temporaryDocuments: readyPicture{}}
 		h.resolveTemporaryAttachments(&sseStreamContext{eventBus: event.NewEventBus(), asyncCtx: t.Context()}, reqCtx)
 		require.Equal(t, upload, reqCtx.attachments[0].ImagesAttached)
 		require.Equal(t, upload, reqCtx.attachments[0].ImagesSent == 1)
-		require.Equal(t, upload, len(reqCtx.images) == 1)
+		require.Equal(t, upload, len(reqCtx.images) == 2)
+		require.Equal(t, "data:inline", reqCtx.buildQARequest().ImageURLs[0],
+			"LooseImages expects it first, and describeImages as data")
 	}
 }
 

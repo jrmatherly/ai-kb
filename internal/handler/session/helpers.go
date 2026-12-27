@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -29,15 +28,11 @@ func convertImageAttachments(items []ImageAttachment) types.MessageImages {
 	return result
 }
 
-// extractImageURLsAndOCRText extracts image references and concatenated analysis text.
+// extractImageURLs extracts image references.
 // For LLM consumption it prefers the raw Data (data URI) when available so that
 // image_resolve can skip the disk round-trip; falls back to the storage URL otherwise.
-func extractImageURLsAndOCRText(images []ImageAttachment) (urls []string, ocrText string) {
-	if len(images) == 0 {
-		return nil, ""
-	}
-	urls = make([]string, 0, len(images))
-	var parts []string
+func extractImageURLs(images []ImageAttachment) []string {
+	var urls []string
 	for _, img := range images {
 		switch {
 		case img.Data != "":
@@ -45,14 +40,8 @@ func extractImageURLsAndOCRText(images []ImageAttachment) (urls []string, ocrTex
 		case img.URL != "":
 			urls = append(urls, img.URL)
 		}
-		if img.Caption != "" {
-			parts = append(parts, img.Caption)
-		}
 	}
-	if len(parts) > 0 {
-		ocrText = strings.Join(parts, "\n")
-	}
-	return
+	return urls
 }
 
 // convertMentionedItems converts MentionedItemRequest slice to types.MentionedItems

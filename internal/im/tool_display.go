@@ -276,6 +276,8 @@ func FormatIMRagPipelineLine(step IMToolStep) string {
 			return "Understanding query..."
 		}
 		return "Query understood"
+	case "image_analysis":
+		return FormatIMToolLine(step)
 	case "knowledge_search", "search_knowledge":
 		source := imRetrievalSearchSource(step)
 		if step.Pending {

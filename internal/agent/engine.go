@@ -243,7 +243,7 @@ func (e *AgentEngine) SetAppConfig(cfg *appconfig.Config) {
 // SetImageDescriber sets the VLM function for generating text descriptions of images
 // in tool results. When set, MCP tool result images are automatically analyzed and
 // their descriptions are appended to the tool message content.
-// This follows the same pattern as Handler.analyzeImageAttachments() in the handler layer.
+// This follows the same pattern as sessionService.describeImages() for the user's pictures.
 func (e *AgentEngine) SetImageDescriber(fn ImageDescriberFunc) {
 	e.imageDescriber = fn
 }
@@ -1072,7 +1072,7 @@ const toolImageAnalysisPrompt = "Describe the content of this image in detail. "
 // describeImages generates text descriptions for tool result images using the
 // configured imageDescriber (VLM). Each image is decoded from a data URI and
 // analyzed independently. Failures are logged and skipped gracefully.
-// This follows the same pattern as Handler.analyzeImageAttachments().
+// This follows the same pattern as sessionService.describeImages().
 func (e *AgentEngine) describeImages(ctx context.Context, imageDataURIs []string) []string {
 	if e.imageDescriber == nil {
 		return nil

@@ -70,6 +70,19 @@ func TestFormatIMRagPipelineLine_queryUnderstand(t *testing.T) {
 	}
 }
 
+func TestFormatIMRagPipelineLine_imageAnalysis(t *testing.T) {
+	for want, step := range map[string]IMToolStep{
+		"Viewing image content...": {Pending: true},
+		"Image content viewed":     {Success: true},
+		"Image viewing failed":     {},
+	} {
+		step.ToolName = "image_analysis"
+		if got := FormatIMRagPipelineLine(step); !strings.Contains(got, want) {
+			t.Errorf("line = %q, want %q", got, want)
+		}
+	}
+}
+
 func TestFormatIMRagPipelineLine_searchWithQuery(t *testing.T) {
 	line := FormatIMRagPipelineLine(IMToolStep{
 		ToolName:  "knowledge_search",

@@ -195,21 +195,6 @@ func (s *sessionService) resolveChatModelID(
 	return s.selectChatModelID(ctx, session, knowledgeBaseIDs, knowledgeIDs)
 }
 
-// ChatModelReadsImages reports whether the chat model of this request takes
-// pictures itself. It is false when the model cannot be resolved.
-func (s *sessionService) ChatModelReadsImages(ctx context.Context, req *types.QARequest) bool {
-	kbIDs, knowledgeIDs, err := s.resolveKnowledgeBases(ctx, req)
-	if err != nil {
-		return false
-	}
-	modelID, err := s.resolveChatModelID(ctx, req, kbIDs, knowledgeIDs)
-	if err != nil || modelID == "" {
-		return false
-	}
-	model, err := s.modelService.GetModelByID(ctx, modelID)
-	return err == nil && model != nil && model.Parameters.SupportsVision
-}
-
 // resolveRetrievalTenantID determines the tenant ID to use for retrieval scope.
 // Priority: agent's tenant > context tenant > session tenant.
 func (s *sessionService) resolveRetrievalTenantID(
