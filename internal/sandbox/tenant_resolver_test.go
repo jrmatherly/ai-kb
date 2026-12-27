@@ -159,6 +159,35 @@ func TestResolveRefusesDockerWhenDisabled(t *testing.T) {
 	require.ErrorIs(t, err, ErrDockerBackendDisabled)
 }
 
+// Turning the switch off must stop saved configs at once, so the resolver may
+// not keep an earlier answer.
+func TestResolveFollowsPrivateEndpointsSwitch(t *testing.T) {
+	ClearPrivateEndpointsOverride()
+	t.Cleanup(ClearPrivateEndpointsOverride)
+	resolver, _ := newTestResolver(t, &stubTenantConfigLoader{
+		result: ResolvedTenantSandboxConfig{
+			Config: &types.TenantSandboxConfig{
+				SandboxType:           "e2b",
+				AllowPrivateEndpoints: true,
+				E2B: &types.E2BSandboxConfig{
+					APIKey: "tenant-key", TemplateID: "tenant-template", APIURL: "http://10.0.0.5:3000",
+				},
+			},
+			Found: true,
+		},
+	})
+
+	for _, allowed := range []bool{false, true, false} {
+		SetPrivateEndpointsAllowed(allowed)
+		_, err := resolver.Resolve(context.Background(), 42, "cfg-private")
+		if allowed {
+			require.NoError(t, err)
+		} else {
+			require.ErrorIs(t, err, ErrPrivateEndpointsDisabled)
+		}
+	}
+}
+
 // The image is this backend's template. Without it there is nothing to create a
 // sandbox from, so the config must be refused up front rather than at the first
 // execution.

@@ -343,6 +343,7 @@ func TestResolveEffectiveConfigRejectsIncompleteCube(t *testing.T) {
 }
 
 func TestResolveEffectiveConfigCopiesCubeDNSServers(t *testing.T) {
+	allowPrivateEndpoints(t, "true")
 	got, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{
 		SandboxType:           "cube",
 		AllowPrivateEndpoints: true,
@@ -359,6 +360,7 @@ func TestResolveEffectiveConfigCopiesCubeDNSServers(t *testing.T) {
 }
 
 func TestResolveEffectiveConfigRejectsInvalidCubeDNS(t *testing.T) {
+	allowPrivateEndpoints(t, "true")
 	_, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{
 		SandboxType:           "cube",
 		AllowPrivateEndpoints: true,
@@ -542,6 +544,7 @@ func TestResolveEffectiveConfigKeepsDockerBridgeEgressOpen(t *testing.T) {
 }
 
 func TestResolveEffectiveConfigRejectsPlaintextDockerTCP(t *testing.T) {
+	allowPrivateEndpoints(t, "true")
 	_, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{
 		SandboxType:           "docker",
 		AllowPrivateEndpoints: true,
@@ -558,6 +561,7 @@ func TestResolveEffectiveConfigRejectsPlaintextDockerTCP(t *testing.T) {
 // resolved value is what gets dialled - so validating only the stored string
 // would accept a config that cannot work and say so only at the first sandbox.
 func TestResolveEffectiveConfigRejectsResolvedPlaintextDockerTCP(t *testing.T) {
+	allowPrivateEndpoints(t, "true")
 	t.Setenv("DOCKER_HOST", "tcp://10.0.0.5:2375")
 
 	_, err := ResolveEffectiveConfig(&types.TenantSandboxConfig{

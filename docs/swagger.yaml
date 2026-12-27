@@ -4554,7 +4554,7 @@ definitions:
         description: |-
           AllowPrivateEndpoints permits this workspace config to reach RFC1918 or
           loopback cluster endpoints. Link-local/cloud-metadata addresses remain
-          blocked. It is explicit in the UI instead of hidden in process env.
+          blocked. The deployment must allow it too (sandbox.allow_private_endpoints).
         type: boolean
       cube:
         $ref: '#/definitions/github_com_jrmatherly_ai-kb_internal_types.CubeSandboxConfig'

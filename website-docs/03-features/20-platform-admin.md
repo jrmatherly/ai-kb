@@ -89,6 +89,7 @@ These switches follow the same database-first rule:
 | `auth.complex_password_enabled` | false | New registrations and new passwords must contain upper and lower case letters, digits and special characters |
 | `tenant.auto_accept_invitation` | false | Inviting an already registered user by email writes the membership directly |
 | `sandbox.docker_enabled` | false | Allows Docker sandbox configuration and instance creation |
+| `sandbox.allow_private_endpoints` | false | Allows workspace administrators to point a sandbox at private or loopback addresses |
 
 `tenant.auto_create_api_key` is off by default. An integration that depends on the old registration response can enable this compatibility switch so that a new workspace automatically gets a full-access key whose plaintext is returned.
 

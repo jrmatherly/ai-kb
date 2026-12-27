@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1548,9 +1549,12 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 // emitting tool_call/tool_result events so the user can see progress.
 // For normal mode, VLM only runs on the pure-chat path (no KB, no web search);
 // RAG paths defer VLM to the pipeline rewrite step.
-// For agent mode, VLM always runs when images and a VLM model are present.
+// For agent mode, VLM always runs when a VLM model is present.
+// Only inline images are analyzed here, in either mode.
 func (h *Handler) runVLMAnalysisIfNeeded(streamCtx *sseStreamContext, reqCtx *qaRequestContext, mode qaMode) {
-	if len(reqCtx.images) == 0 || reqCtx.customAgent == nil || reqCtx.customAgent.Config.VLMModelID == "" {
+	// Pre-uploaded pictures have no Data: any analysis of them ran at upload.
+	inline := slices.ContainsFunc(reqCtx.images, func(img ImageAttachment) bool { return img.Data != "" })
+	if !inline || reqCtx.customAgent == nil || reqCtx.customAgent.Config.VLMModelID == "" {
 		return
 	}
 

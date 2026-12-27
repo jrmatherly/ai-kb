@@ -48,7 +48,7 @@ Skill snapshots go under `ai-kb-skill/` and session-fork snapshots under `ai-kb-
 
 ## CubeSandbox / E2B setup
 
-1. Prepare a working control plane, data-plane gateway and sandbox domain. In the workspace settings, fill in the API, Proxy, domain and credentials. Private or loopback endpoints need the private-address option turned on explicitly; cloud metadata addresses stay blocked.
+1. Prepare a working control plane, data-plane gateway and sandbox domain. In the workspace settings, fill in the API, Proxy, domain and credentials. Private or loopback endpoints need the private-address option turned on explicitly, and the deployment must allow it: a system administrator turns on private sandbox endpoints under Settings → System Settings → Network security, or `AIKB_SANDBOX_ALLOW_PRIVATE_ENDPOINTS=true` works as a fallback. Cloud metadata addresses stay blocked. While the deployment does not allow it, a saved config with the option on starts no sandboxes, chats with an agent that uses it fail, and AI KB does not connect to its address, not even to clean up. A workspace administrator can turn the option off once every address in the config is public, unless it has installed skills. Deleting a blocked config needs a forced delete. Changing its address, a forced delete and deleting a chat all leave the sandboxes and any snapshots at the provider, so allow private endpoints first if you need them cleaned up.
 2. Click "Connect and continue". It checks the control plane and then loads the template catalog. A successful connection only proves the control plane works.
 3. If the standard template is missing, create it explicitly; if you need a desktop, create a desktop template as well. Wait until the status is `READY` before selecting it. Cube should use the `-cube` variant that includes envd; a plain Docker image does not serve `:49983/health`.
 4. Run "Full verification". It creates a real sandbox, runs a probe and destroys it, which confirms the data plane and script environment also work.
@@ -62,7 +62,7 @@ Multiple replicas must share a Redis instance, which stores the session→sandbo
 
 | Symptom | What to check |
 | --- | --- |
-| Connection check fails | Whether the API field holds the Dashboard address by mistake; credentials, TLS and the private-address option |
+| Connection check fails | Whether the API field holds the Dashboard address by mistake; credentials, TLS and the private-address option, in the config and in System Settings |
 | Connects but execution fails | Proxy, sandbox domain, gateway routing and inbound token |
 | Template build fails | The build error returned by the cluster; whether the image can be pulled, the architecture matches, and the Cube image includes envd |
 | Sandbox has no outbound network | Template network policy, guest DNS, cluster egress proxy; allowing a private control plane does not let scripts reach the network |

@@ -202,11 +202,11 @@
         <div class="private-endpoint-row">
           <div>
             <p class="private-endpoint-row__title">{{ $t('settings.sandbox.allowPrivateEndpoints') }}</p>
-            <p class="section-help">{{ $t('settings.sandbox.allowPrivateEndpointsHint') }}</p>
+            <p class="section-help">{{ privateEndpointsHint }}</p>
           </div>
           <t-switch
             v-model="allowPrivateEndpoints"
-            :disabled="retargetFrozen"
+            :disabled="retargetFrozen || (!privateEndpointsSupported && !allowPrivateEndpoints)"
             @change="invalidateConnection"
           />
         </div>
@@ -247,11 +247,11 @@
         <div class="private-endpoint-row">
           <div>
             <p class="private-endpoint-row__title">{{ $t('settings.sandbox.allowPrivateEndpoints') }}</p>
-            <p class="section-help">{{ $t('settings.sandbox.allowPrivateEndpointsHint') }}</p>
+            <p class="section-help">{{ privateEndpointsHint }}</p>
           </div>
           <t-switch
             v-model="allowPrivateEndpoints"
-            :disabled="retargetFrozen"
+            :disabled="retargetFrozen || (!privateEndpointsSupported && !allowPrivateEndpoints)"
             @change="invalidateConnection"
           />
         </div>
@@ -805,6 +805,12 @@ const deploymentCapabilities = useDeploymentCapabilitiesStore()
 const dockerBackendEnabled = computed(() =>
   deploymentCapabilities.isSupported('settings.sandbox.docker'),
 )
+const privateEndpointsSupported = computed(() =>
+  deploymentCapabilities.isSupported('settings.sandbox.private_endpoints'),
+)
+const privateEndpointsHint = computed(() => t(privateEndpointsSupported.value
+  ? 'settings.sandbox.allowPrivateEndpointsHint'
+  : 'settings.sandbox.privateEndpointsDisabledHint'))
 
 // The backend echoes stored secrets as this placeholder. It never leaves the
 // form as visible text: inputs stay empty and say "configured", and the

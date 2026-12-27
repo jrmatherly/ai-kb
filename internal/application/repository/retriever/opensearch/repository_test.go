@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/opensearch-project/opensearch-go/v5"
 	osapi "github.com/opensearch-project/opensearch-go/v5/opensearchapi"
@@ -39,12 +40,33 @@ func newTestClient(t *testing.T, url string) *osapi.Client {
 	c, err := osapi.NewClient(pinnedClientConfig(opensearch.Config{
 		Addresses: []string{url},
 		Transport: transport,
+		// The modifier sees only the SDK's own health and stats requests.
+		// net/http refuses the scheme, so they never reach the server.
+		HealthCheckRequestModifier: func(r *http.Request) { r.URL.Scheme = "blocked" },
 	}))
 	if err != nil {
 		t.Fatalf("newTestClient: %v", err)
 	}
 	t.Cleanup(func() { _ = c.Client.Close() })
 	return c
+}
+
+// The SDK health-checks a new client in the background. Those requests must
+// not reach a test's handler or take its pooled connection.
+func TestNewTestClient_SendsNoBackgroundRequests(t *testing.T) {
+	t.Parallel()
+	requests := make(chan string, 8)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests <- r.Method + " " + r.URL.RequestURI()
+		versionHandler("opensearch", "3.3.2")(w, r)
+	}))
+	defer ts.Close()
+	newTestClient(t, ts.URL)
+	select {
+	case got := <-requests:
+		t.Fatalf("client sent %s on its own", got)
+	case <-time.After(200 * time.Millisecond):
+	}
 }
 
 // Closing any httptest server also closes idle connections on the global
@@ -108,16 +130,7 @@ func TestNewTestClient_IsolatesTransportFromOtherServers(t *testing.T) {
 // caller supplies the http handler that simulates the cluster.
 func newTestRepo(t *testing.T, handler http.HandlerFunc) (*Repository, *httptest.Server) {
 	t.Helper()
-	// The v5 transport probes GET / asynchronously on a new client; answer
-	// it here so handlers see only the calls under test.
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet && r.URL.Path == "/" {
-			_, _ = w.Write([]byte(`{"name":"test","cluster_name":"test",` +
-				`"version":{"number":"3.9.0","distribution":"opensearch"}}`))
-			return
-		}
-		handler(w, r)
-	}))
+	ts := httptest.NewServer(handler)
 	client := newTestClient(t, ts.URL)
 	repo := &Repository{
 		client:    client,

@@ -72,3 +72,10 @@ test('saving records desktop_enabled from the selected catalog card', () => {
     'a skill-snapshot UUID is not a catalog card; keep the stored desktop_enabled bit',
   )
 })
+
+test('a blocked private-endpoints option can be turned off but not on', () => {
+  const guards = source.match(
+    /:disabled="retargetFrozen \|\| \(!privateEndpointsSupported && !allowPrivateEndpoints\)"/g,
+  )
+  assert.equal(guards?.length, 2, 'both backend variants of the switch need the guard')
+})

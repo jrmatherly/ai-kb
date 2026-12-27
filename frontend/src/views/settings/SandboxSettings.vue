@@ -251,6 +251,9 @@ const deploymentCapabilities = useDeploymentCapabilitiesStore()
 const dockerBackendEnabled = computed(() =>
   deploymentCapabilities.isSupported('settings.sandbox.docker'),
 )
+const privateEndpointsSupported = computed(() =>
+  deploymentCapabilities.isSupported('settings.sandbox.private_endpoints'),
+)
 
 const sandboxGuideUrl = computed(() => docsUrl('sandboxDeployment'))
 
@@ -465,6 +468,12 @@ function buildCardWarnings(record: SandboxConfigRecord): CardWarning[] {
     warnings.push({
       key: 'docker-disabled',
       text: t('settings.sandbox.dockerDisabledCard'),
+    })
+  }
+  if (config.allow_private_endpoints && !privateEndpointsSupported.value) {
+    warnings.push({
+      key: 'private-endpoints-disabled',
+      text: t('settings.sandbox.privateEndpointsDisabledCard'),
     })
   }
   if (record.sandbox_type === 'docker' && !config.docker?.image?.trim()) {

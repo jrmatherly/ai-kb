@@ -141,6 +141,16 @@ var registry = map[string]settingSpec{
 			"on a single-node install on your own infrastructure that mounts the daemon socket, or with a " +
 			"TLS-protected remote tcp:// endpoint.",
 	},
+	sandbox.PrivateEndpointsSettingKey: {
+		Type:     "bool",
+		EnvName:  sandbox.PrivateEndpointsEnv,
+		Default:  false,
+		Category: "security",
+		Description: "Allow workspace administrators to point a sandbox at private or loopback addresses. Off by " +
+			"default, because it lets them reach the network this server runs in. Only a system administrator can " +
+			"turn it on; it takes effect immediately with no restart. While it is off, saved sandbox configs that " +
+			"allow private endpoints do not work. Link-local and cloud metadata addresses stay blocked either way.",
+	},
 	"auth.registration_mode": {
 		Type:     "string",
 		EnvName:  "", // No env fallback - handler passes cfg.Auth.RegistrationMode as default
@@ -485,6 +495,7 @@ func (s *systemSettingService) preload(ctx context.Context) {
 	s.applySSRFWhitelist(ctx)
 	s.applyModelMaxConcurrency(ctx)
 	s.applyDockerBackendEnabled(ctx)
+	s.applyPrivateEndpointsAllowed(ctx)
 }
 
 // encodeDefault produces the JSONB encoding for a spec's built-in
@@ -580,6 +591,8 @@ func (s *systemSettingService) dispatchSideEffects(ctx context.Context, changedK
 		s.applyModelMaxConcurrency(ctx)
 	case sandbox.DockerBackendEnabledSettingKey:
 		s.applyDockerBackendEnabled(ctx)
+	case sandbox.PrivateEndpointsSettingKey:
+		s.applyPrivateEndpointsAllowed(ctx)
 	}
 }
 
@@ -627,6 +640,12 @@ func (s *systemSettingService) applyDockerBackendEnabled(ctx context.Context) {
 	enabled := s.GetBool(ctx, sandbox.DockerBackendEnabledSettingKey, sandbox.DockerBackendEnabledEnv, false)
 	sandbox.SetDockerBackendEnabled(enabled)
 	logger.Infof(ctx, "[system_settings] sandbox.docker_enabled applied (enabled=%v)", enabled)
+}
+
+func (s *systemSettingService) applyPrivateEndpointsAllowed(ctx context.Context) {
+	allowed := s.GetBool(ctx, sandbox.PrivateEndpointsSettingKey, sandbox.PrivateEndpointsEnv, false)
+	sandbox.SetPrivateEndpointsAllowed(allowed)
+	logger.Infof(ctx, "[system_settings] %s applied (allowed=%v)", sandbox.PrivateEndpointsSettingKey, allowed)
 }
 
 // publishChange fans the change out to peers. Best-effort: a Redis

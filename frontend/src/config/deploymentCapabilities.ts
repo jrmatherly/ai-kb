@@ -11,6 +11,7 @@ export const DEPLOYMENT_CAPABILITY_KEYS = [
   'settings.storage',
   'settings.sandbox',
   'settings.sandbox.docker',
+  'settings.sandbox.private_endpoints',
   'settings.sandbox.host',
   'settings.sandbox.remote',
   'settings.weknoracloud',

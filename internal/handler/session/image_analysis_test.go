@@ -59,3 +59,30 @@ func TestImageAnalysisStepReportsFailure(t *testing.T) {
 		})
 	}
 }
+
+// Pre-uploaded pictures arrive as a URL only: any analysis of them ran at upload.
+func TestImageAnalysisStepSkipsPreUploadedPictures(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		images []ImageAttachment
+		steps  int
+	}{
+		{"pre-uploaded only", []ImageAttachment{{URL: "local://a.png"}}, 0},
+		{"with an inline picture", []ImageAttachment{{URL: "local://a.png"}, {Data: "data:image/png;base64,AAAA"}}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := event.NewEventBus()
+			steps := 0
+			count := func(context.Context, event.Event) error { steps++; return nil }
+			bus.On(event.EventAgentToolCall, count)
+			bus.On(event.EventAgentToolResult, count)
+			reqCtx := &qaRequestContext{
+				images:      tc.images,
+				customAgent: &types.CustomAgent{Config: types.CustomAgentConfig{VLMModelID: "vision"}},
+			}
+			h := &Handler{modelService: &analysisModels{}}
+			h.runVLMAnalysisIfNeeded(&sseStreamContext{eventBus: bus, asyncCtx: t.Context()}, reqCtx, qaModeAgent)
+			require.Equal(t, tc.steps, steps)
+		})
+	}
+}
