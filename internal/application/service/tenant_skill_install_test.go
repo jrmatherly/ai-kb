@@ -3347,10 +3347,6 @@ func (s *installSessionService) SearchKnowledge(
 	return &types.RetrievalResult{}, nil
 }
 
-func (s *installSessionService) ChatModelReadsImages(context.Context, *types.QARequest) bool {
-	return false
-}
-
 func (s *installSessionService) AgentQA(context.Context, *types.QARequest, *event.EventBus) error {
 	return nil
 }

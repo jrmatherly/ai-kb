@@ -158,9 +158,8 @@ func (s *sessionService) KnowledgeQA(
 			Language:                types.LanguageNameFromContext(ctx),
 		},
 		PipelineState: types.PipelineState{
-			RewriteQuery:     req.Query,
-			ImageDescription: req.ImageDescription,
-			QuotedContext:    req.QuotedContext,
+			RewriteQuery:  req.Query,
+			QuotedContext: req.QuotedContext,
 		},
 		PipelineContext: types.PipelineContext{
 			EventBus:      eventBus.AsEventBusInterface(),
@@ -195,8 +194,8 @@ func (s *sessionService) KnowledgeQA(
 	if !needsRAG {
 		// Pure chat - no retrieval needed.
 		userContent := req.Query
-		if req.ImageDescription != "" && !chatModelSupportsVision {
-			userContent += "\n\n[User-uploaded image content]\n" + req.ImageDescription
+		if !chatModelSupportsVision {
+			userContent += s.describeImages(ctx, req, chatManage.EventBus)
 		}
 		if req.QuotedContext != "" {
 			userContent += "\n\n" + req.QuotedContext

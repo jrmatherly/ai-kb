@@ -273,9 +273,8 @@ func (s *sessionService) AgentQA(
 		ctx = chatpipeline.WatchRefusedImages(
 			ctx, eventBus.AsEventBusInterface(), sessionID, req.ImageURLs, req.Attachments)
 		logger.Infof(ctx, "Agent model supports vision, passing %d image(s) directly", len(agentImageURLs))
-	} else if req.ImageDescription != "" {
-		agentQuery = req.Query + "\n\n[User-uploaded image content]\n" + req.ImageDescription
-		logger.Infof(ctx, "Agent model does not support vision, appending image description (%d chars)", len(req.ImageDescription))
+	} else if !agentModelSupportsVision {
+		agentQuery += s.describeImages(ctx, req, eventBus.AsEventBusInterface())
 	}
 	chatpipeline.ReportUnreadImages(
 		ctx, eventBus.AsEventBusInterface(), sessionID, req.Attachments, agentModelSupportsVision)

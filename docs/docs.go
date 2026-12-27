@@ -28472,7 +28472,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "caption": {
-                    "description": "VLM analysis result (context-aware, single call)",
+                    "description": "ignored in requests",
                     "type": "string"
                 },
                 "data": {

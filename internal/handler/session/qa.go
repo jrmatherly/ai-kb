@@ -10,7 +10,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -105,7 +104,6 @@ type qaRequestContext struct {
 // steerSink rides along when the caller set one, so agent runs drain mid-run
 // message injections at round boundaries.
 func (rc *qaRequestContext) buildQARequest() *types.QARequest {
-	imageURLs, imageDescription := extractImageURLsAndOCRText(rc.images)
 	req := &types.QARequest{
 		Session:             rc.session,
 		Query:               rc.query,
@@ -119,8 +117,7 @@ func (rc *qaRequestContext) buildQARequest() *types.QARequest {
 		TagScopes:           rc.tagScopes,
 		MCPServiceIDs:       rc.mcpServiceIDs,
 		SkillNames:          rc.skillNames,
-		ImageURLs:           imageURLs,
-		ImageDescription:    imageDescription,
+		ImageURLs:           extractImageURLs(rc.images),
 		UserMessageID:       rc.userMessageID,
 		WebSearchEnabled:    rc.webSearchEnabled,
 		LocalBrowserEnabled: rc.localBrowserEnabled,
@@ -285,8 +282,7 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 		logPrefix, request.KnowledgeBaseIDs, len(request.MentionedItems), kbIDs, knowledgeIDs)
 
 	// Process inline base64 images: decode and save to storage.
-	// VLM analysis for RAG paths is deferred to the pipeline rewrite step.
-	// For pure chat paths with non-vision models, VLM analysis runs here as fallback.
+	// The session service has them described when the chat model takes text only.
 	if len(request.Images) > 0 {
 		if customAgent == nil || !customAgent.Config.ImageUploadEnabled {
 			logger.Warnf(ctx, "[%s] Image upload is not enabled for this agent, rejecting %d images", logPrefix, len(request.Images))
@@ -301,11 +297,6 @@ func (h *Handler) parseQARequest(c *gin.Context, logPrefix string) (*qaRequestCo
 			}
 			return nil, nil, err
 		}
-
-		// VLM analysis is always deferred to after SSE stream is up:
-		// - Agent mode: runs in async execution flow with tool_call/tool_result events
-		// - Normal RAG mode: runs in the pipeline rewrite step with progress events
-		// - Normal pure-chat mode: runs in the async goroutine with progress events
 	}
 
 	// Process file attachments: decode and save to storage, extract content
@@ -1497,9 +1488,6 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 		// timeline step so the send is not blocked, then injects content/images.
 		h.resolveTemporaryAttachments(streamCtx, reqCtx)
 
-		// Run VLM image analysis if applicable
-		h.runVLMAnalysisIfNeeded(streamCtx, reqCtx, mode)
-
 		// Build QA request and invoke the appropriate service
 		qaReq := reqCtx.buildQARequest()
 
@@ -1547,87 +1535,6 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 	shouldWaitForTitle := generateTitle && reqCtx.session.Title == ""
 	h.handleAgentEventsForSSE(ctx, reqCtx.c, sessionID, reqCtx.assistantMessage.ID,
 		reqCtx.requestID, streamCtx.eventBus, shouldWaitForTitle, reqCtx.resourceRewriter)
-}
-
-// runVLMAnalysisIfNeeded runs VLM image analysis within the async goroutine,
-// emitting tool_call/tool_result events so the user can see progress.
-// For normal mode, VLM only runs on the pure-chat path (no KB, no web search);
-// RAG paths defer VLM to the pipeline rewrite step.
-// For agent mode, VLM always runs when a VLM model is present.
-// Only inline images are analyzed here, in either mode.
-func (h *Handler) runVLMAnalysisIfNeeded(streamCtx *sseStreamContext, reqCtx *qaRequestContext, mode qaMode) {
-	// Pre-uploaded pictures have no Data: any analysis of them ran at upload.
-	inline := slices.ContainsFunc(reqCtx.images, func(img ImageAttachment) bool { return img.Data != "" })
-	if !inline || reqCtx.customAgent == nil || reqCtx.customAgent.Config.VLMModelID == "" {
-		return
-	}
-
-	sessionID := reqCtx.sessionID
-
-	// In normal mode, only run VLM for pure-chat path
-	if mode == qaModeNormal {
-		hasRequestKBs := len(reqCtx.knowledgeBaseIDs) > 0 || len(reqCtx.knowledgeIDs) > 0
-		agentWillResolveKBs := false
-		if !hasRequestKBs && reqCtx.customAgent != nil && !reqCtx.customAgent.Config.RetrieveKBOnlyWhenMentioned {
-			switch reqCtx.customAgent.Config.KBSelectionMode {
-			case "all":
-				agentWillResolveKBs = true
-			case "selected", "":
-				agentWillResolveKBs = len(reqCtx.customAgent.Config.KnowledgeBases) > 0
-			case "none":
-				agentWillResolveKBs = false
-			default:
-				agentWillResolveKBs = len(reqCtx.customAgent.Config.KnowledgeBases) > 0
-			}
-		}
-		if hasRequestKBs || agentWillResolveKBs || reqCtx.webSearchEnabled {
-			return // VLM will be handled by the pipeline rewrite step
-		}
-	}
-
-	// Emit VLM tool call/result events
-	toolCallID := uuid.New().String()
-	iteration := 0 // agent mode uses iteration field
-
-	streamCtx.eventBus.Emit(streamCtx.asyncCtx, event.Event{
-		Type:      event.EventAgentToolCall,
-		SessionID: sessionID,
-		Data: event.AgentToolCallData{
-			ToolCallID: toolCallID,
-			ToolName:   "image_analysis",
-			Iteration:  iteration,
-		},
-	})
-
-	vlmStart := time.Now()
-	err := h.analyzeImageAttachments(streamCtx.asyncCtx, reqCtx.images,
-		reqCtx.customAgent.Config.VLMModelID, reqCtx.query)
-
-	outputMsg := "Image content analyzed"
-	if mode == qaModeAgent {
-		outputMsg = "Image content viewed"
-	}
-	errorMsg := ""
-	if err != nil {
-		if h.sessionService.ChatModelReadsImages(streamCtx.asyncCtx, reqCtx.buildQARequest()) {
-			err, outputMsg = nil, "The chat model reads the picture itself"
-		} else {
-			outputMsg, errorMsg = "", err.Error()
-		}
-	}
-	streamCtx.eventBus.Emit(streamCtx.asyncCtx, event.Event{
-		Type:      event.EventAgentToolResult,
-		SessionID: sessionID,
-		Data: event.AgentToolResultData{
-			ToolCallID: toolCallID,
-			ToolName:   "image_analysis",
-			Output:     outputMsg,
-			Error:      errorMsg,
-			Success:    err == nil,
-			Duration:   time.Since(vlmStart).Milliseconds(),
-			Iteration:  iteration,
-		},
-	})
 }
 
 // defaultAttachmentParseWaitTimeout bounds how long a QA turn waits for

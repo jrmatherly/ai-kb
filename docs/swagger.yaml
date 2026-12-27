@@ -7408,7 +7408,7 @@ definitions:
   internal_handler_session.ImageAttachment:
     properties:
       caption:
-        description: VLM analysis result (context-aware, single call)
+        description: ignored in requests
         type: string
       data:
         description: base64 data URI from frontend (data:image/png;base64,...)

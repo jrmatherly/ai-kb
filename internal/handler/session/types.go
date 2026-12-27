@@ -36,12 +36,12 @@ type MentionedItemRequest struct {
 }
 
 // ImageAttachment represents an image in a chat request.
-// Frontend sends base64 data in the Data field; the backend saves, runs VLM analysis,
-// and populates URL/Caption before proceeding with the chat pipeline.
+// Frontend sends base64 data in the Data field; the backend saves it and
+// populates URL before proceeding with the chat pipeline.
 type ImageAttachment struct {
 	Data    string `json:"data,omitempty"`    // base64 data URI from frontend (data:image/png;base64,...)
 	URL     string `json:"url,omitempty"`     // serving URL after saving to storage
-	Caption string `json:"caption,omitempty"` // VLM analysis result (context-aware, single call)
+	Caption string `json:"caption,omitempty"` // ignored in requests
 }
 
 // CreateKnowledgeQARequest defines the request structure for knowledge QA

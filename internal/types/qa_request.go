@@ -67,8 +67,7 @@ type QARequest struct {
 	TagScopes           []TagScope         // Tag-constrained KB scopes from @mentions
 	MCPServiceIDs       []string           // Per-request MCP service IDs from @mentions
 	SkillNames          []string           // Per-request skill names from @mentions
-	ImageURLs           []string           // Image URLs for multimodal input
-	ImageDescription    string             // VLM-generated image description (fallback for non-vision models)
+	ImageURLs           []string           // Image URLs for multimodal input; pictures of Attachments come last
 	UserMessageID       string             // Created user message ID
 	LocalBrowserEnabled bool               // Explicit browser source preference for this request
 	WebSearchEnabled    bool               // Whether web search is enabled for this request
