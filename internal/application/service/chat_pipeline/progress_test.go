@@ -233,3 +233,75 @@ func TestReportUnreadImages(t *testing.T) {
 		})
 	}
 }
+
+func TestWatchRefusedImages(t *testing.T) {
+	sent := func(att types.MessageAttachment) types.MessageAttachments {
+		att.ImagesSent = 1
+		return types.MessageAttachments{att}
+	}
+	one := []string{"local://a.png"}
+	for _, tc := range []struct {
+		name        string
+		images      []string
+		attachments types.MessageAttachments
+		reported    bool
+	}{
+		{"inline picture", one, nil, true},
+		{"attachment nobody read", one, sent(types.MessageAttachment{ImagesAttached: true}), true},
+		{
+			"attachment that failed at upload", one,
+			sent(types.MessageAttachment{ImagesUnread: true, ImagesAttached: true}), true,
+		},
+		{"already reported", one, sent(types.MessageAttachment{ImagesUnread: true}), false},
+		{"text covers the picture", one, sent(types.MessageAttachment{ImagesRead: true, ImagesAttached: true}), false},
+		{
+			"covered attachment and an inline picture",
+			[]string{"local://a.png", "data:"},
+			sent(types.MessageAttachment{ImagesRead: true, ImagesAttached: true}), true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := &recordingEventBus{}
+			ctx := WatchRefusedImages(t.Context(), bus, "s1", tc.images, tc.attachments)
+			require.Empty(t, bus.events, "nothing was refused yet")
+			types.NotifyImagesRefused(ctx)
+			types.NotifyImagesRefused(ctx) // an agent asks the model once per round
+			if !tc.reported {
+				require.Empty(t, bus.events)
+				return
+			}
+			require.Len(t, bus.events, 2)
+			require.False(t, bus.events[1].Data.(event.AgentToolResultData).Success)
+		})
+	}
+}
+
+func TestReportUnreadLooseImages(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		change   func(*types.ChatManage)
+		reported bool
+	}{
+		{"nobody described it", func(*types.ChatManage) {}, true},
+		{"described", func(cm *types.ChatManage) { cm.ImageDescription = "a red square" }, false},
+		{"chat model reads it", func(cm *types.ChatManage) { cm.ChatModelSupportsVision = true }, false},
+		{"no vision model", func(cm *types.ChatManage) { cm.VLMModelID = "" }, false},
+		{"picture of an attachment", func(cm *types.ChatManage) {
+			cm.Attachments = types.MessageAttachments{{ImagesSent: 1}}
+		}, false},
+		{"attachment already reported", func(cm *types.ChatManage) {
+			cm.Attachments = types.MessageAttachments{{ImagesUnread: true}}
+		}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := &recordingEventBus{}
+			cm := &types.ChatManage{
+				PipelineRequest: types.PipelineRequest{Images: []string{"data:"}, VLMModelID: "vision"},
+				PipelineContext: types.PipelineContext{EventBus: bus},
+			}
+			tc.change(cm)
+			ReportUnreadLooseImages(t.Context(), cm)
+			require.Equal(t, tc.reported, len(bus.events) == 2)
+		})
+	}
+}

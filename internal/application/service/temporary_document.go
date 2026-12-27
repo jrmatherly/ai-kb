@@ -729,23 +729,33 @@ func (s *temporaryDocumentService) ResolveForPrompt(ctx context.Context, tenantI
 			TokenCount:  document.TokenCount, SelectedChunks: selected, TotalChunks: total,
 		})
 		attachment := &result.Attachments[len(result.Attachments)-1]
-		attachment.ImagesUnread = document.ImageAnalysisFailed()
+		attachment.ImagesUnread = document.ImageUnderstanding() == types.TemporaryDocumentImageUnderstandingFailed
+		attachment.ImagesRead = !attachment.ImagesUnread && picturesCovered(document)
 		// Image-type attachments always expose their image so vision models can
 		// see it directly; text documents only attach extracted images when the
 		// question is visual, to avoid gratuitous multimodal latency.
 		if docparser.IsImageFormat(document.FileType) || isVisualDocumentQuery(query) {
 			refs := temporaryDocumentImageRefs(document.ImageRefs)
-			attached := 0
 			for _, image := range refs {
 				if image.URL != "" && len(result.ImageURLs) < 4 {
 					result.ImageURLs = append(result.ImageURLs, image.URL)
-					attached++
+					attachment.ImagesSent++
 				}
 			}
-			attachment.ImagesAttached = attached > 0 && attached == len(refs)
+			attachment.ImagesAttached = attachment.ImagesSent > 0 && attachment.ImagesSent == len(refs)
 		}
 	}
 	return result, nil
+}
+
+// picturesCovered reports whether the document's text stands in for its
+// pictures: the vision model read them, or a parser engine read a picture file.
+func picturesCovered(document *types.TemporaryDocument) bool {
+	if document.ImageUnderstanding() != "" {
+		return true
+	}
+	return docparser.IsImageFormat(document.FileType) &&
+		approxTextContentRunes(document.Content) >= temporaryDocumentOCRSufficientRunes
 }
 
 func selectTemporaryDocumentContent(document *types.TemporaryDocument, query string) (string, int, int) {

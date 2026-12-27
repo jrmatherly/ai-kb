@@ -202,7 +202,7 @@ func (readyPicture) ResolveForPrompt(
 	context.Context, uint64, string, []string, string,
 ) (*types.TemporaryDocumentPromptResult, error) {
 	return &types.TemporaryDocumentPromptResult{
-		Attachments: types.MessageAttachments{{ImagesUnread: true, ImagesAttached: true}},
+		Attachments: types.MessageAttachments{{ImagesUnread: true, ImagesSent: 1, ImagesAttached: true}},
 		ImageURLs:   []string{"local://a.png"},
 	}, nil
 }
@@ -216,6 +216,7 @@ func TestPicturesCountAsAttachedOnlyWhenTheAgentTakesImages(t *testing.T) {
 		h := &Handler{temporaryDocuments: readyPicture{}}
 		h.resolveTemporaryAttachments(&sseStreamContext{eventBus: event.NewEventBus(), asyncCtx: t.Context()}, reqCtx)
 		require.Equal(t, upload, reqCtx.attachments[0].ImagesAttached)
+		require.Equal(t, upload, reqCtx.attachments[0].ImagesSent == 1)
 		require.Equal(t, upload, len(reqCtx.images) == 1)
 	}
 }

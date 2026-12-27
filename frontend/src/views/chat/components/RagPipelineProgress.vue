@@ -362,7 +362,8 @@ const steps = computed(() => {
           : null
 
       const isSearchTool = RAG_RETRIEVAL_TOOL_NAMES.has(toolName)
-      const isAttachmentTool = toolName === 'attachment_parsing' || toolName === 'image_analysis'
+      const isAttachmentTool = toolName === 'attachment_parsing'
+        || (toolName === 'image_analysis' && event.success === false)
       const searchSource = isSearchTool
         ? getRetrievalSearchSource(event.arguments, toolData)
         : undefined

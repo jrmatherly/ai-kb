@@ -25,19 +25,28 @@ func (m *analysisModels) Predict(context.Context, [][]byte, string) (string, err
 	return "a red square", m.predictErr
 }
 
+type chatModelVision struct {
+	interfaces.SessionService
+	reads bool
+}
+
+func (s chatModelVision) ChatModelReadsImages(context.Context, *types.QARequest) bool { return s.reads }
+
 func TestImageAnalysisStepReportsFailure(t *testing.T) {
 	const picture = "data:image/png;base64,AAAA"
 	for _, tc := range []struct {
 		name    string
 		models  analysisModels
 		data    string
+		reads   bool
 		success bool
 		caption string
 	}{
-		{"analyzed", analysisModels{}, picture, true, "a red square"},
-		{"model refuses", analysisModels{predictErr: errors.New("no image input")}, picture, false, ""},
-		{"model cannot be loaded", analysisModels{loadErr: errors.New("deleted")}, picture, false, ""},
-		{"broken picture", analysisModels{}, "data:image/png;base64,%%", false, ""},
+		{"analyzed", analysisModels{}, picture, false, true, "a red square"},
+		{"model refuses", analysisModels{predictErr: errors.New("no image input")}, picture, false, false, ""},
+		{"model cannot be loaded", analysisModels{loadErr: errors.New("deleted")}, picture, false, false, ""},
+		{"broken picture", analysisModels{}, "data:image/png;base64,%%", false, false, ""},
+		{"chat model reads it", analysisModels{loadErr: errors.New("deleted")}, picture, true, true, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			bus := event.NewEventBus()
@@ -50,7 +59,8 @@ func TestImageAnalysisStepReportsFailure(t *testing.T) {
 				images:      []ImageAttachment{{Data: tc.data}},
 				customAgent: &types.CustomAgent{Config: types.CustomAgentConfig{VLMModelID: "vision"}},
 			}
-			h := &Handler{modelService: &tc.models}
+			reqCtx.assistantMessage = &types.Message{}
+			h := &Handler{modelService: &tc.models, sessionService: chatModelVision{reads: tc.reads}}
 			h.runVLMAnalysisIfNeeded(&sseStreamContext{eventBus: bus, asyncCtx: t.Context()}, reqCtx, qaModeAgent)
 			require.Equal(t, "image_analysis", got.ToolName)
 			require.Equal(t, tc.success, got.Success)

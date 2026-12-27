@@ -43,6 +43,10 @@ func (c *Client) send(
 	ctx context.Context, messages []api.Message, opts *api.Options, stream bool,
 ) (*http.Response, []byte, error) {
 	opts = api.WithSessionCacheKey(ctx, opts)
+	if !c.cfg.Settings.SupportsMultiContent && len(api.ImageRefs(messages)) > 0 {
+		// contentParts leaves the pictures out.
+		types.NotifyImagesRefused(ctx)
+	}
 	body, err := c.BuildRequestBody(messages, opts, stream)
 	if err != nil {
 		return nil, nil, err
@@ -74,7 +78,7 @@ func (c *Client) Chat(ctx context.Context, messages []api.Message, opts *api.Opt
 
 	resp, _, err := c.send(ctx, messages, opts, false)
 	if err != nil {
-		if api.ShouldRetryWithoutImages(opts, err) {
+		if api.ShouldRetryWithoutImages(ctx, opts, err) {
 			logger.Warnf(ctx, "[LLM Request] Model %s does not support multimodal, retrying without images",
 				c.cfg.Endpoint.Model)
 			resp, _, err = c.send(ctx, api.StripImagesFromMessages(messages), opts, false)
@@ -104,7 +108,7 @@ func (c *Client) ChatStream(
 
 	resp, data, err := c.send(ctx, messages, opts, true)
 	if err != nil {
-		if api.ShouldRetryWithoutImages(opts, err) {
+		if api.ShouldRetryWithoutImages(ctx, opts, err) {
 			logger.Warnf(ctx, "[LLM Stream] Model %s does not support multimodal, retrying without images",
 				c.cfg.Endpoint.Model)
 			resp, data, err = c.send(ctx, api.StripImagesFromMessages(messages), opts, true)

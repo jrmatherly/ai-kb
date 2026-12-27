@@ -24,6 +24,7 @@ var (
 var ragPipelineToolNames = map[string]bool{
 	"query_understand": true,
 	"knowledge_search": true,
+	"image_analysis":   true,
 }
 
 // IsRAGPipelineToolName reports whether a tool is part of the quick-QA progress UI.

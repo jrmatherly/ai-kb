@@ -1609,7 +1609,11 @@ func (h *Handler) runVLMAnalysisIfNeeded(streamCtx *sseStreamContext, reqCtx *qa
 	}
 	errorMsg := ""
 	if err != nil {
-		outputMsg, errorMsg = "", err.Error()
+		if h.sessionService.ChatModelReadsImages(streamCtx.asyncCtx, reqCtx.buildQARequest()) {
+			err, outputMsg = nil, "The chat model reads the picture itself"
+		} else {
+			outputMsg, errorMsg = "", err.Error()
+		}
 	}
 	streamCtx.eventBus.Emit(streamCtx.asyncCtx, event.Event{
 		Type:      event.EventAgentToolResult,
@@ -1723,7 +1727,9 @@ func (h *Handler) resolveTemporaryAttachments(streamCtx *sseStreamContext, reqCt
 	attachments := temporaryResult.Attachments
 	passImages := reqCtx.customAgent != nil && reqCtx.customAgent.Config.ImageUploadEnabled
 	for i := range attachments {
-		attachments[i].ImagesAttached = attachments[i].ImagesAttached && passImages
+		if !passImages {
+			attachments[i].ImagesSent, attachments[i].ImagesAttached = 0, false
+		}
 	}
 	if reqCtx.customAgent != nil && len(reqCtx.customAgent.Config.SupportedFileTypes) > 0 {
 		filtered := attachments[:0]

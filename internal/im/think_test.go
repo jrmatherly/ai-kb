@@ -274,7 +274,7 @@ func TestFormatIMFinalFromParts_usesAnswerOnly(t *testing.T) {
 }
 
 func TestIsRAGPipelineToolName_matchesWeb(t *testing.T) {
-	for _, name := range []string{"query_understand", "knowledge_search"} {
+	for _, name := range []string{"query_understand", "knowledge_search", "image_analysis"} {
 		if !IsRAGPipelineToolName(name) {
 			t.Fatalf("%q should be a RAG pipeline tool", name)
 		}
