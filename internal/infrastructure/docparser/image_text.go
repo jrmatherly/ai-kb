@@ -14,8 +14,9 @@ import (
 const ImageTextSufficientRunes = 32
 
 // markdownImagePattern matches markdown image references so text-yield
-// estimation ignores image-only content (e.g. scanned PDFs).
-var markdownImagePattern = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
+// estimation ignores image-only content (e.g. scanned PDFs). Parsers put the
+// file name into images/ references unescaped, so it can hold brackets.
+var markdownImagePattern = regexp.MustCompile(`!\[.*?\]\((?:images/.*?\.\w{1,5}|[^)]*)\)`)
 
 // ApproxTextRunes counts the runes of real text in markdown, ignoring image
 // references, so scanned/image-only documents register as low-text.
