@@ -388,6 +388,7 @@ const steps = computed(() => {
         }),
         summaryHtml,
         canOpenReferences,
+        failed: !pending && event.success === false,
       }
     })
 })
@@ -496,6 +497,9 @@ const collapsedStatusText = computed(() => {
   if (steps.value.length === 0) {
     return hasThinking.value ? t('agentStream.toolStatus.thinkingDone') : ''
   }
+  // The header is all that stays on screen, so an unread picture belongs in it.
+  const unread = steps.value.find((step) => step.toolName === 'image_analysis' && step.failed)
+  if (unread) return unread.title
   return t('agentStream.ragPipeline.searchDone')
 })
 

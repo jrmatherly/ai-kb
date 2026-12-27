@@ -36,6 +36,10 @@ func sanitizeOCRText(raw string) string {
 	return text
 }
 
+// ocrReasonEmpty is the reason for a reply without any text. Models also answer
+// a blank page that way.
+const ocrReasonEmpty = "empty_content"
+
 type ocrValidationError struct{ reason string }
 
 func (e *ocrValidationError) Error() string { return fmt.Sprintf("invalid OCR output: %s", e.reason) }
@@ -49,7 +53,7 @@ func validateOCRText(raw string) (string, error) {
 		return "", nil
 	}
 	if text == "" {
-		return "", &ocrValidationError{reason: "empty_content"}
+		return "", &ocrValidationError{reason: ocrReasonEmpty}
 	}
 	readable := false
 	for _, r := range text {

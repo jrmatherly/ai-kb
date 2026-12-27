@@ -625,9 +625,8 @@ func finalAnswerReasoningStep(steps types.AgentSteps) *types.AgentStep {
 const legacyFinalAnswerToolName = "final_answer"
 
 // filterNonTerminalToolCalls drops legacy final_answer entries from historical
-// tool calls (see legacyFinalAnswerToolName), plus the pipeline stages a
-// fast-answer turn records for its own timeline (see
-// types.PipelineToolCallIDPrefix): the model never issued those, so replaying
+// tool calls (see legacyFinalAnswerToolName), plus the stages that the
+// server records for the timeline (see types.PipelineToolCallIDPrefix): the model never issued those, so replaying
 // them would attribute calls to it that it cannot answer for.
 func filterNonTerminalToolCalls(calls []types.ToolCall) []types.ToolCall {
 	out := make([]types.ToolCall, 0, len(calls))

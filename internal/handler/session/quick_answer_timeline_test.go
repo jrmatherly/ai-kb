@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jrmatherly/ai-kb/internal/event"
+	"github.com/jrmatherly/ai-kb/internal/stream"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -37,7 +38,7 @@ func emitTimelineStage(
 func TestQuickAnswerTimelineRecorderPersistsSearchWithoutResults(t *testing.T) {
 	bus := event.NewEventBus()
 	msg := &types.Message{}
-	registerQuickAnswerTimelineRecorder(bus, msg)
+	registerTimelineRecorder(bus, msg, quickAnswerTimelineTools)
 
 	emitTimelineStage(t, bus, "call-1", "knowledge_search",
 		map[string]any{"query": "hello", "search_source": "knowledge"},
@@ -64,7 +65,7 @@ func TestQuickAnswerTimelineRecorderPersistsSearchWithoutResults(t *testing.T) {
 func TestQuickAnswerTimelineRecorderKeepsStageOrderAndIgnoresOtherTools(t *testing.T) {
 	bus := event.NewEventBus()
 	msg := &types.Message{}
-	registerQuickAnswerTimelineRecorder(bus, msg)
+	registerTimelineRecorder(bus, msg, quickAnswerTimelineTools)
 
 	emitTimelineStage(t, bus, "call-1", "query_understand", nil,
 		event.AgentToolResultData{Output: "Question understood", Success: true})
@@ -86,7 +87,7 @@ func TestQuickAnswerTimelineRecorderKeepsStageOrderAndIgnoresOtherTools(t *testi
 func TestQuickAnswerTimelineRecorderSkipsStagesWithoutResult(t *testing.T) {
 	bus := event.NewEventBus()
 	msg := &types.Message{}
-	registerQuickAnswerTimelineRecorder(bus, msg)
+	registerTimelineRecorder(bus, msg, quickAnswerTimelineTools)
 
 	require.NoError(t, bus.Emit(context.Background(), event.Event{
 		Type: event.EventAgentToolCall,
@@ -100,7 +101,7 @@ func TestQuickAnswerTimelineRecorderSkipsStagesWithoutResult(t *testing.T) {
 func TestQuickAnswerReasoningAndTimelineShareOneStep(t *testing.T) {
 	bus := event.NewEventBus()
 	msg := &types.Message{}
-	registerQuickAnswerTimelineRecorder(bus, msg)
+	registerTimelineRecorder(bus, msg, quickAnswerTimelineTools)
 
 	appendQuickAnswerReasoning(msg, "thinking")
 	emitTimelineStage(t, bus, "call-1", "knowledge_search", nil,
@@ -159,4 +160,31 @@ func TestQuickAnswerFallbackTruncationSurvivesCompletion(t *testing.T) {
 			require.Equal(t, "reasoning", restored.AgentSteps[0].ReasoningContent)
 		})
 	}
+}
+
+// The engine reports only its own steps, so a failed picture would vanish from
+// an agent turn on reload.
+func TestAgentTurnKeepsPreRunSteps(t *testing.T) {
+	bus := event.NewEventBus()
+	msg := &types.Message{ID: "m"}
+	h := NewAgentStreamHandler(context.Background(), "s", "m", "req", 1, time.Time{}, msg,
+		stream.NewMemoryStreamManager(), bus, nil, nil, nil)
+	h.Subscribe()
+	registerTimelineRecorder(bus, msg, agentPreRunTools)
+
+	emitTimelineStage(t, bus, "picture", "image_analysis", nil, event.AgentToolResultData{Error: "unread"})
+	emitTimelineStage(t, bus, "search", "knowledge_search", nil, event.AgentToolResultData{Success: true})
+	require.Len(t, msg.AgentSteps, 1, "stored even when the engine never starts")
+	require.NoError(t, bus.Emit(context.Background(), event.Event{
+		Type: event.EventAgentComplete,
+		Data: event.AgentCompleteData{MessageID: "m", AgentSteps: []types.AgentStep{{Thought: "engine step"}}},
+	}))
+
+	require.Len(t, msg.AgentSteps, 2)
+	require.Len(t, msg.AgentSteps[0].ToolCalls, 1, "the engine reports its own searches")
+	call := msg.AgentSteps[0].ToolCalls[0]
+	assert.Equal(t, "image_analysis", call.Name)
+	assert.True(t, types.IsPipelineToolCallID(call.ID), "the model must not get this call replayed")
+	assert.False(t, call.Result.Success)
+	assert.Equal(t, "engine step", msg.AgentSteps[1].Thought)
 }

@@ -26,6 +26,13 @@ test('rag pipeline persists and collapses after the answer arrives', () => {
   assert.match(source, /const visible = computed\([\s\S]*showPrePipelineWait\.value/)
 })
 
+test('the collapsed header names a picture that nobody read', () => {
+  assert.match(
+    source,
+    /step\.toolName === 'image_analysis' && step\.failed\)\s*\n\s*if \(unread\) return unread\.title/,
+  )
+})
+
 test('rag pipeline toggles expand and collapse from the root header', () => {
   assert.match(source, /class="tree-root-expand"/)
   assert.match(source, /@click="toggleExpanded"/)

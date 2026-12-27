@@ -132,6 +132,8 @@ The parameters below are for administrators and integration developers. Day-to-d
 
 In the agent configuration, `supported_file_types` limits the upload types (an entry also admits its family: `xlsx` covers `.xls`, `.xlsb` and `.xlsm`, `docx` covers `.doc`, `jpg` covers `.jpeg` and `.png`), `attachment_image_understanding` toggles image understanding and `chat_parser_engine_rules` selects the attachment parsing engine.
 
+The agent's vision model reads pictures and scanned pages when they are uploaded. If it cannot read one, the conversation shows "Image viewing failed" and the answer may miss that content. The step does not appear when the chat model reads the picture itself. In the attachment API, `metadata.image_understanding` is `failed` whenever the vision model could not read a picture, and `vlm` when it read them.
+
 The attachment API lives under the `/api/v1/sessions` prefix:
 
 | Operation | Method and path |

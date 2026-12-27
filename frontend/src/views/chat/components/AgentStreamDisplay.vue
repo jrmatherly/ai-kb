@@ -1802,6 +1802,13 @@ const intermediateStepsSummary = computed(() => {
     parts.push(t('agent.stepsCompleted', { steps: intermediateStepsCount.value }));
   }
 
+  // The summary is all that stays on screen, so an unread picture belongs in it.
+  if (intermediateEvents.value.some(
+    (e: any) => e.tool_name === 'image_analysis' && !e.pending && e.success === false,
+  )) {
+    parts.push(t('agentStream.toolStatus.imageAnalysisFailed'));
+  }
+
   if (elapsed > 0) {
     parts.push(t('agent.durationSuffix', { duration: formatDuration(elapsed) }));
   }

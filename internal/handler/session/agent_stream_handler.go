@@ -741,7 +741,9 @@ func (h *AgentStreamHandler) handleComplete(ctx context.Context, evt event.Event
 		// Update agent steps if provided
 		if data.AgentSteps != nil {
 			if steps, ok := data.AgentSteps.([]types.AgentStep); ok {
-				h.assistantMessage.AgentSteps = agenttools.SanitizeAgentStepsForStorage(steps)
+				// The steps already here ran before the engine, which leaves them out.
+				h.assistantMessage.AgentSteps = append(
+					h.assistantMessage.AgentSteps, agenttools.SanitizeAgentStepsForStorage(steps)...)
 			}
 		}
 
