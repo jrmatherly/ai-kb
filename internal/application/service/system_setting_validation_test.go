@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jrmatherly/ai-kb/internal/models/limiter"
@@ -190,6 +191,11 @@ func TestPreloadKeepsConcurrentChanges(t *testing.T) {
 		{"reset during the read", nil, stored("true"), func(s *systemSettingService) error {
 			return s.Reset(ctx, key)
 		}, false},
+		{"reset on another replica during the read", nil, stored("true"), func(s *systemSettingService) error {
+			_, err := s.repo.Delete(ctx, key)
+			s.reload(ctx, key)
+			return err
+		}, false},
 		{"older value from a failed attempt", stored("true"), stored("false"), nil, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -216,4 +222,23 @@ func TestPreloadKeepsConcurrentChanges(t *testing.T) {
 			require.Equal(t, tc.want, sandbox.PrivateEndpointsAllowed())
 		})
 	}
+}
+
+func TestNewServiceRetriesTheStartupLoad(t *testing.T) {
+	sandbox.ClearPrivateEndpointsOverride()
+	t.Cleanup(sandbox.ClearPrivateEndpointsOverride)
+	t.Cleanup(sandbox.ClearDockerBackendEnabledOverride)
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	t.Cleanup(func() { limiter.SetGlobalLimit(0) })
+	t.Setenv(sandbox.PrivateEndpointsEnv, "true")
+	synctest.Test(t, func(t *testing.T) {
+		repo := &flakySettingRepo{failures: 2}
+		repo.row = &types.SystemSetting{
+			Key: sandbox.PrivateEndpointsSettingKey, Value: types.JSON("false"), LastModifiedBy: "system-admin",
+		}
+		NewSystemSettingService(repo, nil, nil, nil)
+		time.Sleep(4 * time.Second)
+		synctest.Wait()
+		require.False(t, sandbox.PrivateEndpointsAllowed())
+	})
 }

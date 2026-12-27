@@ -657,7 +657,11 @@ func (s *temporaryDocumentService) understandImagesWithVLM(
 		// Next to pages that were read, an empty reply is a blank page.
 		ocrErrs = slices.DeleteFunc(ocrErrs, func(err error) bool {
 			var invalid *ocrValidationError
-			return errors.As(err, &invalid) && invalid.reason == ocrReasonEmpty
+			blank := errors.As(err, &invalid) && invalid.reason == ocrReasonEmpty
+			if blank {
+				logger.Warnf(ctx, "temporary document: page treated as blank: %v", err)
+			}
+			return blank
 		})
 	}
 	return strings.Join(parts, "\n\n"), errors.Join(ocrErrs...)

@@ -10,8 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jrmatherly/ai-kb/internal/agent/tools"
 	chatpipeline "github.com/jrmatherly/ai-kb/internal/application/service/chat_pipeline"
+	"github.com/jrmatherly/ai-kb/internal/config"
 	"github.com/jrmatherly/ai-kb/internal/event"
+	"github.com/jrmatherly/ai-kb/internal/models/chat"
+	"github.com/jrmatherly/ai-kb/internal/models/rerank"
 	"github.com/jrmatherly/ai-kb/internal/models/vlm"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/jrmatherly/ai-kb/internal/types/interfaces"
@@ -81,6 +85,13 @@ func TestImageAnalysisReportsOnlyUnreadPictures(t *testing.T) {
 		{"little text, no caption", ".png", nil, "", scriptedVLM{ocr: text("EXIT"), captionErr: refused}, true},
 		{"scan with a blank page", ".pdf", scan, "", scriptedVLM{ocr: map[string]string{"a": enough, "b": ""}}, false},
 		{"scan with a refused page", ".pdf", scan, "", scriptedVLM{ocr: text(enough)}, true},
+		{"parser found too little", ".png", nil, "EXIT", scriptedVLM{captionErr: refused}, true},
+		{
+			"scan with an unusable page", ".pdf", scan, "",
+			scriptedVLM{ocr: map[string]string{"a": enough, "b": "###"}},
+			true,
+		},
+		{"scan without any text", ".pdf", scan, "", scriptedVLM{ocr: map[string]string{"a": "", "b": ""}}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc := &temporaryDocumentService{modelService: &fakeVLMModelService{model: &tc.model}}
@@ -103,9 +114,11 @@ func TestResolveForPromptMarksUnreadPictures(t *testing.T) {
 		document("read", `{"image_understanding":"vlm"}`, `[{"url":"local://1.png"}]`),
 		document("failed", `{"image_understanding":"failed"}`, `[{"url":"local://2.png"}]`),
 		document("not-stored", `{"image_understanding":"failed"}`, `[]`),
+		document("partly", `{"image_understanding":"failed"}`, `[{"url":"local://3.png"},{"url":""}]`),
 	}}}
 
-	result, err := svc.ResolveForPrompt(t.Context(), 7, "s1", []string{"read", "failed", "not-stored"}, "what is this?")
+	result, err := svc.ResolveForPrompt(t.Context(), 7, "s1",
+		[]string{"read", "failed", "not-stored", "partly"}, "what is this?")
 
 	require.NoError(t, err)
 	require.Equal(t, []bool{false, true, true}, []bool{
@@ -115,6 +128,7 @@ func TestResolveForPromptMarksUnreadPictures(t *testing.T) {
 		result.Attachments[0].ImagesAttached, result.Attachments[1].ImagesAttached,
 		result.Attachments[2].ImagesAttached,
 	})
+	require.False(t, result.Attachments[3].ImagesAttached)
 	stored, err := json.Marshal(result.Attachments)
 	require.NoError(t, err)
 	require.NotContains(t, string(stored), "Images", "a later turn must not report the failure again")
@@ -136,9 +150,13 @@ func (s *understandStage) OnEvent(
 }
 
 func TestKnowledgeQAReportsPicturesNobodyRead(t *testing.T) {
-	for description, steps := range map[string]int{"": 1, "a red square": 0} {
+	for _, tc := range []struct {
+		description string
+		vision      bool
+		steps       int
+	}{{"", false, 1}, {"a red square", false, 0}, {"", true, 0}} {
 		events := chatpipeline.NewEventManager()
-		events.Register(&understandStage{description: description})
+		events.Register(&understandStage{description: tc.description})
 		bus := event.NewEventBus()
 		reported := 0
 		bus.On(event.EventAgentToolResult, func(_ context.Context, evt event.Event) error {
@@ -149,13 +167,76 @@ func TestKnowledgeQAReportsPicturesNobodyRead(t *testing.T) {
 		})
 		cm := &types.ChatManage{
 			PipelineRequest: types.PipelineRequest{
-				SessionID:   "s1",
+				SessionID: "s1", ChatModelSupportsVision: tc.vision,
 				Attachments: types.MessageAttachments{{ImagesUnread: true, ImagesAttached: true}},
 			},
 			PipelineContext: types.PipelineContext{EventBus: bus.AsEventBusInterface()},
 		}
 		svc := &sessionService{eventManager: events}
-		require.NoError(t, svc.KnowledgeQAByEvent(t.Context(), cm, []types.EventType{types.QUERY_UNDERSTAND}))
-		require.Equal(t, steps, reported, "description %q", description)
+		require.NoError(t, svc.KnowledgeQAByEvent(t.Context(), cm,
+			[]types.EventType{types.QUERY_UNDERSTAND, types.CHUNK_MERGE}))
+		require.Equal(t, tc.steps, reported, "%+v", tc)
+	}
+}
+
+type noProviders struct {
+	interfaces.WebSearchProviderRepository
+}
+
+func (noProviders) GetDefault(context.Context, uint64) (*types.WebSearchProviderEntity, error) {
+	return nil, nil
+}
+
+type idleEngine struct{ interfaces.AgentEngine }
+
+func (idleEngine) Execute(
+	context.Context, string, string, string, []chat.Message, ...[]string,
+) (*types.AgentState, error) {
+	return nil, nil
+}
+
+type idleAgents struct{ *agentService }
+
+func (idleAgents) CreateAgentEngine(
+	context.Context, *types.AgentConfig, chat.Chat, rerank.Reranker, *event.EventBus, string, string,
+) (interfaces.AgentEngine, error) {
+	return idleEngine{}, nil
+}
+
+func TestTurnReportsUnreadPicturesUnlessTheChatModelSeesThem(t *testing.T) {
+	for _, vision := range []bool{false, true} {
+		svc := &sessionService{
+			cfg: &config.Config{Conversation: &config.ConversationConfig{Summary: &config.SummaryConfig{}}},
+			modelService: &stubModelService{chatModel: &captureChatModel{}, modelsByID: map[string]*types.Model{
+				"m": {
+					ID: "m", Type: types.ModelTypeKnowledgeQA,
+					Parameters: types.ModelParameters{SupportsVision: vision},
+				},
+			}},
+			eventManager:          chatpipeline.NewEventManager(),
+			webSearchProviderRepo: noProviders{},
+			agentService:          idleAgents{&agentService{}},
+		}
+		for name, run := range map[string]func(context.Context, *types.QARequest, *event.EventBus) error{
+			"quick answer": svc.KnowledgeQA, "agent": svc.AgentQA,
+		} {
+			bus := event.NewEventBus()
+			reported := 0
+			bus.On(event.EventAgentToolResult, func(context.Context, event.Event) error { reported++; return nil })
+			ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(7))
+			require.NoError(t, run(ctx, &types.QARequest{
+				Session:     &types.Session{ID: "s1", TenantID: 7},
+				Query:       "what is this?",
+				Attachments: types.MessageAttachments{{ImagesUnread: true, ImagesAttached: true}},
+				CustomAgent: &types.CustomAgent{ID: "a", TenantID: 7, Config: types.CustomAgentConfig{
+					ModelID: "m", KBSelectionMode: "none", AllowedTools: []string{tools.ToolThinking},
+				}},
+			}, bus), name)
+			want := 1
+			if vision {
+				want = 0
+			}
+			require.Equal(t, want, reported, "%s, vision %v", name, vision)
+		}
 	}
 }

@@ -26,8 +26,9 @@ var agentPreRunTools = map[string]struct{}{
 	"image_analysis":     {},
 }
 
-// quickAnswerTimelineRecorder persists the fast-answer pipeline's timeline into
-// the assistant message's AgentSteps.
+// quickAnswerTimelineRecorder persists the stages that the server runs into the
+// assistant message's AgentSteps: a fast answer's timeline, or the steps before
+// an agent's engine starts.
 //
 // Reconstructing the timeline from knowledge_references only works for turns
 // that cited something: a turn that searched and found nothing, or that only
@@ -112,8 +113,8 @@ func (r *quickAnswerTimelineRecorder) records(name string) bool {
 	return ok
 }
 
-// ensureQuickAnswerStep returns the single step a fast-answer turn records
-// into. There is no ReAct loop here, so everything belongs to iteration 0.
+// ensureQuickAnswerStep returns the single step for the stages that the server
+// runs. In an agent turn the engine's own steps follow it.
 func ensureQuickAnswerStep(msg *types.Message) *types.AgentStep {
 	if len(msg.AgentSteps) == 0 {
 		msg.AgentSteps = types.AgentSteps{{
