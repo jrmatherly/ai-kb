@@ -2189,11 +2189,11 @@ func isAuthFailureBody(body string) bool {
 // "what actually happened".
 func classifyConnectionError(errMsg string) string {
 	switch {
-	case strings.Contains(errMsg, "401") || isAuthFailureBody(errMsg):
+	case utils.MentionsStatus(errMsg, "401") || isAuthFailureBody(errMsg):
 		return "Authentication failed, check the API key"
-	case strings.Contains(errMsg, "403") || strings.Contains(errMsg, "forbidden"):
+	case utils.MentionsStatus(errMsg, "403") || strings.Contains(errMsg, "forbidden"):
 		return "Permission denied, check the API key's permissions"
-	case strings.Contains(errMsg, "404") || strings.Contains(errMsg, "not found"):
+	case utils.MentionsStatus(errMsg, "404") || strings.Contains(errMsg, "not found"):
 		return "API endpoint not found, check the Base URL"
 	case strings.Contains(errMsg, "timeout") || strings.Contains(errMsg, "context deadline exceeded"):
 		return "Connection timed out, check the network"
@@ -2406,12 +2406,16 @@ func (h *InitializationHandler) CheckASRModel(c *gin.Context) {
 		// Always include the raw upstream error after the hint; see
 		// classifyConnectionError comment for rationale.
 		switch {
-		case strings.Contains(errMsg, "401") || strings.Contains(errMsg, "Unauthorized") || strings.Contains(errMsg, "authentication"):
+		case utils.MentionsStatus(errMsg, "401") || strings.Contains(errMsg, "Unauthorized") ||
+			strings.Contains(errMsg, "authentication"):
 			available = false
 			message = fmt.Sprintf("Authentication failed, check the API key: %s", errMsg)
-		case strings.Contains(errMsg, "404") || strings.Contains(errMsg, "Not Found"):
+		case utils.MentionsStatus(errMsg, "404") || strings.Contains(errMsg, "Not Found"):
 			available = false
 			message = fmt.Sprintf("API endpoint not found, check the Base URL: %s", errMsg)
+		case utils.MentionsStatus(errMsg, "403") || strings.Contains(errMsg, "deadline exceeded"):
+			available = false
+			message = fmt.Sprintf("%s: %s", classifyConnectionError(errMsg), errMsg)
 		case strings.Contains(errMsg, "connection refused") || strings.Contains(errMsg, "no such host") || strings.Contains(errMsg, "dial tcp"):
 			available = false
 			message = fmt.Sprintf("Cannot reach the server, check the Base URL: %s", errMsg)

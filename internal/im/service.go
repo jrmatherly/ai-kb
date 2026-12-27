@@ -676,6 +676,11 @@ func (s *Service) prepareIMAttachments(ctx context.Context, msg *IncomingMessage
 			return nil, nil, nil, fmt.Errorf("invalid image content type: %s", mediaType)
 		}
 		imageURLs = []string{"data:" + mediaType + ";base64," + base64.StdEncoding.EncodeToString(content)}
+		if result != nil && docparser.TextCoversImage(result.MarkdownContent) {
+			// Left out for a picture without text: that one counts as loose, so
+			// it is still reported when no model reads it.
+			attachment.ImagesSent, attachment.ImagesRead = 1, true
+		}
 	} else if isImage {
 		logger.Warnf(ctx, "[IM] image is too large for direct vision input: size=%d limit=%d", len(content), maxIMVisionAttachmentBytes)
 	}

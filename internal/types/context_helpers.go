@@ -358,6 +358,21 @@ func WithLLMCallMetadata(ctx context.Context, purpose, prefixFingerprint string)
 	return ctx
 }
 
+type imagesRefusedContextKey struct{}
+
+// WithImagesRefusedHook has fn called whenever the pictures of a call made with
+// ctx do not reach the model: it refused them, or its settings leave them out.
+func WithImagesRefusedHook(ctx context.Context, fn func()) context.Context {
+	return context.WithValue(ctx, imagesRefusedContextKey{}, fn)
+}
+
+// NotifyImagesRefused calls the hook set with WithImagesRefusedHook, if any.
+func NotifyImagesRefused(ctx context.Context) {
+	if fn, ok := ctx.Value(imagesRefusedContextKey{}).(func()); ok {
+		fn()
+	}
+}
+
 // LLMCallMetadataFromContext returns the cache-observability labels attached
 // by the orchestration layer.
 func LLMCallMetadataFromContext(ctx context.Context) (purpose, prefixFingerprint string) {

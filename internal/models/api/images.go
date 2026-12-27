@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -9,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/jrmatherly/ai-kb/internal/types"
 )
 
 // ResolveImageURLForLLM converts stored image paths to a format that LLM APIs can consume.
@@ -124,11 +127,13 @@ func IsMultimodalNotSupportedError(err error) bool {
 
 // ShouldRetryWithoutImages reports whether a failed call may be sent again as
 // text only: the model refused the images and the caller can do without them.
-func ShouldRetryWithoutImages(opts *Options, err error) bool {
-	if opts != nil && opts.RequireImageInput {
+// It then also calls the hook set with types.WithImagesRefusedHook.
+func ShouldRetryWithoutImages(ctx context.Context, opts *Options, err error) bool {
+	if (opts != nil && opts.RequireImageInput) || !IsMultimodalNotSupportedError(err) {
 		return false
 	}
-	return IsMultimodalNotSupportedError(err)
+	types.NotifyImagesRefused(ctx)
+	return true
 }
 
 // ImageRefs lists the images of all messages, in both shapes they travel in.

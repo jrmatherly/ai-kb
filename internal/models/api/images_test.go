@@ -1,8 +1,11 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"testing"
+
+	"github.com/jrmatherly/ai-kb/internal/types"
 )
 
 // Multimodal turns carry pictures as image_url parts in MultiContent, so a
@@ -99,5 +102,31 @@ func TestIsMultimodalNotSupportedError(t *testing.T) {
 				t.Errorf("IsMultimodalNotSupportedError(%v) = %v, want %v", tc.err, got, tc.want)
 			}
 		})
+	}
+}
+
+// All clients ask here before they send a call again without its pictures.
+func TestShouldRetryWithoutImagesTellsTheCaller(t *testing.T) {
+	refusal := &HTTPError{StatusCode: 400, Body: "image input is not supported"}
+	for _, tc := range []struct {
+		name  string
+		opts  *Options
+		err   error
+		retry bool
+	}{
+		{"refused", nil, refusal, true},
+		{"refused but required", &Options{RequireImageInput: true}, refusal, false},
+		{"another failure", nil, errors.New("timeout"), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			told := false
+			ctx := types.WithImagesRefusedHook(t.Context(), func() { told = true })
+			if got := ShouldRetryWithoutImages(ctx, tc.opts, tc.err); got != tc.retry || told != tc.retry {
+				t.Fatalf("retry = %v, told = %v, want %v", got, told, tc.retry)
+			}
+		})
+	}
+	if !ShouldRetryWithoutImages(t.Context(), nil, refusal) {
+		t.Fatal("a call without a hook must still be retried")
 	}
 }

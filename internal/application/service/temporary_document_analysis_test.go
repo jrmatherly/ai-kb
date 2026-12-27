@@ -129,9 +129,30 @@ func TestResolveForPromptMarksUnreadPictures(t *testing.T) {
 		result.Attachments[2].ImagesAttached,
 	})
 	require.False(t, result.Attachments[3].ImagesAttached)
+	require.Equal(t, 1, result.Attachments[3].ImagesSent)
+	require.True(t, result.Attachments[0].ImagesRead)
+	require.False(t, result.Attachments[1].ImagesRead)
 	stored, err := json.Marshal(result.Attachments)
 	require.NoError(t, err)
 	require.NotContains(t, string(stored), "Images", "a later turn must not report the failure again")
+}
+
+func TestPicturesCovered(t *testing.T) {
+	enough := "Invoice 4711 for twelve chairs and three tables"
+	for _, tc := range []struct {
+		name, fileType, metadata, content string
+		want                              bool
+	}{
+		{"vision model read it", ".png", `{"image_understanding":"vlm"}`, "a cat", true},
+		{"parser engine read it", ".png", `{}`, "![a](x)" + enough, true},
+		{"nobody read it", ".png", `{}`, "![a](x)", false},
+		{"document text says nothing about its pictures", ".pdf", `{}`, enough, false},
+	} {
+		document := &types.TemporaryDocument{
+			FileType: tc.fileType, Metadata: types.JSON(tc.metadata), Content: tc.content,
+		}
+		require.Equal(t, tc.want, picturesCovered(document), tc.name)
+	}
 }
 
 // understandStage stands in for the query understanding stage, which sends the
@@ -154,7 +175,8 @@ func TestKnowledgeQAReportsPicturesNobodyRead(t *testing.T) {
 		description string
 		vision      bool
 		steps       int
-	}{{"", false, 1}, {"a red square", false, 0}, {"", true, 0}} {
+		inline      bool
+	}{{"", false, 1, false}, {"a red square", false, 0, false}, {"", true, 0, false}, {"", false, 1, true}} {
 		events := chatpipeline.NewEventManager()
 		events.Register(&understandStage{description: tc.description})
 		bus := event.NewEventBus()
@@ -172,6 +194,9 @@ func TestKnowledgeQAReportsPicturesNobodyRead(t *testing.T) {
 			},
 			PipelineContext: types.PipelineContext{EventBus: bus.AsEventBusInterface()},
 		}
+		if tc.inline {
+			cm.Attachments, cm.Images, cm.VLMModelID = nil, []string{"data:"}, "vision"
+		}
 		svc := &sessionService{eventManager: events}
 		require.NoError(t, svc.KnowledgeQAByEvent(t.Context(), cm,
 			[]types.EventType{types.QUERY_UNDERSTAND, types.CHUNK_MERGE}))
@@ -187,35 +212,71 @@ func (noProviders) GetDefault(context.Context, uint64) (*types.WebSearchProvider
 	return nil, nil
 }
 
-type idleEngine struct{ interfaces.AgentEngine }
+// idleEngine and idleAnswer stand in for the calls that send the pictures.
+type idleEngine struct {
+	interfaces.AgentEngine
+	refuses bool
+}
 
-func (idleEngine) Execute(
-	context.Context, string, string, string, []chat.Message, ...[]string,
+func (e idleEngine) Execute(
+	ctx context.Context, _, _, _ string, _ []chat.Message, _ ...[]string,
 ) (*types.AgentState, error) {
+	if e.refuses {
+		types.NotifyImagesRefused(ctx)
+	}
 	return nil, nil
 }
 
-type idleAgents struct{ *agentService }
+type idleAnswer struct{ refuses bool }
 
-func (idleAgents) CreateAgentEngine(
+func (idleAnswer) ActivationEvents() []types.EventType {
+	return []types.EventType{types.CHAT_COMPLETION_STREAM}
+}
+
+func (a idleAnswer) OnEvent(
+	ctx context.Context, _ types.EventType, _ *types.ChatManage, next func() *chatpipeline.PluginError,
+) *chatpipeline.PluginError {
+	if a.refuses {
+		types.NotifyImagesRefused(ctx)
+	}
+	return next()
+}
+
+type idleAgents struct {
+	*agentService
+	refuses bool
+}
+
+func (a idleAgents) CreateAgentEngine(
 	context.Context, *types.AgentConfig, chat.Chat, rerank.Reranker, *event.EventBus, string, string,
 ) (interfaces.AgentEngine, error) {
-	return idleEngine{}, nil
+	return idleEngine{refuses: a.refuses}, nil
 }
 
 func TestTurnReportsUnreadPicturesUnlessTheChatModelSeesThem(t *testing.T) {
-	for _, vision := range []bool{false, true} {
+	uploaded := types.MessageAttachments{{ImagesUnread: true, ImagesSent: 1, ImagesAttached: true}}
+	for _, tc := range []struct {
+		vision, refuses, reported bool
+		attachments               types.MessageAttachments
+	}{
+		{vision: false, reported: true, attachments: uploaded},
+		{vision: true, reported: false, attachments: uploaded},
+		{vision: true, refuses: true, reported: true, attachments: uploaded},
+		{vision: true, refuses: true, reported: true}, // an inline picture
+	} {
+		events := chatpipeline.NewEventManager()
+		events.Register(idleAnswer{refuses: tc.refuses})
 		svc := &sessionService{
 			cfg: &config.Config{Conversation: &config.ConversationConfig{Summary: &config.SummaryConfig{}}},
 			modelService: &stubModelService{chatModel: &captureChatModel{}, modelsByID: map[string]*types.Model{
 				"m": {
 					ID: "m", Type: types.ModelTypeKnowledgeQA,
-					Parameters: types.ModelParameters{SupportsVision: vision},
+					Parameters: types.ModelParameters{SupportsVision: tc.vision},
 				},
 			}},
-			eventManager:          chatpipeline.NewEventManager(),
+			eventManager:          events,
 			webSearchProviderRepo: noProviders{},
-			agentService:          idleAgents{&agentService{}},
+			agentService:          idleAgents{&agentService{}, tc.refuses},
 		}
 		for name, run := range map[string]func(context.Context, *types.QARequest, *event.EventBus) error{
 			"quick answer": svc.KnowledgeQA, "agent": svc.AgentQA,
@@ -224,19 +285,19 @@ func TestTurnReportsUnreadPicturesUnlessTheChatModelSeesThem(t *testing.T) {
 			reported := 0
 			bus.On(event.EventAgentToolResult, func(context.Context, event.Event) error { reported++; return nil })
 			ctx := context.WithValue(t.Context(), types.TenantIDContextKey, uint64(7))
-			require.NoError(t, run(ctx, &types.QARequest{
+			req := &types.QARequest{
 				Session:     &types.Session{ID: "s1", TenantID: 7},
 				Query:       "what is this?",
-				Attachments: types.MessageAttachments{{ImagesUnread: true, ImagesAttached: true}},
+				ImageURLs:   []string{"local://a.png"},
+				Attachments: tc.attachments,
 				CustomAgent: &types.CustomAgent{ID: "a", TenantID: 7, Config: types.CustomAgentConfig{
 					ModelID: "m", KBSelectionMode: "none", AllowedTools: []string{tools.ToolThinking},
 				}},
-			}, bus), name)
-			want := 1
-			if vision {
-				want = 0
 			}
-			require.Equal(t, want, reported, "%s, vision %v", name, vision)
+			require.Equal(t, tc.vision, svc.ChatModelReadsImages(ctx, req))
+			require.NoError(t, run(ctx, req, bus), name)
+			require.Equal(t, tc.reported, reported == 1, "%s, %+v: %d reports", name, tc, reported)
+			require.LessOrEqual(t, reported, 1)
 		}
 	}
 }

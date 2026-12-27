@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jrmatherly/ai-kb/internal/types"
+	"github.com/jrmatherly/ai-kb/internal/types/interfaces"
 )
 
 type attachmentTestAdapter struct {
@@ -203,5 +204,41 @@ func TestPrepareIMAttachmentsDetectsImageMIMEFromContent(t *testing.T) {
 	}
 	if len(imageURLs) != 1 || !strings.HasPrefix(imageURLs[0], "data:image/jpeg;base64,") {
 		t.Fatalf("image URL = %v, want JPEG data URI", imageURLs)
+	}
+}
+
+type textImageReader struct {
+	interfaces.DocumentReader
+	markdown string
+}
+
+func (r textImageReader) Read(context.Context, *types.ReadRequest) (*types.ReadResult, error) {
+	return &types.ReadResult{MarkdownContent: r.markdown}, nil
+}
+
+func TestPrepareIMAttachmentsMarksPictureCoveredByText(t *testing.T) {
+	for _, tc := range []struct {
+		markdown string
+		sent     int
+		read     bool
+	}{
+		{"Invoice 4711 for twelve chairs and three tables", 1, true},
+		// Not marked, so an unread picture is still reported.
+		{"![photo](images/a-photo-with-a-long-file-name.png)", 0, false},
+	} {
+		adapter := &attachmentTestAdapter{
+			lifecycleTestAdapter: &lifecycleTestAdapter{},
+			content:              []byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01},
+			fileName:             "a.jpg",
+		}
+		svc := &Service{documentReader: textImageReader{markdown: tc.markdown}}
+		attachments, imageURLs, _, err := svc.prepareIMAttachments(
+			t.Context(), &IncomingMessage{MessageType: MessageTypeImage}, adapter)
+		if err != nil || len(attachments) != 1 || len(imageURLs) != 1 {
+			t.Fatalf("got %d attachments, %d images, error %v", len(attachments), len(imageURLs), err)
+		}
+		if got := attachments[0]; got.ImagesSent != tc.sent || got.ImagesRead != tc.read {
+			t.Errorf("%q: ImagesSent = %d, ImagesRead = %v", tc.markdown, got.ImagesSent, got.ImagesRead)
+		}
 	}
 }

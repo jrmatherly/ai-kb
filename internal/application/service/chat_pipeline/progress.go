@@ -3,7 +3,9 @@ package chatpipeline
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -263,7 +265,65 @@ func ReportUnreadImages(
 			unread++
 		}
 	}
-	if unread == 0 || bus == nil {
+	if unread > 0 {
+		emitUnreadImages(ctx, bus, sessionID, fmt.Sprintf(
+			"The vision model could not read all pictures in %d attachment(s), "+
+				"so the answer may miss their content", unread))
+	}
+}
+
+// ReportUnreadLooseImages emits a failed image_analysis step when the vision
+// model of a text-only chat model described none of the pictures that were sent
+// without an attachment. The query understanding stage is the only one that
+// reads those on the retrieval path. A turn whose attachments ReportUnreadImages
+// has reported needs no second step.
+func ReportUnreadLooseImages(ctx context.Context, cm *types.ChatManage) {
+	if cm.ChatModelSupportsVision || cm.VLMModelID == "" || cm.ImageDescription != "" ||
+		!hasLooseImages(cm.Images, cm.Attachments) ||
+		slices.ContainsFunc(cm.Attachments, func(att types.MessageAttachment) bool { return att.ImagesUnread }) {
+		return
+	}
+	emitUnreadImages(ctx, cm.EventBus, cm.SessionID,
+		"The vision model could not read the pictures, so the answer may miss their content")
+}
+
+// WatchRefusedImages returns a context that emits a failed image_analysis step,
+// once, when the chat model refuses the turn's pictures and answers without
+// them, unless the attachments' text covers every picture.
+func WatchRefusedImages(
+	ctx context.Context, bus types.EventBusInterface, sessionID string,
+	images []string, attachments types.MessageAttachments,
+) context.Context {
+	missed := hasLooseImages(images, attachments)
+	for _, att := range attachments {
+		// ReportUnreadImages has reported one that was not sent completely.
+		reported := att.ImagesUnread && !att.ImagesAttached
+		missed = missed || (att.ImagesSent > 0 && !att.ImagesRead && !reported)
+	}
+	if !missed {
+		return ctx
+	}
+	var once sync.Once
+	return types.WithImagesRefusedHook(ctx, func() {
+		once.Do(func() {
+			emitUnreadImages(ctx, bus, sessionID,
+				"The chat model did not take the pictures, so the answer may miss their content")
+		})
+	})
+}
+
+// hasLooseImages reports whether images holds a picture that belongs to no
+// attachment: one sent inline, or from an IM channel without text that covers it.
+func hasLooseImages(images []string, attachments types.MessageAttachments) bool {
+	loose := len(images)
+	for _, att := range attachments {
+		loose -= att.ImagesSent
+	}
+	return loose > 0
+}
+
+func emitUnreadImages(ctx context.Context, bus types.EventBusInterface, sessionID, reason string) {
+	if bus == nil {
 		return
 	}
 	toolCallID := uuid.New().String()
@@ -278,8 +338,7 @@ func ReportUnreadImages(
 		Data: event.AgentToolResultData{
 			ToolCallID: toolCallID,
 			ToolName:   imageAnalysisTool,
-			Error: fmt.Sprintf("The vision model could not read all pictures in %d attachment(s), "+
-				"so the answer may miss their content", unread),
+			Error:      reason,
 		},
 	})
 }

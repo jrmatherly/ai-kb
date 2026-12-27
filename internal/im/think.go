@@ -20,10 +20,12 @@ var (
 	thinkOpenTailRe = regexp.MustCompile(`(?s)<think>.*$`)
 )
 
-// ragPipelineToolNames mirrors frontend RAG_PIPELINE_TOOL_NAMES.
+// ragPipelineToolNames is frontend RAG_PIPELINE_TOOL_NAMES plus image_analysis,
+// whose failure a quick answer also shows.
 var ragPipelineToolNames = map[string]bool{
 	"query_understand": true,
 	"knowledge_search": true,
+	"image_analysis":   true,
 }
 
 // IsRAGPipelineToolName reports whether a tool is part of the quick-QA progress UI.

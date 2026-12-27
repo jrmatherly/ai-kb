@@ -235,3 +235,60 @@ func TestRemoteCheckModelType(t *testing.T) {
 		require.Empty(t, sent())
 	})
 }
+
+// The message carries the server's address, whose port can contain a status code.
+func TestClassifyConnectionErrorIgnoresCodesInsideNumbers(t *testing.T) {
+	for message, hint := range map[string]string{
+		`Post "http://127.0.0.1:40111/chat/completions": context deadline exceeded`: "Connection timed out",
+		`Post "http://127.0.0.1:40399/v1": dial tcp: connection refused`:            "Cannot reach the server",
+		"API request failed with status 401: no":                                    "Authentication failed",
+		"API request failed with status 403: no":                                    "Permission denied",
+		"API request failed with status 404: no":                                    "API endpoint not found",
+	} {
+		require.Contains(t, classifyConnectionError(message), hint, message)
+	}
+}
+
+// The check sends a silent clip, so an answer that only rejects the clip still
+// proves the connection.
+func TestASRCheck(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		status    int
+		available bool
+		message   string
+	}{
+		{"clip rejected", http.StatusBadRequest, true, ""},
+		{"wrong key", http.StatusUnauthorized, false, "Authentication failed"},
+		{"no permission", http.StatusForbidden, false, "Permission denied"},
+		{"no answer in time", 0, false, "Connection timed out"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			url, _ := newFakeModelServer(t, tc.status, `{"error":{"message":"no"}}`)
+			// The errors carry the address, and 40111 holds a status code.
+			body, err := json.Marshal(map[string]any{
+				"modelName": "whisper", "baseUrl": url + "/p40111", "apiKey": "sk-test",
+			})
+			require.NoError(t, err)
+			ctx := t.Context()
+			if tc.status == 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, 200*time.Millisecond)
+				defer cancel()
+			}
+			recorder := httptest.NewRecorder()
+			c, _ := gin.CreateTestContext(recorder)
+			ctx = context.WithValue(ctx, types.TenantInfoContextKey, &types.Tenant{ID: 1})
+			c.Request = httptest.NewRequest(http.MethodPost, "/initialization/asr/check", bytes.NewReader(body)).
+				WithContext(ctx)
+			(&InitializationHandler{}).CheckASRModel(c)
+			require.Empty(t, c.Errors)
+			var result struct {
+				Data remoteCheckResult `json:"data"`
+			}
+			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &result))
+			require.Equal(t, tc.available, result.Data.Available, result.Data.Message)
+			require.Contains(t, result.Data.Message, tc.message)
+		})
+	}
+}

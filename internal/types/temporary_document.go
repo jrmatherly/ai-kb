@@ -78,12 +78,13 @@ func (d *TemporaryDocument) BeforeCreate(_ *gorm.DB) error {
 	return nil
 }
 
-// ImageAnalysisFailed reports whether the vision model could not read a
-// picture of this document at upload.
-func (d *TemporaryDocument) ImageAnalysisFailed() bool {
+// ImageUnderstanding returns the TemporaryDocumentImageUnderstandingKey value,
+// or "" when the vision model was not asked or added nothing.
+func (d *TemporaryDocument) ImageUnderstanding() string {
 	var metadata map[string]any
 	_ = json.Unmarshal(d.Metadata, &metadata)
-	return metadata[TemporaryDocumentImageUnderstandingKey] == TemporaryDocumentImageUnderstandingFailed
+	value, _ := metadata[TemporaryDocumentImageUnderstandingKey].(string)
+	return value
 }
 
 type TemporaryDocumentChunk struct {

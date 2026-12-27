@@ -245,6 +245,10 @@ func (s *sessionService) KnowledgeQA(
 		"knowledge_base_ids": knowledgeBaseIDs,
 		"search_targets":     len(searchTargets),
 	}, nil, nil)
+	if chatModelSupportsVision {
+		ctx = chatpipeline.WatchRefusedImages(
+			ctx, chatManage.EventBus, chatManage.SessionID, chatManage.Images, chatManage.Attachments)
+	}
 	err = s.KnowledgeQAByEvent(ctx, chatManage, pipeline)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
@@ -799,6 +803,7 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 			// This stage sends the pictures to the vision model once more.
 			chatpipeline.ReportUnreadImages(ctx, chatManage.EventBus, chatManage.SessionID, chatManage.Attachments,
 				chatManage.ChatModelSupportsVision || chatManage.ImageDescription != "")
+			chatpipeline.ReportUnreadLooseImages(ctx, chatManage)
 		}
 
 		if err == chatpipeline.ErrSearchNothing {
