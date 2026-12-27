@@ -15,11 +15,17 @@ import (
 // describeImages returns what the agent's vision model says about the turn's
 // pictures as a block to append to the question, or "". It is for a chat model
 // that takes text only, on the paths without a query understanding stage, which
-// otherwise does this. The pictures of attachments were analyzed at upload.
+// otherwise does this. Uploaded pictures, which come as storage URLs, were
+// analyzed at upload.
 func (s *sessionService) describeImages(
 	ctx context.Context, req *types.QARequest, bus types.EventBusInterface,
 ) string {
-	images := chatpipeline.LooseImages(req.ImageURLs, req.Attachments)
+	var images []string
+	for _, image := range req.ImageURLs {
+		if strings.HasPrefix(image, "data:") {
+			images = append(images, image)
+		}
+	}
 	if len(images) == 0 || req.CustomAgent == nil || req.CustomAgent.Config.VLMModelID == "" {
 		return ""
 	}
@@ -32,6 +38,9 @@ func (s *sessionService) describeImages(
 		}
 		prompt := buildImageAnalysisPrompt(req.Query)
 		for i, image := range images {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			data := api.ResolveImageURLForOllama(image)
 			if len(data) == 0 {
 				logger.Warnf(ctx, "Failed to load image %d for VLM analysis", i)
@@ -46,7 +55,9 @@ func (s *sessionService) describeImages(
 				descriptions = append(descriptions, description)
 			}
 		}
-		if failed := len(images) - len(descriptions); failed > 0 {
+		failed := len(images) - len(descriptions)
+		// The text that an IM picture came with may cover it without a description.
+		if failed > 0 && len(chatpipeline.LooseImages(req.ImageURLs, req.Attachments)) > 0 {
 			return fmt.Errorf("%d of %d images could not be analyzed", failed, len(images))
 		}
 		return nil

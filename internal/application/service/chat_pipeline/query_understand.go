@@ -150,11 +150,10 @@ func (p *PluginQueryUnderstand) OnEvent(ctx context.Context,
 	}
 
 	// --- Parse structured output ---
-	earlierDescription := chatManage.ImageDescription
 	p.parseOutput(chatManage, response.Content)
 	if !useImages {
 		// The reply cannot describe a picture that the model did not receive.
-		chatManage.ImageDescription = earlierDescription
+		chatManage.ImageDescription = ""
 	}
 
 	// Persist image description asynchronously - this DB write does not affect

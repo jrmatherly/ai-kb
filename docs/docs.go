@@ -20485,7 +20485,7 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "vlm_model_id": {
-                    "description": "VLM model ID for image analysis (optional, falls back to workspace-level VLM)",
+                    "description": "VLM model ID for image analysis (optional; without it no picture is described)",
                     "type": "string"
                 },
                 "web_fetch_enabled": {

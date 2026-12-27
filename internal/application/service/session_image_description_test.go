@@ -95,7 +95,17 @@ func TestTurnDescribesPicturesForATextOnlyChatModel(t *testing.T) {
 			attachments: types.MessageAttachments{{FileName: "a.png"}}, calls: 1, steps: []bool{true}, described: true,
 		},
 		{
-			name: "text covers the picture", images: []string{pictureDataURI},
+			name: "IM picture with text", images: []string{pictureDataURI},
+			attachments: types.MessageAttachments{{ImagesSent: 1, ImagesRead: true}},
+			calls:       1, steps: []bool{true}, described: true,
+		},
+		{
+			name: "IM picture with text that fails", images: []string{"data:image/png;base64,AAAA"},
+			attachments: types.MessageAttachments{{ImagesSent: 1, ImagesRead: true}},
+			calls:       1, steps: []bool{true},
+		},
+		{
+			name: "uploaded picture", images: []string{"local://uploaded.png"},
 			attachments: types.MessageAttachments{{ImagesSent: 1, ImagesRead: true}},
 		},
 		{
@@ -169,4 +179,34 @@ func TestTurnDescribesPicturesForATextOnlyChatModel(t *testing.T) {
 			})
 		}
 	}
+}
+
+// stoppedModels serves a vision model during whose first call the user stops the turn.
+type stoppedModels struct {
+	describingModels
+	stop context.CancelFunc
+}
+
+func (m *stoppedModels) GetVLMModel(context.Context, string) (vlm.VLM, error) { return m, nil }
+func (m *stoppedModels) Predict(ctx context.Context, _ [][]byte, _ string) (string, error) {
+	m.calls++
+	m.stop()
+	return "", ctx.Err()
+}
+
+func TestStoppedTurnReportsNoUnreadPicture(t *testing.T) {
+	ctx, stop := context.WithCancel(t.Context())
+	models := &stoppedModels{stop: stop}
+	bus := event.NewEventBus()
+	bus.On(event.EventAgentToolResult, func(context.Context, event.Event) error {
+		t.Error("a stopped step has no result")
+		return nil
+	})
+	svc := &sessionService{modelService: models}
+	require.Empty(t, svc.describeImages(ctx, &types.QARequest{
+		Session:     &types.Session{ID: "s1"},
+		CustomAgent: &types.CustomAgent{Config: types.CustomAgentConfig{VLMModelID: "vision"}},
+		ImageURLs:   []string{pictureDataURI, pictureDataURI},
+	}, bus.AsEventBusInterface()))
+	require.Equal(t, 1, models.calls, "the second picture is not sent")
 }

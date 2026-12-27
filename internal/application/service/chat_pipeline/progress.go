@@ -329,7 +329,8 @@ func emitUnreadImages(ctx context.Context, bus types.EventBusInterface, sessionI
 }
 
 // RunImageAnalysisStep shows an image_analysis step while analyze runs. The
-// step fails with the error of analyze.
+// step fails with the error of analyze. A stopped turn gets no result, so that
+// the step does not come back from a reload as failed.
 func RunImageAnalysisStep(ctx context.Context, bus types.EventBusInterface, sessionID string, analyze func() error) {
 	if bus == nil {
 		_ = analyze()
@@ -343,7 +344,11 @@ func RunImageAnalysisStep(ctx context.Context, bus types.EventBusInterface, sess
 	})
 	start := time.Now()
 	result := event.AgentToolResultData{ToolCallID: toolCallID, ToolName: imageAnalysisTool}
-	if err := analyze(); err != nil {
+	err := analyze()
+	if ctx.Err() != nil {
+		return
+	}
+	if err != nil {
 		result.Error = err.Error()
 	} else {
 		result.Success, result.Output = true, "Image content viewed"

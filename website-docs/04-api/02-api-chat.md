@@ -392,7 +392,7 @@ Body (shared by KnowledgeQA and AgentQA):
 | `tag_ids` | []string | No | Tag filter |
 | `mentioned_items` | []object | No | @mentions (type/kb_id/kb_name/service_id/skill_name) |
 | `disable_title` | bool | No | Disable automatic titling |
-| `images` | []object | No | Images (`data` base64 / `url` / `caption`) |
+| `images` | []object | No | Images (`data` base64; `url` and `caption` are ignored) |
 | `attachment_uploads` | []object | No | Inline attachments (`data` base64, `file_name`, `file_size`); a rejected file name or type returns 400 `attachment N: <reason>` |
 | `attachment_ids` | []string | No | IDs of already uploaded session attachments |
 | `channel` | string | No | Source channel |

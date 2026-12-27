@@ -55,7 +55,7 @@ This section explains how each platform decides what counts as a message to the 
 
 ## File messages
 
-Send a file or an image to have the bot answer from its content, and optionally keep it in a knowledge base. Files and images are handled as QA attachments: document content is given to the model, and images go to the chat model when it reads images; for a text-only chat model, the agent's vision model describes them. The bot therefore answers from the attachment even when the channel has no file knowledge base configured.
+Send a file or an image to have the bot answer from its content, and optionally keep it in a knowledge base. Files and images are handled as QA attachments: document content is given to the model, and images go to the chat model when it reads images; for a text-only chat model, the agent's vision model, if it has one, describes them. The bot therefore answers from the attachment even when the channel has no file knowledge base configured.
 
 `knowledge_base_id` only decides whether the attachment is also saved to a knowledge base. It must be a knowledge base of the channel's workspace (a restricted API key also needs it in its knowledge base allowlist), otherwise creating or updating the channel returns 400. When configured, the save runs as a background task, does not delay the current QA reply, and sends no extra "imported" or "parsing finished" messages. The parsed text keeps at most the first 500 lines and 32 KiB; when either limit is hit the model receives a generic truncation note. When the attachment cannot be read, the platform does not support download, or the file exceeds 32 MiB, the bot asks the user to describe it in text or resend.
 

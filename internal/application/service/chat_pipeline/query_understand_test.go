@@ -278,18 +278,3 @@ func TestQueryUnderstandKeepsOnlyDescriptionsOfReadImages(t *testing.T) {
 		})
 	}
 }
-
-// The chat handler may have had the picture analyzed before this step.
-func TestQueryUnderstandKeepsAnEarlierDescription(t *testing.T) {
-	p := &PluginQueryUnderstand{
-		modelService: &stubModelService{model: &strictChat{}},
-		config:       &config.Config{Conversation: &config.ConversationConfig{}},
-	}
-	cm := &types.ChatManage{PipelineRequest: types.PipelineRequest{
-		Query: "original", EnableRewrite: true, Images: []string{"data:x"},
-	}}
-	cm.ImageDescription = "a red square"
-	require.Nil(t, p.OnEvent(t.Context(), types.QUERY_UNDERSTAND, cm, func() *PluginError { return nil }))
-	require.Equal(t, "rewritten", cm.RewriteQuery)
-	require.Equal(t, "a red square", cm.ImageDescription)
-}
