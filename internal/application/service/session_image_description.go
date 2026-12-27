@@ -15,8 +15,8 @@ import (
 // describeImages returns what the agent's vision model says about the turn's
 // pictures as a block to append to the question, or "". It is for a chat model
 // that takes text only, on the paths without a query understanding stage, which
-// otherwise does this. Uploaded pictures, which come as storage URLs, were
-// analyzed at upload.
+// otherwise does this. Uploaded pictures, which come as storage URLs, are
+// left out: any analysis of them ran at upload.
 func (s *sessionService) describeImages(
 	ctx context.Context, req *types.QARequest, bus types.EventBusInterface,
 ) string {
@@ -28,6 +28,11 @@ func (s *sessionService) describeImages(
 	}
 	if len(images) == 0 || req.CustomAgent == nil || req.CustomAgent.Config.VLMModelID == "" {
 		return ""
+	}
+	if len(chatpipeline.LooseImages(req.ImageURLs, req.Attachments)) == 0 {
+		// The parsed text of an IM picture already covers it, so a failure here
+		// leaves nothing unread to report.
+		bus = nil
 	}
 	var descriptions []string
 	chatpipeline.RunImageAnalysisStep(ctx, bus, req.Session.ID, func() error {
@@ -55,9 +60,7 @@ func (s *sessionService) describeImages(
 				descriptions = append(descriptions, description)
 			}
 		}
-		failed := len(images) - len(descriptions)
-		// The text that an IM picture came with may cover it without a description.
-		if failed > 0 && len(chatpipeline.LooseImages(req.ImageURLs, req.Attachments)) > 0 {
+		if failed := len(images) - len(descriptions); failed > 0 {
 			return fmt.Errorf("%d of %d images could not be analyzed", failed, len(images))
 		}
 		return nil

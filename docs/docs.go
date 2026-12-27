@@ -20485,7 +20485,7 @@ const docTemplate = `{
                     "type": "number"
                 },
                 "vlm_model_id": {
-                    "description": "VLM model ID for image analysis (optional; without it no picture is described)",
+                    "description": "VLM model ID for image analysis (optional; without it a text-only chat model gets no picture descriptions)",
                     "type": "string"
                 },
                 "web_fetch_enabled": {

@@ -328,9 +328,10 @@ func emitUnreadImages(ctx context.Context, bus types.EventBusInterface, sessionI
 	RunImageAnalysisStep(ctx, bus, sessionID, func() error { return errors.New(reason) })
 }
 
-// RunImageAnalysisStep shows an image_analysis step while analyze runs. The
-// step fails with the error of analyze. A stopped turn gets no result, so that
-// the step does not come back from a reload as failed.
+// RunImageAnalysisStep shows an image_analysis step while analyze runs, or only
+// runs it when bus is nil. The step fails with the error of analyze. A stopped
+// turn gets no result, so that the step does not come back from a reload as
+// failed.
 func RunImageAnalysisStep(ctx context.Context, bus types.EventBusInterface, sessionID string, analyze func() error) {
 	if bus == nil {
 		_ = analyze()

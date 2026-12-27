@@ -17,12 +17,15 @@ type exitSessionService struct {
 	run func(context.Context, *event.EventBus) error
 }
 
-func (s *exitSessionService) AgentQA(ctx context.Context, _ *types.QARequest, bus *event.EventBus) error {
+func (s *exitSessionService) AgentQA(ctx context.Context, req *types.QARequest, bus *event.EventBus) error {
+	if len(req.ImageURLs) != 1 {
+		return errors.New("the picture of the message is missing")
+	}
 	return s.run(ctx, bus)
 }
 
-func (s *exitSessionService) KnowledgeQA(ctx context.Context, _ *types.QARequest, bus *event.EventBus) error {
-	return s.run(ctx, bus)
+func (s *exitSessionService) KnowledgeQA(ctx context.Context, req *types.QARequest, bus *event.EventBus) error {
+	return s.AgentQA(ctx, req, bus)
 }
 
 type qaExitResult struct {
@@ -49,7 +52,7 @@ func startQAExitHandler(
 			sender := &recordingStreamSender{}
 			err := service.handleMessageStream(ctx,
 				&IncomingMessage{Platform: PlatformFeishu, UserID: "user", Content: "question"},
-				session, customAgent, nil, nil, nil, sender, nil, "user", nil)
+				session, customAgent, nil, nil, []string{"data:p"}, sender, nil, "user", nil)
 			_, final, ended := sender.snapshot()
 			if err == nil && !ended {
 				err = errors.New("handler returned without ending stream")
@@ -57,7 +60,7 @@ func startQAExitHandler(
 			result <- qaExitResult{answer: final, err: err}
 			return
 		}
-		answer, err := service.runQA(ctx, session, "question", customAgent, nil, nil, nil, "user", nil)
+		answer, err := service.runQA(ctx, session, "question", customAgent, nil, nil, []string{"data:p"}, "user", nil)
 		if err != nil {
 			answer = imQAFailureReply(err)
 		}

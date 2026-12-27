@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/jrmatherly/ai-kb/internal/agent/tools"
@@ -22,18 +23,24 @@ const pictureDataURI = "data:image/png;base64,cGljdHVyZQ==" // "picture"
 // describingModels serves a vision model that knows one picture.
 type describingModels struct {
 	*stubModelService
-	calls int
+	loadErr error
+	calls   int
 }
 
-func (m *describingModels) GetVLMModel(context.Context, string) (vlm.VLM, error) { return m, nil }
+func (m *describingModels) GetVLMModel(context.Context, string) (vlm.VLM, error) { return m, m.loadErr }
 func (m *describingModels) GetModelName() string                                 { return "vision" }
 func (m *describingModels) GetModelID() string                                   { return "vision" }
-func (m *describingModels) Predict(_ context.Context, images [][]byte, _ string) (string, error) {
+func (m *describingModels) Predict(_ context.Context, images [][]byte, prompt string) (string, error) {
 	m.calls++
-	if string(images[0]) != "picture" {
-		return "", errors.New("no such picture")
+	switch {
+	case !strings.Contains(prompt, "what is this?"):
+		return "", errors.New("the question is missing")
+	case string(images[0]) == "picture":
+		return "a red square", nil
+	case string(images[0]) == "blank":
+		return " \n", nil
 	}
-	return "a red square", nil
+	return "", errors.New("no such picture")
 }
 
 type noKnowledgeBases struct {
@@ -83,6 +90,7 @@ func TestTurnDescribesPicturesForATextOnlyChatModel(t *testing.T) {
 		name        string
 		vision      bool
 		noVLM       bool
+		loadErr     error
 		images      []string
 		attachments types.MessageAttachments
 		calls       int
@@ -97,12 +105,12 @@ func TestTurnDescribesPicturesForATextOnlyChatModel(t *testing.T) {
 		{
 			name: "IM picture with text", images: []string{pictureDataURI},
 			attachments: types.MessageAttachments{{ImagesSent: 1, ImagesRead: true}},
-			calls:       1, steps: []bool{true}, described: true,
+			calls:       1, described: true,
 		},
 		{
 			name: "IM picture with text that fails", images: []string{"data:image/png;base64,AAAA"},
 			attachments: types.MessageAttachments{{ImagesSent: 1, ImagesRead: true}},
-			calls:       1, steps: []bool{true},
+			calls:       1,
 		},
 		{
 			name: "uploaded picture", images: []string{"local://uploaded.png"},
@@ -117,6 +125,11 @@ func TestTurnDescribesPicturesForATextOnlyChatModel(t *testing.T) {
 			name: "one of two pictures fails", images: []string{pictureDataURI, "data:image/png;base64,AAAA"},
 			calls: 2, steps: []bool{false}, described: true,
 		},
+		{name: "empty reply", images: []string{"data:image/png;base64,Ymxhbms="}, calls: 1, steps: []bool{false}},
+		{
+			name: "vision model cannot be loaded", loadErr: errors.New("deleted"),
+			images: []string{pictureDataURI}, steps: []bool{false},
+		},
 		{name: "broken picture", images: []string{"data:image/png;base64,%%"}, steps: []bool{false}},
 		{name: "chat model reads it", vision: true, images: []string{pictureDataURI}},
 		{name: "no vision model", noVLM: true, images: []string{pictureDataURI}},
@@ -124,7 +137,7 @@ func TestTurnDescribesPicturesForATextOnlyChatModel(t *testing.T) {
 	} {
 		for _, agentMode := range []bool{false, true} {
 			t.Run(tc.name+map[bool]string{false: "/quick answer", true: "/agent"}[agentMode], func(t *testing.T) {
-				models := &describingModels{stubModelService: &stubModelService{
+				models := &describingModels{loadErr: tc.loadErr, stubModelService: &stubModelService{
 					chatModel: &captureChatModel{},
 					modelsByID: map[string]*types.Model{"m": {
 						ID: "m", Type: types.ModelTypeKnowledgeQA,
@@ -143,6 +156,12 @@ func TestTurnDescribesPicturesForATextOnlyChatModel(t *testing.T) {
 				}
 				bus := event.NewEventBus()
 				var steps []bool
+				started := 0
+				bus.On(event.EventAgentToolCall, func(context.Context, event.Event) error {
+					require.Zero(t, models.calls, "the step shows while the vision model works")
+					started++
+					return nil
+				})
 				bus.On(event.EventAgentToolResult, func(_ context.Context, evt event.Event) error {
 					data := evt.Data.(event.AgentToolResultData)
 					require.Equal(t, "image_analysis", data.ToolName)
@@ -170,6 +189,7 @@ func TestTurnDescribesPicturesForATextOnlyChatModel(t *testing.T) {
 				}, bus))
 				require.Equal(t, tc.calls, models.calls)
 				require.Equal(t, tc.steps, steps)
+				require.Len(t, steps, started)
 				require.Contains(t, heard.text, "what is this?")
 				if tc.described {
 					require.Contains(t, heard.text, described)
