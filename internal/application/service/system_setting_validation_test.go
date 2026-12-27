@@ -4,8 +4,12 @@ import (
 	"context"
 	"testing"
 
+	"github.com/jrmatherly/ai-kb/internal/models/limiter"
+	"github.com/jrmatherly/ai-kb/internal/sandbox"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/jrmatherly/ai-kb/internal/types/interfaces"
+	"github.com/jrmatherly/ai-kb/internal/utils"
+	"github.com/stretchr/testify/require"
 )
 
 func TestValidateWorkerConcurrencyMinimums(t *testing.T) {
@@ -43,13 +47,71 @@ type registrationSettingRepo struct {
 	row *types.SystemSetting
 }
 
-func (r *registrationSettingRepo) Get(context.Context, string) (*types.SystemSetting, error) {
+func (r *registrationSettingRepo) Get(_ context.Context, key string) (*types.SystemSetting, error) {
+	if r.row == nil || r.row.Key != key {
+		return nil, nil
+	}
 	return r.row, nil
 }
 
 func (r *registrationSettingRepo) Upsert(_ context.Context, row *types.SystemSetting) error {
 	r.row = row
 	return nil
+}
+
+func (r *registrationSettingRepo) List(context.Context) ([]*types.SystemSetting, error) {
+	return []*types.SystemSetting{r.row}, nil
+}
+
+func (r *registrationSettingRepo) Delete(context.Context, string) (bool, error) {
+	deleted := r.row != nil
+	r.row = nil
+	return deleted, nil
+}
+
+func TestPrivateEndpointsSettingReachesTheSwitch(t *testing.T) {
+	const key = sandbox.PrivateEndpointsSettingKey
+	sandbox.ClearPrivateEndpointsOverride()
+	t.Cleanup(sandbox.ClearPrivateEndpointsOverride)
+	t.Setenv(sandbox.PrivateEndpointsEnv, "")
+	repo := &registrationSettingRepo{}
+	newService := func() *systemSettingService {
+		return &systemSettingService{
+			repo: repo, cache: make(map[string]*types.SystemSetting), instanceID: "test-instance",
+		}
+	}
+	svc := newService()
+	ctx := context.WithValue(context.Background(), types.UserIDContextKey, "system-admin")
+
+	shown, err := svc.Get(ctx, key)
+	require.NoError(t, err)
+	require.JSONEq(t, "false", string(shown.Value), "off by default")
+
+	_, err = svc.Update(ctx, key, true)
+	require.NoError(t, err)
+	require.True(t, sandbox.PrivateEndpointsAllowed())
+
+	t.Setenv(sandbox.PrivateEndpointsEnv, "true")
+	_, err = svc.Update(ctx, key, false)
+	require.NoError(t, err)
+	require.False(t, sandbox.PrivateEndpointsAllowed(), "a stored off wins over the environment")
+	storedOff := repo.row
+
+	// A restart. preload also pushes three other settings to process globals.
+	t.Cleanup(sandbox.ClearDockerBackendEnabledOverride)
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	t.Cleanup(func() { limiter.SetGlobalLimit(0) })
+	sandbox.ClearPrivateEndpointsOverride()
+	newService().preload(ctx)
+	require.False(t, sandbox.PrivateEndpointsAllowed(), "a stored off survives a restart")
+
+	require.NoError(t, svc.Reset(ctx, key))
+	require.True(t, sandbox.PrivateEndpointsAllowed(), "reset falls back to the environment")
+
+	// Another replica stored the value and announced it.
+	repo.row = storedOff
+	svc.reload(ctx, key)
+	require.False(t, sandbox.PrivateEndpointsAllowed())
 }
 
 func TestValidateRegistrationModes(t *testing.T) {

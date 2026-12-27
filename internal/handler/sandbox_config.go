@@ -157,7 +157,8 @@ func respondSandboxesStillLive(c *gin.Context, inv service.SandboxInventory) {
 
 func respondSandboxInventoryUnverifiable(c *gin.Context) {
 	_ = c.Error(sandboxConflict("sandbox_inventory_unverifiable",
-		"Cannot connect to the backend to verify whether sandboxes remain", nil))
+		"Cannot verify whether sandboxes remain: the backend is unreachable, "+
+			"or this deployment does not allow its private address", nil))
 }
 
 func respondSkillSnapshotReleaseFailed(c *gin.Context, remaining []string) {

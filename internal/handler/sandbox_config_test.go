@@ -101,7 +101,8 @@ func TestSandboxInventoryUnverifiableMapsToDistinct409(t *testing.T) {
 	require.Equal(t, http.StatusConflict, w.Code)
 
 	require.JSONEq(t, `{"success":false,"error":{"code":1005,`+
-		`"message":"Cannot connect to the backend to verify whether sandboxes remain",`+
+		`"message":"Cannot verify whether sandboxes remain: the backend is unreachable, `+
+		`or this deployment does not allow its private address",`+
 		`"details":{"code":"sandbox_inventory_unverifiable"}}}`, w.Body.String())
 }
 
