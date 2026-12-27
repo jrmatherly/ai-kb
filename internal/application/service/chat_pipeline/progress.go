@@ -14,6 +14,7 @@ import (
 const (
 	retrievalProgressTool       = "knowledge_search"
 	queryUnderstandProgressTool = "query_understand"
+	imageAnalysisTool           = "image_analysis"
 
 	retrievalSourceKnowledge = "knowledge"
 	retrievalSourceWeb       = "web"
@@ -244,6 +245,41 @@ func EndRetrievalProgress(
 				"search_source":   searchSource,
 				"candidate_count": candidateCount,
 			},
+		},
+	})
+}
+
+// ReportUnreadImages emits a failed image_analysis step when the vision model
+// could not read an attachment's pictures at upload and nothing in this turn
+// read them either. imagesRead says that the pictures sent along were read, by
+// the chat model itself or by the query understanding stage.
+func ReportUnreadImages(
+	ctx context.Context, bus types.EventBusInterface, sessionID string,
+	attachments types.MessageAttachments, imagesRead bool,
+) {
+	unread := 0
+	for _, att := range attachments {
+		if att.ImagesUnread && (!imagesRead || !att.ImagesAttached) {
+			unread++
+		}
+	}
+	if unread == 0 || bus == nil {
+		return
+	}
+	toolCallID := uuid.New().String()
+	_ = bus.Emit(ctx, types.Event{
+		Type:      types.EventType(event.EventAgentToolCall),
+		SessionID: sessionID,
+		Data:      event.AgentToolCallData{ToolCallID: toolCallID, ToolName: imageAnalysisTool},
+	})
+	_ = bus.Emit(ctx, types.Event{
+		Type:      types.EventType(event.EventAgentToolResult),
+		SessionID: sessionID,
+		Data: event.AgentToolResultData{
+			ToolCallID: toolCallID,
+			ToolName:   imageAnalysisTool,
+			Error: fmt.Sprintf("The vision model could not read all pictures in %d attachment(s), "+
+				"so the answer may miss their content", unread),
 		},
 	})
 }

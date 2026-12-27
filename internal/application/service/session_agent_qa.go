@@ -10,6 +10,7 @@ import (
 
 	"github.com/jrmatherly/ai-kb/internal/agent"
 	"github.com/jrmatherly/ai-kb/internal/agent/tools"
+	chatpipeline "github.com/jrmatherly/ai-kb/internal/application/service/chat_pipeline"
 	"github.com/jrmatherly/ai-kb/internal/event"
 	"github.com/jrmatherly/ai-kb/internal/logger"
 	"github.com/jrmatherly/ai-kb/internal/models/chat"
@@ -274,6 +275,8 @@ func (s *sessionService) AgentQA(
 		agentQuery = req.Query + "\n\n[User-uploaded image content]\n" + req.ImageDescription
 		logger.Infof(ctx, "Agent model does not support vision, appending image description (%d chars)", len(req.ImageDescription))
 	}
+	chatpipeline.ReportUnreadImages(
+		ctx, eventBus.AsEventBusInterface(), sessionID, req.Attachments, agentModelSupportsVision)
 	if req.QuotedContext != "" {
 		agentQuery += "\n\n" + req.QuotedContext
 	}

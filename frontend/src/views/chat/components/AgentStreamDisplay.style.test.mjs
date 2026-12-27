@@ -113,6 +113,15 @@ test('rag mode keeps model thinking out of the answer stream component', () => {
   )
 })
 
+test('the collapsed summary names a picture that nobody read', () => {
+  const summary = source.slice(
+    source.indexOf('const intermediateStepsSummary = computed'),
+    source.indexOf('const intermediateStepsSummaryHtml = computed'),
+  )
+  assert.match(summary, /'image_analysis' && !e\.pending && e\.success === false/)
+  assert.match(summary, /imageAnalysisFailed/)
+})
+
 test('only the collapsed root summary shows an expand chevron', () => {
   assert.match(source, /tree-root-summary[\s\S]*class="action-show-icon"/)
   assert.match(source, /showIntermediateSteps \? 'chevron-down' : 'chevron-right'/)

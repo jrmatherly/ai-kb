@@ -144,6 +144,11 @@ type MessageAttachment struct {
 	TokenCount     int    `json:"token_count,omitempty"`     // Approximate tokens in the parsed document
 	SelectedChunks int    `json:"selected_chunks,omitempty"` // Chunks included in this message prompt
 	TotalChunks    int    `json:"total_chunks,omitempty"`    // Total parsed chunks
+	// ImagesUnread and ImagesAttached only live for the turn that sends the
+	// attachment: the vision model could not read its pictures at upload, and
+	// all of them travel with the message for a chat model that can.
+	ImagesUnread   bool `json:"-"`
+	ImagesAttached bool `json:"-"`
 }
 
 // MessageAttachments is a slice of MessageAttachment for database storage

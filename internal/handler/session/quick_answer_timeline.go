@@ -20,8 +20,15 @@ var quickAnswerTimelineTools = map[string]struct{}{
 	"image_analysis":     {},
 }
 
-// quickAnswerTimelineRecorder persists the fast-answer pipeline's timeline into
-// the assistant message's AgentSteps.
+// agentPreRunTools are the steps that run before the agent engine starts.
+var agentPreRunTools = map[string]struct{}{
+	"attachment_parsing": {},
+	"image_analysis":     {},
+}
+
+// quickAnswerTimelineRecorder persists the stages that the server runs into the
+// assistant message's AgentSteps: a fast answer's timeline, or the steps before
+// an agent's engine starts.
 //
 // Reconstructing the timeline from knowledge_references only works for turns
 // that cited something: a turn that searched and found nothing, or that only
@@ -29,20 +36,21 @@ var quickAnswerTimelineTools = map[string]struct{}{
 // the timeline it had while streaming.
 type quickAnswerTimelineRecorder struct {
 	mu        sync.Mutex
+	tools     map[string]struct{}
 	msg       *types.Message
 	pending   map[string]map[string]any
 	startedAt map[string]time.Time
 }
 
-// registerQuickAnswerTimelineRecorder subscribes to the pipeline's tool events
-// for the lifetime of one fast-answer turn. Agent mode is excluded on purpose:
-// its own steps are written by the agent stream handler, which overwrites
-// AgentSteps wholesale.
-func registerQuickAnswerTimelineRecorder(bus *event.EventBus, msg *types.Message) {
+// registerTimelineRecorder subscribes to the tool events of one turn and stores
+// the steps named in tools on msg. An agent turn records only agentPreRunTools:
+// the engine reports its own steps, which the agent stream handler appends.
+func registerTimelineRecorder(bus *event.EventBus, msg *types.Message, tools map[string]struct{}) {
 	if bus == nil || msg == nil {
 		return
 	}
 	rec := &quickAnswerTimelineRecorder{
+		tools:     tools,
 		msg:       msg,
 		pending:   make(map[string]map[string]any),
 		startedAt: make(map[string]time.Time),
@@ -53,7 +61,7 @@ func registerQuickAnswerTimelineRecorder(bus *event.EventBus, msg *types.Message
 
 func (r *quickAnswerTimelineRecorder) onToolCall(_ context.Context, evt event.Event) error {
 	data, ok := evt.Data.(event.AgentToolCallData)
-	if !ok || !isQuickAnswerTimelineTool(data.ToolName) || data.ToolCallID == "" {
+	if !ok || !r.records(data.ToolName) || data.ToolCallID == "" {
 		return nil
 	}
 	r.mu.Lock()
@@ -68,7 +76,7 @@ func (r *quickAnswerTimelineRecorder) onToolCall(_ context.Context, evt event.Ev
 // stopped would come back from a reload looking like it had completed.
 func (r *quickAnswerTimelineRecorder) onToolResult(_ context.Context, evt event.Event) error {
 	data, ok := evt.Data.(event.AgentToolResultData)
-	if !ok || !isQuickAnswerTimelineTool(data.ToolName) || data.ToolCallID == "" {
+	if !ok || !r.records(data.ToolName) || data.ToolCallID == "" {
 		return nil
 	}
 
@@ -100,13 +108,13 @@ func (r *quickAnswerTimelineRecorder) onToolResult(_ context.Context, evt event.
 	return nil
 }
 
-func isQuickAnswerTimelineTool(name string) bool {
-	_, ok := quickAnswerTimelineTools[name]
+func (r *quickAnswerTimelineRecorder) records(name string) bool {
+	_, ok := r.tools[name]
 	return ok
 }
 
-// ensureQuickAnswerStep returns the single step a fast-answer turn records
-// into. There is no ReAct loop here, so everything belongs to iteration 0.
+// ensureQuickAnswerStep returns the single step for the stages that the server
+// runs. In an agent turn the engine's own steps follow it.
 func ensureQuickAnswerStep(msg *types.Message) *types.AgentStep {
 	if len(msg.AgentSteps) == 0 {
 		msg.AgentSteps = types.AgentSteps{{

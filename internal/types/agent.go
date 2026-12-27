@@ -417,14 +417,14 @@ func (t ToolCall) ExecutionArgs() map[string]interface{} {
 
 // PipelineToolCallIDPrefix marks a persisted tool call the model never made.
 // The fast-answer (KnowledgeQA) pipeline records its retrieval stages as tool
-// calls so a reloaded conversation can redraw the same timeline it showed while
-// streaming. History replay must skip them: asking the model to account for
-// calls it never issued, against tools it may not even have, breaks the
-// request protocol.
+// calls, and an agent turn the steps before its engine starts, so a reloaded
+// conversation can redraw the same timeline it showed while streaming. History
+// replay must skip them: asking the model to account for calls it never
+// issued, against tools it may not even have, breaks the request protocol.
 const PipelineToolCallIDPrefix = "ragpipe-"
 
 // IsPipelineToolCallID reports whether a tool call was synthesized by the
-// fast-answer pipeline rather than requested by the model.
+// server rather than requested by the model.
 func IsPipelineToolCallID(id string) bool {
 	return strings.HasPrefix(id, PipelineToolCallIDPrefix)
 }

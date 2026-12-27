@@ -461,24 +461,50 @@ func NewSystemSettingService(
 	// on a slow DB. The first few requests may miss cache and hit the
 	// DB directly via the resolver fallback; that's a few ms each and
 	// completes long before the cache is full.
-	go s.preload(context.Background())
+	go s.preloadWithRetry(context.Background(), time.Second)
 	return s
 }
 
+// preloadWithRetry runs preload until it succeeds, doubling wait up to 30
+// seconds. The side-effect bridges need it: they have no DB fallback, so until
+// a preload succeeds their subsystems follow the environment and ignore what
+// an admin stored.
+func (s *systemSettingService) preloadWithRetry(ctx context.Context, wait time.Duration) {
+	for {
+		err := s.preload(ctx)
+		if err == nil {
+			return
+		}
+		logger.Warnf(ctx, "[system_settings] preload failed, stored sandbox, SSRF and model limit settings "+
+			"are not applied yet, retrying in %s: %v", wait, err)
+		select {
+		case <-time.After(wait):
+		case <-ctx.Done():
+			return
+		}
+		wait = min(wait*2, 30*time.Second)
+	}
+}
+
 // preload populates the cache with every row from the system_settings
-// table. Best-effort: a DB error here is logged and silently swallowed,
-// because the resolver's DB-fallback path will still serve correct
-// values (just slower). Logging the count gives operators a single line
+// table. Until it succeeds, the resolver's DB-fallback path still serves
+// correct values (just slower). Logging the count gives operators a single line
 // in the startup log they can grep for ("how many keys did P2 load?").
-func (s *systemSettingService) preload(ctx context.Context) {
+func (s *systemSettingService) preload(ctx context.Context) error {
+	// What an earlier, failed attempt left here may be older than the database.
+	s.mu.Lock()
+	clear(s.cache)
+	s.mu.Unlock()
 	rows, err := s.repo.List(ctx)
 	if err != nil {
-		logger.Warnf(ctx, "[system_settings] preload failed, falling back to per-request DB reads: %v", err)
-		return
+		return err
 	}
 	s.mu.Lock()
 	for _, row := range rows {
-		s.cache[row.Key] = row
+		// An entry that is already here was saved or reset after the clear above.
+		if _, saved := s.cache[row.Key]; !saved {
+			s.cache[row.Key] = row
+		}
 	}
 	s.mu.Unlock()
 
@@ -496,6 +522,7 @@ func (s *systemSettingService) preload(ctx context.Context) {
 	s.applyModelMaxConcurrency(ctx)
 	s.applyDockerBackendEnabled(ctx)
 	s.applyPrivateEndpointsAllowed(ctx)
+	return nil
 }
 
 // encodeDefault produces the JSONB encoding for a spec's built-in
@@ -555,9 +582,8 @@ func encodeDefault(spec settingSpec) (types.JSON, error) {
 
 // reload re-fetches a single key from DB and updates the cache. Called
 // from the pubsub subscriber loop after another replica publishes a
-// change. A repo.Get(nil) result removes the entry - the row must have
-// been deleted by an out-of-band tool (P1 has no Delete endpoint, but
-// hand-edits still work).
+// change. A nil row, after a Reset there or a hand edit, is stored as a nil
+// entry, so that a preload in progress does not put the old row back.
 func (s *systemSettingService) reload(ctx context.Context, key string) {
 	row, err := s.repo.Get(ctx, key)
 	if err != nil {
@@ -565,11 +591,7 @@ func (s *systemSettingService) reload(ctx context.Context, key string) {
 		return
 	}
 	s.mu.Lock()
-	if row == nil {
-		delete(s.cache, key)
-	} else {
-		s.cache[key] = row
-	}
+	s.cache[key] = row
 	s.mu.Unlock()
 
 	// Push any side-effect bridges for the changed key. Bridges are
@@ -1158,17 +1180,16 @@ func (s *systemSettingService) Reset(ctx context.Context, key string) error {
 		return fmt.Errorf("delete system setting %q: %w", key, err)
 	}
 
-	// Drop from the local cache regardless of `deleted` so a stale
-	// entry from before the row existed (shouldn't happen, but cheap
-	// to defend) gets cleared too.
+	// Store "no row" regardless of `deleted`, so that neither a stale entry
+	// nor a preload in progress brings the old row back.
 	s.mu.Lock()
-	delete(s.cache, key)
+	s.cache[key] = nil
 	s.mu.Unlock()
 
 	// Side-effect bridges and pubsub fire even for no-op resets so
 	// peers that may have a stale cached row converge. publishChange
 	// is best-effort; reload() on the peer side handles "row absent"
-	// by deleting the cache entry, which is what we want here.
+	// by storing a nil entry, which is what we want here.
 	s.dispatchSideEffects(ctx, key)
 	s.publishChange(ctx, key)
 

@@ -1,6 +1,7 @@
 package types
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,6 +13,12 @@ const (
 	TemporaryDocumentStatusProcessing = "processing"
 	TemporaryDocumentStatusReady      = "ready"
 	TemporaryDocumentStatusFailed     = "failed"
+
+	// TemporaryDocumentImageUnderstandingKey is the metadata key that says how
+	// the upload's pictures were read: "vlm" by the vision model, or
+	// TemporaryDocumentImageUnderstandingFailed.
+	TemporaryDocumentImageUnderstandingKey    = "image_understanding"
+	TemporaryDocumentImageUnderstandingFailed = "failed"
 
 	// MaxTemporaryAttachmentsPerMessage is the maximum number of pre-uploaded
 	// temporary attachment IDs a single QA turn may reference.
@@ -69,6 +76,14 @@ func (d *TemporaryDocument) BeforeCreate(_ *gorm.DB) error {
 		d.ProcessingOptions = JSON(`{}`)
 	}
 	return nil
+}
+
+// ImageAnalysisFailed reports whether the vision model could not read a
+// picture of this document at upload.
+func (d *TemporaryDocument) ImageAnalysisFailed() bool {
+	var metadata map[string]any
+	_ = json.Unmarshal(d.Metadata, &metadata)
+	return metadata[TemporaryDocumentImageUnderstandingKey] == TemporaryDocumentImageUnderstandingFailed
 }
 
 type TemporaryDocumentChunk struct {

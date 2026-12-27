@@ -1363,6 +1363,10 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 		return
 	}
 
+	if mode == qaModeAgent {
+		registerTimelineRecorder(streamCtx.eventBus, streamCtx.assistantMessage, agentPreRunTools)
+	}
+
 	// Normal mode: register completion handler on EventAgentFinalAnswer
 	// (Agent mode handles completion in the defer block instead)
 	if mode == qaModeNormal {
@@ -1371,7 +1375,7 @@ func (h *Handler) executeQA(reqCtx *qaRequestContext, mode qaMode, generateTitle
 		// Persist the pipeline's retrieval/attachment stages so a reloaded
 		// conversation redraws the timeline it showed while streaming, including
 		// turns that searched and cited nothing.
-		registerQuickAnswerTimelineRecorder(streamCtx.eventBus, streamCtx.assistantMessage)
+		registerTimelineRecorder(streamCtx.eventBus, streamCtx.assistantMessage, quickAnswerTimelineTools)
 
 		// Persist reasoning_content into agent_steps so historical reload can
 		// reconstruct the thinking card (same shape as Agent-mode steps).
@@ -1717,6 +1721,10 @@ func (h *Handler) resolveTemporaryAttachments(streamCtx *sseStreamContext, reqCt
 	}
 
 	attachments := temporaryResult.Attachments
+	passImages := reqCtx.customAgent != nil && reqCtx.customAgent.Config.ImageUploadEnabled
+	for i := range attachments {
+		attachments[i].ImagesAttached = attachments[i].ImagesAttached && passImages
+	}
 	if reqCtx.customAgent != nil && len(reqCtx.customAgent.Config.SupportedFileTypes) > 0 {
 		filtered := attachments[:0]
 		for _, att := range attachments {
@@ -1734,7 +1742,7 @@ func (h *Handler) resolveTemporaryAttachments(streamCtx *sseStreamContext, reqCt
 	// later Agent-mode turn rebuilds history from the Attachments column and
 	// sees empty attachments (see buildUserHistoryMessage in agent_history.go).
 	h.persistResolvedAttachmentContent(ctx, reqCtx, attachments)
-	if reqCtx.customAgent != nil && reqCtx.customAgent.Config.ImageUploadEnabled {
+	if passImages {
 		for _, imageURL := range temporaryResult.ImageURLs {
 			reqCtx.images = append(reqCtx.images, ImageAttachment{URL: imageURL})
 		}

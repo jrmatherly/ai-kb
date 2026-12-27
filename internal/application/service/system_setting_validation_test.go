@@ -2,7 +2,10 @@ package service
 
 import (
 	"context"
+	"errors"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/jrmatherly/ai-kb/internal/models/limiter"
 	"github.com/jrmatherly/ai-kb/internal/sandbox"
@@ -102,7 +105,7 @@ func TestPrivateEndpointsSettingReachesTheSwitch(t *testing.T) {
 	t.Cleanup(utils.ResetSSRFWhitelistForTest)
 	t.Cleanup(func() { limiter.SetGlobalLimit(0) })
 	sandbox.ClearPrivateEndpointsOverride()
-	newService().preload(ctx)
+	newService().preloadWithRetry(ctx, time.Millisecond)
 	require.False(t, sandbox.PrivateEndpointsAllowed(), "a stored off survives a restart")
 
 	require.NoError(t, svc.Reset(ctx, key))
@@ -129,4 +132,113 @@ func TestValidateRegistrationModes(t *testing.T) {
 	if _, err := svc.Update(ctx, "auth.registration_mode", "unknown"); err == nil {
 		t.Fatal("unknown registration mode accepted")
 	}
+}
+
+type flakySettingRepo struct {
+	registrationSettingRepo
+	failures int
+	// duringList runs after the rows are read, like a concurrent request.
+	duringList func()
+}
+
+func (r *flakySettingRepo) List(ctx context.Context) ([]*types.SystemSetting, error) {
+	if r.failures > 0 {
+		r.failures--
+		return nil, errors.New("database is starting")
+	}
+	rows, err := r.registrationSettingRepo.List(ctx)
+	if r.duringList != nil {
+		r.duringList()
+	}
+	return rows, err
+}
+
+func TestPreloadRetriesUntilTheDatabaseAnswers(t *testing.T) {
+	const key = sandbox.PrivateEndpointsSettingKey
+	sandbox.ClearPrivateEndpointsOverride()
+	t.Cleanup(sandbox.ClearPrivateEndpointsOverride)
+	t.Cleanup(sandbox.ClearDockerBackendEnabledOverride)
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	t.Cleanup(func() { limiter.SetGlobalLimit(0) })
+	t.Setenv(sandbox.PrivateEndpointsEnv, "true")
+	repo := &flakySettingRepo{failures: 2}
+	repo.row = &types.SystemSetting{Key: key, Value: types.JSON("false"), LastModifiedBy: "system-admin"}
+	svc := &systemSettingService{repo: repo, cache: make(map[string]*types.SystemSetting), instanceID: "test-instance"}
+
+	svc.preloadWithRetry(t.Context(), time.Millisecond)
+
+	require.False(t, sandbox.PrivateEndpointsAllowed(), "the stored off applies once the database answers")
+}
+
+// The rows that preload read can be out of date by the time it stores them.
+func TestPreloadKeepsConcurrentChanges(t *testing.T) {
+	const key = sandbox.PrivateEndpointsSettingKey
+	ctx := context.WithValue(context.Background(), types.UserIDContextKey, "system-admin")
+	stored := func(value string) *types.SystemSetting {
+		return &types.SystemSetting{Key: key, Value: types.JSON(value), LastModifiedBy: "system-admin"}
+	}
+	for _, tc := range []struct {
+		name   string
+		cached *types.SystemSetting
+		row    *types.SystemSetting
+		during func(*systemSettingService) error
+		want   bool
+	}{
+		{"saved during the read", nil, stored("true"), func(s *systemSettingService) error {
+			_, err := s.Update(ctx, key, false)
+			return err
+		}, false},
+		{"reset during the read", nil, stored("true"), func(s *systemSettingService) error {
+			return s.Reset(ctx, key)
+		}, false},
+		{"reset on another replica during the read", nil, stored("true"), func(s *systemSettingService) error {
+			_, err := s.repo.Delete(ctx, key)
+			s.reload(ctx, key)
+			return err
+		}, false},
+		{"older value from a failed attempt", stored("true"), stored("false"), nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sandbox.ClearPrivateEndpointsOverride()
+			t.Cleanup(sandbox.ClearPrivateEndpointsOverride)
+			t.Cleanup(sandbox.ClearDockerBackendEnabledOverride)
+			t.Cleanup(utils.ResetSSRFWhitelistForTest)
+			t.Cleanup(func() { limiter.SetGlobalLimit(0) })
+			t.Setenv(sandbox.PrivateEndpointsEnv, "")
+			repo := &flakySettingRepo{}
+			repo.row = tc.row
+			svc := &systemSettingService{
+				repo: repo, cache: make(map[string]*types.SystemSetting), instanceID: "test-instance",
+			}
+			if tc.cached != nil {
+				svc.cache[key] = tc.cached
+			}
+			if tc.during != nil {
+				repo.duringList = func() { require.NoError(t, tc.during(svc)) }
+			}
+
+			svc.preloadWithRetry(t.Context(), time.Millisecond)
+
+			require.Equal(t, tc.want, sandbox.PrivateEndpointsAllowed())
+		})
+	}
+}
+
+func TestNewServiceRetriesTheStartupLoad(t *testing.T) {
+	sandbox.ClearPrivateEndpointsOverride()
+	t.Cleanup(sandbox.ClearPrivateEndpointsOverride)
+	t.Cleanup(sandbox.ClearDockerBackendEnabledOverride)
+	t.Cleanup(utils.ResetSSRFWhitelistForTest)
+	t.Cleanup(func() { limiter.SetGlobalLimit(0) })
+	t.Setenv(sandbox.PrivateEndpointsEnv, "true")
+	synctest.Test(t, func(t *testing.T) {
+		repo := &flakySettingRepo{failures: 2}
+		repo.row = &types.SystemSetting{
+			Key: sandbox.PrivateEndpointsSettingKey, Value: types.JSON("false"), LastModifiedBy: "system-admin",
+		}
+		NewSystemSettingService(repo, nil, nil, nil)
+		time.Sleep(4 * time.Second)
+		synctest.Wait()
+		require.False(t, sandbox.PrivateEndpointsAllowed())
+	})
 }

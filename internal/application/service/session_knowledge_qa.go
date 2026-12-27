@@ -206,6 +206,8 @@ func (s *sessionService) KnowledgeQA(
 			userContent += req.Attachments.BuildPrompt()
 		}
 		chatManage.UserContent = userContent
+		chatpipeline.ReportUnreadImages(
+			ctx, chatManage.EventBus, chatManage.SessionID, req.Attachments, chatModelSupportsVision)
 
 		pipeline = types.NewPipelineBuilder().
 			AddIf(hasHistory, types.LOAD_HISTORY).
@@ -791,6 +793,12 @@ func (s *sessionService) KnowledgeQAByEvent(ctx context.Context,
 				"reason":      ctxErr.Error(),
 			})
 			return ctxErr
+		}
+
+		if eventType == types.QUERY_UNDERSTAND {
+			// This stage sends the pictures to the vision model once more.
+			chatpipeline.ReportUnreadImages(ctx, chatManage.EventBus, chatManage.SessionID, chatManage.Attachments,
+				chatManage.ChatModelSupportsVision || chatManage.ImageDescription != "")
 		}
 
 		if err == chatpipeline.ErrSearchNothing {

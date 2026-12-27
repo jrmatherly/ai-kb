@@ -199,3 +199,37 @@ func TestRetrievalProgressWebOnlySearchSource(t *testing.T) {
 	assert.Equal(t, 2, resultData.Data["web_count"])
 	assert.Equal(t, retrievalSourceWeb, resultData.Data["search_source"])
 }
+
+func TestReportUnreadImages(t *testing.T) {
+	read := types.MessageAttachment{}
+	unread := types.MessageAttachment{ImagesUnread: true}
+	sentAlong := types.MessageAttachment{ImagesUnread: true, ImagesAttached: true}
+	for _, tc := range []struct {
+		name        string
+		attachments types.MessageAttachments
+		imagesRead  bool
+		reported    string
+	}{
+		{"nothing failed", types.MessageAttachments{read}, false, ""},
+		{"text-only model", types.MessageAttachments{read, sentAlong, unread}, false, "2 attachment(s)"},
+		{"model reads the pictures itself", types.MessageAttachments{sentAlong}, true, ""},
+		{"picture was not sent along", types.MessageAttachments{unread}, true, "1 attachment(s)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			bus := &recordingEventBus{}
+			ReportUnreadImages(t.Context(), bus, "s1", tc.attachments, tc.imagesRead)
+			if tc.reported == "" {
+				require.Empty(t, bus.events)
+				return
+			}
+			require.Len(t, bus.events, 2)
+			call := bus.events[0].Data.(event.AgentToolCallData)
+			result := bus.events[1].Data.(event.AgentToolResultData)
+			require.Equal(t, "image_analysis", call.ToolName)
+			require.Equal(t, call.ToolCallID, result.ToolCallID)
+			require.Equal(t, "image_analysis", result.ToolName)
+			require.False(t, result.Success)
+			require.Contains(t, result.Error, tc.reported)
+		})
+	}
+}
