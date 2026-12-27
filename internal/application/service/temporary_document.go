@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -48,13 +47,6 @@ const (
 	// cap so a full scan finishes in a single wave. Raising it loads the VLM
 	// backend harder - tune via AIKB_CHAT_ATTACHMENT_OCR_CONCURRENCY.
 	defaultTemporaryDocumentOCRConcurrency = 8
-	// temporaryDocumentOCRSufficientRunes is the OCR-yield threshold (in runes)
-	// above which a standalone image is treated as text-rich enough that a VLM
-	// caption fallback is unnecessary. Mirrors RAGFlow's OCR>VLM cascade cutoff
-	// (~32 chars): text-bearing screenshots / scans are served by OCR alone,
-	// while sparse-text images (diagrams, photos, icons) fall back to a caption
-	// whose semantic description is more useful than the little text OCR found.
-	temporaryDocumentOCRSufficientRunes = 32
 )
 
 // temporaryDocumentImageOCRMaxPages returns the max page count OCR'd per
@@ -79,10 +71,6 @@ func envPositiveInt(key string, def int) int {
 	}
 	return def
 }
-
-// markdownImagePattern matches markdown image references so text-yield
-// estimation ignores image-only content (e.g. scanned PDFs).
-var markdownImagePattern = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`)
 
 var temporaryDocumentExtensions = map[string]struct{}{
 	".docx": {}, ".doc": {}, ".pdf": {}, ".ppt": {}, ".pptx": {}, ".epub": {}, ".mhtml": {},
@@ -543,7 +531,7 @@ func (s *temporaryDocumentService) applyImageUnderstanding(
 	if options.VLMModelID == "" {
 		return "", nil
 	}
-	lowText := approxTextContentRunes(content) < temporaryDocumentLowTextRunes
+	lowText := docparser.ApproxTextRunes(content) < temporaryDocumentLowTextRunes
 	var extracted string
 	var err error
 	switch {
@@ -555,7 +543,7 @@ func (s *temporaryDocumentService) applyImageUnderstanding(
 			return "", nil
 		}
 		extracted, err = s.understandImagesWithVLM(ctx, options.VLMModelID, [][]byte{fileData}, false, true)
-		if err != nil && approxTextContentRunes(content) >= temporaryDocumentOCRSufficientRunes {
+		if err != nil && docparser.TextCoversImage(content) {
 			logger.Warnf(ctx, "temporary document: the parser's text is used after %v", err)
 			err = nil
 		}
@@ -577,7 +565,7 @@ func (s *temporaryDocumentService) applyImageUnderstanding(
 // understandImagesWithVLM runs an OCR-first cascade over the given image bytes
 // using the configured VLM. Every page is OCR'd (with bounded concurrency); a
 // caption is generated only when captionFallback is set AND the combined OCR
-// yield is too sparse to be useful (below temporaryDocumentOCRSufficientRunes).
+// yield is too sparse to be useful (below docparser.ImageTextSufficientRunes).
 // This mirrors RAGFlow's OCR>VLM cascade: text-bearing images are served by OCR
 // alone in a single round-trip, while diagrams/photos/icons - where OCR finds
 // little - get a semantic caption instead. An error on one image does not stop
@@ -638,7 +626,7 @@ func (s *temporaryDocumentService) understandImagesWithVLM(
 	// the first image is prepended so the semantic description leads the (thin)
 	// OCR text. Text-rich images skip this entirely, saving a VLM round-trip.
 	if captionFallback && len(images) > 0 && len(images[0]) > 0 &&
-		ocrRunes < temporaryDocumentOCRSufficientRunes {
+		ocrRunes < docparser.ImageTextSufficientRunes {
 		c, capErr := model.Predict(ctx, [][]byte{images[0]}, buildVLMCaptionPrompt(ctx, types.VLMConfig{}))
 		if caption := strings.TrimSpace(c); capErr == nil && caption != "" {
 			if ocrErrs[0] != nil {
@@ -686,13 +674,6 @@ func collectImageBytes(refs []types.ImageRef, limit int) [][]byte {
 	return out
 }
 
-// approxTextContentRunes counts the runes of real text in markdown, ignoring
-// image references, so scanned/image-only documents register as low-text.
-func approxTextContentRunes(md string) int {
-	stripped := markdownImagePattern.ReplaceAllString(md, "")
-	return len([]rune(strings.TrimSpace(stripped)))
-}
-
 func (s *temporaryDocumentService) ResolveForPrompt(ctx context.Context, tenantID uint64, sessionID string, documentIDs []string, query string) (*types.TemporaryDocumentPromptResult, error) {
 	result := &types.TemporaryDocumentPromptResult{}
 	if len(documentIDs) > types.MaxTemporaryAttachmentsPerMessage {
@@ -730,7 +711,7 @@ func (s *temporaryDocumentService) ResolveForPrompt(ctx context.Context, tenantI
 		})
 		attachment := &result.Attachments[len(result.Attachments)-1]
 		attachment.ImagesUnread = document.ImageUnderstanding() == types.TemporaryDocumentImageUnderstandingFailed
-		attachment.ImagesRead = !attachment.ImagesUnread && picturesCovered(document)
+		attachment.ImagesRead = picturesCovered(document)
 		// Image-type attachments always expose their image so vision models can
 		// see it directly; text documents only attach extracted images when the
 		// question is visual, to avoid gratuitous multimodal latency.
@@ -751,11 +732,10 @@ func (s *temporaryDocumentService) ResolveForPrompt(ctx context.Context, tenantI
 // picturesCovered reports whether the document's text stands in for its
 // pictures: the vision model read them, or a parser engine read a picture file.
 func picturesCovered(document *types.TemporaryDocument) bool {
-	if document.ImageUnderstanding() != "" {
-		return true
+	if result := document.ImageUnderstanding(); result != "" {
+		return result != types.TemporaryDocumentImageUnderstandingFailed
 	}
-	return docparser.IsImageFormat(document.FileType) &&
-		approxTextContentRunes(document.Content) >= temporaryDocumentOCRSufficientRunes
+	return docparser.IsImageFormat(document.FileType) && docparser.TextCoversImage(document.Content)
 }
 
 func selectTemporaryDocumentContent(document *types.TemporaryDocument, query string) (string, int, int) {

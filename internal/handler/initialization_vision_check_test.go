@@ -256,18 +256,26 @@ func TestASRCheck(t *testing.T) {
 		name      string
 		status    int
 		available bool
+		message   string
 	}{
-		{"clip rejected", http.StatusBadRequest, true},
-		{"wrong key", http.StatusUnauthorized, false},
-		{"no permission", http.StatusForbidden, false},
-		{"no answer in time", 0, false},
+		{"clip rejected", http.StatusBadRequest, true, ""},
+		{"wrong key", http.StatusUnauthorized, false, "Authentication failed"},
+		{"no permission", http.StatusForbidden, false, "Permission denied"},
+		{"no answer in time", 0, false, "Connection timed out"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			url, _ := newFakeModelServer(t, tc.status, `{"error":{"message":"no"}}`)
-			body, err := json.Marshal(map[string]any{"modelName": "whisper", "baseUrl": url, "apiKey": "sk-test"})
+			// The errors carry the address, and 40111 holds a status code.
+			body, err := json.Marshal(map[string]any{
+				"modelName": "whisper", "baseUrl": url + "/p40111", "apiKey": "sk-test",
+			})
 			require.NoError(t, err)
-			ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
-			defer cancel()
+			ctx := t.Context()
+			if tc.status == 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(ctx, 200*time.Millisecond)
+				defer cancel()
+			}
 			recorder := httptest.NewRecorder()
 			c, _ := gin.CreateTestContext(recorder)
 			ctx = context.WithValue(ctx, types.TenantInfoContextKey, &types.Tenant{ID: 1})
@@ -280,6 +288,7 @@ func TestASRCheck(t *testing.T) {
 			}
 			require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &result))
 			require.Equal(t, tc.available, result.Data.Available, result.Data.Message)
+			require.Contains(t, result.Data.Message, tc.message)
 		})
 	}
 }

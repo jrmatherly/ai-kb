@@ -71,15 +71,6 @@ func (s *fakeVLMModelService) GetVLMModel(context.Context, string) (vlm.VLM, err
 	return s.model, nil
 }
 
-func TestApproxTextContentRunes(t *testing.T) {
-	if got := approxTextContentRunes("![page](provider://img/1.png)\n\n   "); got != 0 {
-		t.Fatalf("image-only markdown should register as 0 text runes, got %d", got)
-	}
-	if got := approxTextContentRunes("hello world"); got != 11 {
-		t.Fatalf("plain text rune count = %d, want 11", got)
-	}
-}
-
 func TestTemporaryDocumentSupportsXMindWithoutEngineDiscovery(t *testing.T) {
 	svc := &temporaryDocumentService{}
 	if !svc.supportsExtension(context.Background(), 1, ".xmind") {
@@ -125,7 +116,7 @@ func TestApplyImageUnderstandingImageFileRunsVLM(t *testing.T) {
 func TestApplyImageUnderstandingImageOCRSufficientSkipsCaption(t *testing.T) {
 	fv := &promptAwareVLM{
 		ocrResponse: strings.Repeat("\u53d1\u7968\u660e\u7ec6\u884c\u5185\u5bb9 ", 8),
-		// > temporaryDocumentOCRSufficientRunes
+		// > docparser.ImageTextSufficientRunes
 		captionResponse: "should-not-be-used",
 	}
 	svc := &temporaryDocumentService{modelService: &fakeVLMModelService{model: fv}}

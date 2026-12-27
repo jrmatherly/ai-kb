@@ -20,7 +20,8 @@ var (
 	thinkOpenTailRe = regexp.MustCompile(`(?s)<think>.*$`)
 )
 
-// ragPipelineToolNames mirrors frontend RAG_PIPELINE_TOOL_NAMES.
+// ragPipelineToolNames is frontend RAG_PIPELINE_TOOL_NAMES plus image_analysis,
+// whose failure a quick answer also shows.
 var ragPipelineToolNames = map[string]bool{
 	"query_understand": true,
 	"knowledge_search": true,

@@ -254,10 +254,15 @@ func (a idleAgents) CreateAgentEngine(
 }
 
 func TestTurnReportsUnreadPicturesUnlessTheChatModelSeesThem(t *testing.T) {
-	for _, tc := range []struct{ vision, refuses, reported bool }{
-		{vision: false, reported: true},
-		{vision: true, reported: false},
-		{vision: true, refuses: true, reported: true},
+	uploaded := types.MessageAttachments{{ImagesUnread: true, ImagesSent: 1, ImagesAttached: true}}
+	for _, tc := range []struct {
+		vision, refuses, reported bool
+		attachments               types.MessageAttachments
+	}{
+		{vision: false, reported: true, attachments: uploaded},
+		{vision: true, reported: false, attachments: uploaded},
+		{vision: true, refuses: true, reported: true, attachments: uploaded},
+		{vision: true, refuses: true, reported: true}, // an inline picture
 	} {
 		events := chatpipeline.NewEventManager()
 		events.Register(idleAnswer{refuses: tc.refuses})
@@ -284,7 +289,7 @@ func TestTurnReportsUnreadPicturesUnlessTheChatModelSeesThem(t *testing.T) {
 				Session:     &types.Session{ID: "s1", TenantID: 7},
 				Query:       "what is this?",
 				ImageURLs:   []string{"local://a.png"},
-				Attachments: types.MessageAttachments{{ImagesUnread: true, ImagesSent: 1, ImagesAttached: true}},
+				Attachments: tc.attachments,
 				CustomAgent: &types.CustomAgent{ID: "a", TenantID: 7, Config: types.CustomAgentConfig{
 					ModelID: "m", KBSelectionMode: "none", AllowedTools: []string{tools.ToolThinking},
 				}},

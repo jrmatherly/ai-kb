@@ -360,8 +360,8 @@ func WithLLMCallMetadata(ctx context.Context, purpose, prefixFingerprint string)
 
 type imagesRefusedContextKey struct{}
 
-// WithImagesRefusedHook has fn called whenever a model refuses the pictures of
-// a call made with ctx and the call goes on without them.
+// WithImagesRefusedHook has fn called whenever the pictures of a call made with
+// ctx do not reach the model: it refused them, or its settings leave them out.
 func WithImagesRefusedHook(ctx context.Context, fn func()) context.Context {
 	return context.WithValue(ctx, imagesRefusedContextKey{}, fn)
 }

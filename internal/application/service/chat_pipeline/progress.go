@@ -307,13 +307,13 @@ func WatchRefusedImages(
 	return types.WithImagesRefusedHook(ctx, func() {
 		once.Do(func() {
 			emitUnreadImages(ctx, bus, sessionID,
-				"The chat model refused the pictures, so the answer may miss their content")
+				"The chat model did not take the pictures, so the answer may miss their content")
 		})
 	})
 }
 
 // hasLooseImages reports whether images holds a picture that belongs to no
-// attachment: one sent inline or from an IM channel.
+// attachment: one sent inline, or from an IM channel without text that covers it.
 func hasLooseImages(images []string, attachments types.MessageAttachments) bool {
 	loose := len(images)
 	for _, att := range attachments {

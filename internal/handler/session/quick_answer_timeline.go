@@ -20,7 +20,8 @@ var quickAnswerTimelineTools = map[string]struct{}{
 	"image_analysis":     {},
 }
 
-// agentPreRunTools are the steps that run before the agent engine starts.
+// agentPreRunTools are the steps that the server emits itself, outside the agent
+// engine: before it starts, or when the chat model refuses the pictures.
 var agentPreRunTools = map[string]struct{}{
 	"attachment_parsing": {},
 	"image_analysis":     {},
