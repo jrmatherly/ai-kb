@@ -120,6 +120,7 @@ test('the collapsed summary names a picture that nobody read', () => {
   )
   assert.match(summary, /'image_analysis' && !e\.pending && e\.success === false/)
   assert.match(summary, /imageAnalysisFailed/)
+  assert.match(summary, /'attachment_parsing' && getUnreadScanPages\(e\)[\s\S]*pagesUnreadShort/)
 })
 
 test('only the collapsed root summary shows an expand chevron', () => {

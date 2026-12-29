@@ -88,12 +88,8 @@ func TestCollectImageBytes(t *testing.T) {
 		{ImageData: []byte("b")},
 		{ImageData: []byte("c")},
 	}
-	got := collectImageBytes(refs, 2)
-	if len(got) != 2 {
-		t.Fatalf("collectImageBytes cap = %d, want 2", len(got))
-	}
-	if collectImageBytes(refs, 0) != nil {
-		t.Fatal("zero limit must yield no images")
+	if got := collectImageBytes(refs); len(got) != 3 {
+		t.Fatalf("collectImageBytes = %d images, want 3", len(got))
 	}
 }
 

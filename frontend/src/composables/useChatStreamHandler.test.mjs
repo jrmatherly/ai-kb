@@ -260,6 +260,13 @@ test('a truncated agent step marks the rebuilt answer event', () => {
   assert.equal(answer.truncated, true)
 })
 
+test('a rebuilt step keeps its result data', () => {
+  const data = { ocr_pages_read: 8, ocr_pages_total: 20 }
+  const steps = [{ iteration: 0, tool_calls: [{ id: 'c1', name: 'attachment_parsing', result: { success: true, data } }] }]
+  const events = buildReconstruct()(steps, 'answer', true, false, 0, undefined)
+  assert.deepEqual(events.find((e) => e.type === 'tool_call').tool_data, data)
+})
+
 test('an ordinary finished turn is not marked truncated', () => {
   const reconstruct = buildReconstruct()
   const steps = [{ iteration: 0, thought: '', tool_calls: [] }]

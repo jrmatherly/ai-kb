@@ -7,7 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Bug Fixes
 
 - **FIXED**: A product release publishes its Helm chart after its images. Before, the chart appeared first, and an install in between could not pull the images.
-- **FIXED**: The chat shows "Some scanned pages were not read" when an uploaded scan has more pages than the OCR page limit (8 by default), with the counts and how to raise the limit: "Scanned OCR Max Pages" in the agent settings, or `AIKB_CHAT_ATTACHMENT_OCR_MAX_PAGES` for the server. Before, the rest of the scan was left out without saying so. The attachment's `metadata.ocr_pages_read` and `metadata.ocr_pages_total` hold the counts.
+- **FIXED**: The chat shows "Some scanned pages or pictures were not read" when an uploaded scan has more pages than the OCR page limit (8 by default), with the counts and how to raise the limit: "Scanned OCR Max Pages" in the agent settings, or `AIKB_CHAT_ATTACHMENT_OCR_MAX_PAGES` for the server. Before, the rest of the scan was left out without saying so. The attachment's `metadata.ocr_pages_read` and `metadata.ocr_pages_total` hold the counts.
 
 ## [2026.12.29] - 2026-12-29
 

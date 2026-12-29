@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -316,24 +317,28 @@ func (r scanReader) Read(context.Context, *types.ReadRequest) (*types.ReadResult
 
 func TestParseRecordsPagesBeyondTheOCRLimit(t *testing.T) {
 	page := "Invoice 4711 for twelve chairs and three tables, delivered to the main office"
-	readable := scriptedVLM{ocr: map[string]string{"a": page, "b": page, "c": page}}
+	readable := scriptedVLM{ocr: map[string]string{"a": page}}
+	blank := scriptedVLM{ocr: map[string]string{"a": "No text content."}}
+	t.Setenv("AIKB_CHAT_ATTACHMENT_OCR_MAX_PAGES", "")
 	for _, tc := range []struct {
 		name        string
 		options     string
 		model       scriptedVLM
 		read, total int
 	}{
-		{"limit below the page count", `{"image_understanding":true,"ocr_max_pages":2}`, readable, 2, 3},
-		{"limit equals the page count", `{"image_understanding":true,"ocr_max_pages":3}`, readable, 0, 0},
-		{"default limit", `{"image_understanding":true}`, readable, 0, 0},
+		{"limit below the page count", `{"image_understanding":true,"ocr_max_pages":2}`, readable, 2, 10},
+		{"limit equals the page count", `{"image_understanding":true,"ocr_max_pages":10}`, readable, 0, 0},
+		{"default limit", `{"image_understanding":true}`, readable, 8, 10},
 		{"scans are not read", `{"ocr_max_pages":2}`, readable, 0, 0},
+		{"pages without text", `{"image_understanding":true}`, blank, 8, 10},
+		{"pages without text, scans are not read", `{"image_understanding":false}`, blank, 0, 0},
 		{"no page could be read", `{"image_understanding":true,"ocr_max_pages":2}`, scriptedVLM{}, 0, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			options := `{"vlm_model_id":"v",` + tc.options[1:]
 			svc := &temporaryDocumentService{
 				fileService: pictureFiles{}, modelService: &fakeVLMModelService{model: &tc.model},
-				documentReader: scanReader{pages: []string{"a", "b", "c"}},
+				documentReader: scanReader{pages: slices.Repeat([]string{"a"}, 10)},
 			}
 			_, _, metadata, err := svc.parse(t.Context(), &types.TemporaryDocument{
 				FileName: "scan.pdf", FileType: ".pdf", ProcessingOptions: types.JSON(options),

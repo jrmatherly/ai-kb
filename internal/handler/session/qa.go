@@ -1623,7 +1623,7 @@ func (h *Handler) resolveTemporaryAttachments(streamCtx *sseStreamContext, reqCt
 			"skipped_count": skipped,
 		}
 		if pagesTotal > 0 {
-			output += fmt.Sprintf(", %d of %d scanned pages read (OCR page limit)", pagesRead, pagesTotal)
+			output += fmt.Sprintf(", %d of %d scanned pages or pictures read (OCR page limit)", pagesRead, pagesTotal)
 			data["ocr_pages_read"], data["ocr_pages_total"] = pagesRead, pagesTotal
 		}
 		success := resolveErr == nil

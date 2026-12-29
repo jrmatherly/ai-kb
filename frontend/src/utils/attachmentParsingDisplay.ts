@@ -35,7 +35,7 @@ function parseAttachmentOutput(output?: string): { parsed: number; skipped: numb
   }
 }
 
-/** Pages of the turn's scans that the OCR page limit left unread, or null. */
+/** Read and total page counts of the turn's scans that the OCR page limit cut off, or null. */
 export function getUnreadScanPages(event: AttachmentParsingEvent): { read: number; total: number } | null {
   const read = Number(event.tool_data?.ocr_pages_read) || 0
   const total = Number(event.tool_data?.ocr_pages_total) || 0

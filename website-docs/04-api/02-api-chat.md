@@ -275,9 +275,11 @@ Handler: `internal/handler/session/temporary_document.go`
 
 ### POST /api/v1/sessions/:session_id/attachments
 
-Purpose: upload a session-scoped temporary document (parsed asynchronously). Multipart fields: `file` (required), `agent_id` (optional; selects the parsing engine and ASR model), `parser_engine` (optional; ignored with a shared agent, whose parsing rules decide).
+Purpose: upload a session-scoped temporary document (parsed asynchronously). Multipart fields: `file` (required), `agent_id` (optional; selects the parsing engine, the ASR and vision models and the OCR settings), `parser_engine` (optional; ignored with a shared agent, whose parsing rules decide).
 
 Response: 202 `{"success":true,"data":{TemporaryDocument}}` (`id,session_id,file_name,file_type,file_size,status(uploaded/processing/ready/failed),resource_ref,...`)
+
+Once the document is parsed, `metadata` can hold `image_understanding` (`vlm` or `failed`) and, when the OCR page limit cut a scan off, `ocr_pages_read` and `ocr_pages_total` (numbers as strings).
 
 ```bash
 curl -X POST $BASE/api/v1/sessions/s-1/attachments -H "Authorization: Bearer $TOKEN" -F 'file=@notes.pdf'
