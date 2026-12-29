@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.12.29] - 2026-12-29
+
 ### Bug Fixes
 
 - **FIXED**: The server and CLI build with Go 1.26.12, which closes five advisories in `net/http` and `mime/multipart` (GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052), and the server takes `golang.org/x/net` 0.64.0 (GO-2026-7051, GO-2026-7052) and `gobwas/ws` 1.5.0 (GO-2026-6940).
