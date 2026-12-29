@@ -469,7 +469,8 @@ func (s *temporaryDocumentService) parse(ctx context.Context, document *types.Te
 	if options.OCRMaxPages > 0 {
 		maxOCRPages = options.OCRMaxPages
 	}
-	pageImages := collectImageBytes(result.ImageRefs, maxOCRPages)
+	allImages := collectImageBytes(result.ImageRefs, len(result.ImageRefs))
+	pageImages := allImages[:min(maxOCRPages, len(allImages))]
 	images := make([]types.TemporaryDocumentImage, 0)
 	if s.imageResolver != nil {
 		updated, stored, resolveErr := s.imageResolver.ResolveAndStore(
@@ -502,6 +503,10 @@ func (s *temporaryDocumentService) parse(ctx context.Context, document *types.Te
 	if enriched != "" {
 		content = enriched
 		metadata[types.TemporaryDocumentImageUnderstandingKey] = "vlm"
+		if total := len(allImages); !docparser.IsImageFormat(ext) && total > len(pageImages) {
+			metadata[types.TemporaryDocumentOCRPagesReadKey] = strconv.Itoa(len(pageImages))
+			metadata[types.TemporaryDocumentOCRPagesTotalKey] = strconv.Itoa(total)
+		}
 	}
 	if analysisErr != nil {
 		logger.Warnf(ctx, "temporary document %s: image analysis failed: %v", document.ID, analysisErr)
@@ -712,6 +717,7 @@ func (s *temporaryDocumentService) ResolveForPrompt(ctx context.Context, tenantI
 		attachment := &result.Attachments[len(result.Attachments)-1]
 		attachment.ImagesUnread = document.ImageUnderstanding() == types.TemporaryDocumentImageUnderstandingFailed
 		attachment.ImagesRead = picturesCovered(document)
+		attachment.OCRPagesRead, attachment.OCRPagesTotal = document.OCRPages()
 		// Image-type attachments always expose their image so vision models can
 		// see it directly; text documents only attach extracted images when the
 		// question is visual, to avoid gratuitous multimodal latency.

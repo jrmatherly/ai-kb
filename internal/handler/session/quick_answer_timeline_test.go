@@ -259,3 +259,45 @@ func TestAgentTurnRecordsPreRunSteps(t *testing.T) {
 	require.Len(t, reqCtx.assistantMessage.AgentSteps[0].ToolCalls, 1)
 	require.Equal(t, "image_analysis", reqCtx.assistantMessage.AgentSteps[0].ToolCalls[0].Name)
 }
+
+type resolvedAttachments struct {
+	readyPicture
+	attachments types.MessageAttachments
+}
+
+func (r resolvedAttachments) ResolveForPrompt(
+	context.Context, uint64, string, []string, string,
+) (*types.TemporaryDocumentPromptResult, error) {
+	return &types.TemporaryDocumentPromptResult{Attachments: r.attachments}, nil
+}
+
+func TestPagesBeyondTheOCRLimitShowOnTheAttachmentStep(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		attachments types.MessageAttachments
+		step        bool
+	}{
+		{"every page read", types.MessageAttachments{{}}, false},
+		{"pages left unread", types.MessageAttachments{{}, {OCRPagesRead: 8, OCRPagesTotal: 20}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reqCtx := newAttachmentReqCtx()
+			reqCtx.userMessageID = ""
+			reqCtx.attachmentIDs = []string{"a"}
+			msg := &types.Message{}
+			bus := event.NewEventBus()
+			registerTimelineRecorder(bus, msg, agentPreRunTools)
+			h := &Handler{temporaryDocuments: resolvedAttachments{attachments: tc.attachments}}
+			h.resolveTemporaryAttachments(&sseStreamContext{eventBus: bus, asyncCtx: t.Context()}, reqCtx)
+			if !tc.step {
+				require.Empty(t, msg.AgentSteps)
+				return
+			}
+			require.Len(t, msg.AgentSteps[0].ToolCalls, 1)
+			result := msg.AgentSteps[0].ToolCalls[0].Result
+			require.True(t, result.Success)
+			require.Equal(t, 8, result.Data["ocr_pages_read"])
+			require.Equal(t, 20, result.Data["ocr_pages_total"])
+		})
+	}
+}

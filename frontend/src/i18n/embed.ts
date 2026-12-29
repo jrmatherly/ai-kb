@@ -477,7 +477,9 @@ const messages = {
       "attachmentParsing": {
         "parsedSummary": "Parsed {count} attachment(s)",
         "parsedWithSkipped": "Parsed {parsed} attachment(s), {skipped} skipped (still processing)",
-        "noneReady": "No parsed attachments available"
+        "noneReady": "No parsed attachments available",
+        "pagesUnread": "Read only {read} of {total} scanned pages. To read more, raise \"Scanned OCR Max Pages\" in the agent settings (up to 64), then upload the file again.",
+        "pagesUnreadShort": "Some scanned pages were not read"
       },
       "ragPipeline": {
         "understanding": "Understanding query...",

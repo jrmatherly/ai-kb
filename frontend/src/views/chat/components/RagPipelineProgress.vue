@@ -258,7 +258,7 @@ import {
   getRagPipelineStepTitle,
   getRetrievalSearchSource,
 } from '@/utils/agent-tool-display'
-import { getAttachmentParsingSummaryHtml } from '@/utils/attachmentParsingDisplay'
+import { getAttachmentParsingSummaryHtml, getUnreadScanPages } from '@/utils/attachmentParsingDisplay'
 import { RAG_RETRIEVAL_TOOL_NAMES, RAG_TIMELINE_TOOL_NAMES } from '@/utils/rag-pipeline-history'
 import { useChatReferencesDrawer } from '@/composables/useChatReferencesDrawer'
 import { buildReferenceSections } from '@/utils/referenceSources'
@@ -390,6 +390,7 @@ const steps = computed(() => {
         summaryHtml,
         canOpenReferences,
         failed: !pending && event.success === false,
+        pagesUnread: toolName === 'attachment_parsing' && getUnreadScanPages({ tool_data: toolData }) !== null,
       }
     })
 })
@@ -501,6 +502,7 @@ const collapsedStatusText = computed(() => {
   // The header is all that stays on screen, so an unread picture belongs in it.
   const unread = steps.value.find((step) => step.toolName === 'image_analysis' && step.failed)
   if (unread) return unread.title
+  if (steps.value.some((step) => step.pagesUnread)) return t('agentStream.attachmentParsing.pagesUnreadShort')
   return t('agentStream.ragPipeline.searchDone')
 })
 

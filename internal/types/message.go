@@ -149,6 +149,8 @@ type MessageAttachment struct {
 	ImagesRead     bool `json:"-"` // Content covers the pictures
 	ImagesSent     int  `json:"-"` // Pictures that travel with the message, for a chat model that reads them
 	ImagesAttached bool `json:"-"` // ImagesSent covers all pictures
+	OCRPagesRead   int  `json:"-"` // Pages read of a scan beyond the OCR page limit, else 0
+	OCRPagesTotal  int  `json:"-"` // Pages of that scan, else 0
 }
 
 // MessageAttachments is a slice of MessageAttachment for database storage
