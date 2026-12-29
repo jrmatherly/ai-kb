@@ -22,7 +22,7 @@ AI KB is an intelligent knowledge base platform that combines:
 
 ## Quick Start
 
-The chart is published to GHCR on every chart version bump:
+The chart is published to GHCR on every chart version bump, once its AI KB images exist:
 
 ```bash
 helm install ai-kb oci://ghcr.io/jrmatherly/ai-kb/charts/ai-kb --version 0.5.11 \

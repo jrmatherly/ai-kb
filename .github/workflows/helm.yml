@@ -1,19 +1,20 @@
 name: ⎈ Helm
 
-# Lint and render the chart on every change; publish it to GHCR when a new chart version lands on main.
+# Lint and render the chart on every change; publish each new chart version to GHCR once its images exist.
 #
 # Jobs:
 #   chart    helm lint, the render tests and the image-tag checks
-#   publish  on main (push or dispatch), package helm/ at the version in Chart.yaml and push it to
-#            oci://ghcr.io/jrmatherly/ai-kb/charts/ai-kb unless that version is already there, so a plain
-#            edit under helm/ republishes nothing and a pushed `make bump-lib LIB=helm-chart` or
-#            `make bump-version` commit is a chart release (the product bump raises the chart patch
-#            with the appVersion image tag). A cluster references the chart by its version (Flux
-#            OCIRepository `ref.tag`).
+#   publish  push helm/ to oci://ghcr.io/jrmatherly/ai-kb/charts/ai-kb at the version in Chart.yaml, unless
+#            that version is already there. `make bump-lib LIB=helm-chart` publishes from main. The images of
+#            a `make bump-version` commit are built by its `v*` tag, so main skips and the tag run waits.
+#            A cluster references the chart by its version (Flux OCIRepository `ref.tag`).
 
 on:
   push:
     branches: [main]
+    # GitHub does not apply the path filter to tags.
+    tags:
+      - "v*"
     paths:
       - "helm/**"
       - ".github/workflows/helm.yml"
@@ -97,9 +98,9 @@ jobs:
   publish:
     name: ☸️ Push chart to GHCR
     needs: chart
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 75
     permissions:
       contents: read
       packages: write # pushes oci://ghcr.io/jrmatherly/ai-kb/charts/ai-kb
@@ -124,7 +125,22 @@ jobs:
           [ -n "$version" ] || fail "no version in helm/Chart.yaml"
           registry="oci://ghcr.io/$GITHUB_REPOSITORY/charts"
           echo "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          # helm push replaces an existing tag without complaint; a cluster may already run that version.
+          # Checked without a login, as an installer pulls them.
+          images="$(helm template ai-kb ./helm --set secrets.dbPassword=x --set secrets.redisPassword=x \
+            --set secrets.jwtSecret=x | grep -oE "ghcr\.io/$GITHUB_REPOSITORY-[^\"[:space:]]+" | sort -u)"
+          for image in $images; do
+            until docker manifest inspect "$image" > /dev/null 2> "$RUNNER_TEMP/image.err"; do
+              echo "$image: $(cat "$RUNNER_TEMP/image.err")"
+              if [ "$GITHUB_REF_TYPE" = tag ] && [ "$SECONDS" -lt 3600 ]; then sleep 30; continue; fi
+              if [ "$GITHUB_REF_TYPE" = tag ] || ! grep -qi 'manifest unknown' "$RUNNER_TEMP/image.err"; then
+                fail "could not read $image without a login, see the error above; rerun this job once it is built and public"
+              fi
+              echo "::notice::Chart $version not pushed: $image does not exist yet. The release tag's run publishes it if the tag has this chart version; if not, run this workflow on main once the image exists."
+              exit 0
+            done
+          done
+          # helm push replaces an existing tag without complaint; a cluster may already run that version. Checked
+          # after the wait, during which another run may have published it.
           # Only a definite "not found" means unpublished: a registry or token error must not turn into a push.
           if helm show chart "$registry/ai-kb" --version "$version" > /dev/null 2> "$RUNNER_TEMP/show.err"; then
             echo "Chart ai-kb $version is already published; nothing pushed." >> "$GITHUB_STEP_SUMMARY"

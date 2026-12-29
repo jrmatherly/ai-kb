@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- **FIXED**: A product release publishes its Helm chart after its images. Before, the chart appeared first, and an install in between could not pull the images.
+
 ## [2026.12.29] - 2026-12-29
 
 ### Bug Fixes
