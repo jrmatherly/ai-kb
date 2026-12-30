@@ -15,6 +15,7 @@ import (
 	chatpipeline "github.com/jrmatherly/ai-kb/internal/application/service/chat_pipeline"
 	"github.com/jrmatherly/ai-kb/internal/config"
 	"github.com/jrmatherly/ai-kb/internal/event"
+	"github.com/jrmatherly/ai-kb/internal/infrastructure/docparser"
 	"github.com/jrmatherly/ai-kb/internal/models/chat"
 	"github.com/jrmatherly/ai-kb/internal/models/rerank"
 	"github.com/jrmatherly/ai-kb/internal/models/vlm"
@@ -27,6 +28,10 @@ type pictureFiles struct{ interfaces.FileService }
 
 func (pictureFiles) GetFile(context.Context, string) (io.ReadCloser, error) {
 	return io.NopCloser(bytes.NewReader([]byte("picture"))), nil
+}
+
+func (pictureFiles) SaveBytes(_ context.Context, data []byte, _ uint64, _ string, _ bool) (string, error) {
+	return "local://" + string(data) + ".jpg", nil
 }
 
 type unloadableVLMService struct{ stubModelService }
@@ -69,11 +74,11 @@ func TestImageAnalysisReportsOnlyUnreadPictures(t *testing.T) {
 	enough := "Invoice 4711 for twelve chairs and three tables, delivered to the main office"
 	refused := errors.New("model refused the image")
 	text := func(reply string) map[string]string { return map[string]string{"a": reply} }
-	scan := [][]byte{[]byte("a"), []byte("b")}
+	scan := []types.ImageRef{{ImageData: []byte("a")}, {ImageData: []byte("b")}}
 	for _, tc := range []struct {
 		name   string
 		ext    string
-		pages  [][]byte
+		pages  []types.ImageRef
 		parsed string
 		model  scriptedVLM
 		failed bool
@@ -357,4 +362,87 @@ func TestParseRecordsPagesBeyondTheOCRLimit(t *testing.T) {
 			require.Equal(t, tc.total, result.Attachments[0].OCRPagesTotal)
 		})
 	}
+}
+
+// mixedReader answers like docreader does for a PDF with text pages, scanned
+// pages and a figure.
+type mixedReader struct {
+	interfaces.DocumentReader
+	sourceType string
+}
+
+var mixedPDFText = strings.TrimSpace(strings.Repeat("The lease starts in March and runs for two years. ", 5))
+
+func (r mixedReader) Read(context.Context, *types.ReadRequest) (*types.ReadResult, error) {
+	ref := func(name, data string) types.ImageRef {
+		return types.ImageRef{
+			Filename: name, OriginalRef: "images/" + name, MimeType: "image/jpeg",
+			ImageData: []byte(data), IsOriginal: true,
+		}
+	}
+	return &types.ReadResult{
+		MarkdownContent: mixedPDFText + "\n\n![a (1)_page_2.jpg](images/a (1)_page_2.jpg)\n\nSigned by both sides." +
+			"\n\n![a (1)_p3_img1.jpg](images/a (1)_p3_img1.jpg)\n\n![a (1)_page_4.jpg](images/a (1)_page_4.jpg)",
+		ImageRefs: []types.ImageRef{
+			ref("a (1)_page_2.jpg", "two"), ref("a (1)_page_4.jpg", "four"), ref("a (1)_p3_img1.jpg", "figure"),
+		},
+		Metadata: map[string]string{"image_source_type": r.sourceType},
+	}, nil
+}
+
+func TestParseReadsTheScannedPagesOfAPDFWithText(t *testing.T) {
+	model := scriptedVLM{ocr: map[string]string{"two": "Rent is 900 a month.", "four": "Annex: house rules."}}
+	refusesSecond := scriptedVLM{ocr: map[string]string{"two": "Rent is 900 a month."}}
+	for _, tc := range []struct {
+		name          string
+		sourceType    string
+		options       string
+		model         scriptedVLM
+		two, four     string
+		understanding string
+		read, total   string
+	}{
+		{
+			name: "every scanned page", sourceType: "scanned_pdf", options: `"image_understanding":true`, model: model,
+			two: "\n\nRent is 900 a month.", four: "\n\nAnnex: house rules.",
+		},
+		{
+			name: "page limit", sourceType: "scanned_pdf", options: `"image_understanding":true,"ocr_max_pages":1`,
+			model: model, two: "\n\nRent is 900 a month.", read: "1", total: "2",
+		},
+		{
+			name: "a page was refused", sourceType: "scanned_pdf", options: `"image_understanding":true`,
+			model: refusesSecond, two: "\n\nRent is 900 a month.", understanding: "failed",
+		},
+		{name: "switched off", sourceType: "scanned_pdf", options: `"image_understanding":false`, model: model},
+		{name: "no scanned page", sourceType: "pdf_text_layer", options: `"image_understanding":true`, model: model},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := &temporaryDocumentService{
+				fileService: pictureFiles{}, modelService: &fakeVLMModelService{model: &tc.model},
+				documentReader: mixedReader{sourceType: tc.sourceType}, imageResolver: docparser.NewImageResolver(),
+			}
+			content, _, metadata, err := svc.parse(t.Context(), &types.TemporaryDocument{
+				FileName: "a (1).pdf", FileType: ".pdf",
+				ProcessingOptions: types.JSON(`{"vlm_model_id":"v",` + tc.options + `}`),
+			})
+			require.NoError(t, err)
+			require.Equal(t, mixedPDFText+
+				"\n\n![a (1)_page_2.jpg](local://two.jpg)"+tc.two+"\n\nSigned by both sides."+
+				"\n\n![a (1)_p3_img1.jpg](local://figure.jpg)"+
+				"\n\n![a (1)_page_4.jpg](local://four.jpg)"+tc.four, content)
+			// The figure was not read, so the document never counts as covered ("vlm").
+			require.Equal(t, tc.understanding, metadata["image_understanding"])
+			require.Equal(t, tc.read, metadata["ocr_pages_read"])
+			require.Equal(t, tc.total, metadata["ocr_pages_total"])
+		})
+	}
+}
+
+func TestPlacePageTextsKeepsTablesWhole(t *testing.T) {
+	table := "| ![a](x) | price |\n| --- | --- |"
+	pages := []types.ImageRef{{OriginalRef: "x"}, {OriginalRef: "y"}}
+	require.Equal(t, table+"\n\n![b](y)\n\nsecond\n\nfirst",
+		placePageTexts(table+"\n\n![b](y)", pages, []string{"first", "second"}))
+	require.Empty(t, placePageTexts(table, pages, []string{"", ""}))
 }

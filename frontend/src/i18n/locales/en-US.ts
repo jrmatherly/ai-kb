@@ -6640,7 +6640,7 @@ export default {
       vlmModelPlaceholder: 'Select VLM model',
       vlmModelRequired: 'VLM model is required when image upload is enabled',
       imageUnderstandingLabel: 'Attachment Image Understanding / Scanned OCR',
-      imageUnderstandingDesc: 'For image-only PDFs/PPTs (scanned documents), run VLM OCR when no text can be extracted. Increases parse latency; off by default.',
+      imageUnderstandingDesc: 'Read the scanned pages of a PDF with VLM OCR, also when its other pages hold text, and the pictures of files with next to no text, such as image-only PPTs. Increases parse latency; off by default.',
       ocrMaxPagesLabel: 'Scanned OCR Max Pages',
       ocrMaxPagesDesc: 'Max pages of a scanned document sent to the VLM for OCR. More pages means better coverage but slower and costlier parsing. 0 uses the server default (8 unless the administrator changed it). Applies to files uploaded afterwards.',
       useGlobalDefault: '0 = global default',

@@ -1677,6 +1677,8 @@ class PDFParser(BaseParser):
                         CONFIG.pdf_render_max_edge,
                     )
                 for i, img_bytes in rendered.items():
+                    # The Go app finds scanned pages by this name
+                    # (scannedPageName in temporary_document.go).
                     ref_path = f"images/{base_name}_page_{i+1}.jpg"
                     images[ref_path] = base64.b64encode(img_bytes).decode("utf-8")
 

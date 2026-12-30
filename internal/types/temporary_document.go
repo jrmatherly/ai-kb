@@ -132,11 +132,11 @@ type TemporaryDocumentCreateOptions struct {
 	ASRModelID       string `json:"asr_model_id,omitempty"`
 	ParserEngine     string `json:"parser_engine,omitempty"`
 	// VLMModelID enables image understanding (caption/OCR) during async parse.
-	// Images use it to produce real text content; scanned/image-only documents
-	// use it as an OCR fallback when ImageUnderstanding is on.
+	// Images use it to produce real text content; scanned pages and
+	// documents with next to no text need ImageUnderstanding as well.
 	VLMModelID string `json:"vlm_model_id,omitempty"`
-	// ImageUnderstanding turns on the VLM OCR fallback for image-only /
-	// scanned documents whose extracted text falls below a threshold.
+	// ImageUnderstanding turns on VLM OCR for the scanned pages of a PDF and
+	// for the pictures of documents whose text falls below a threshold.
 	ImageUnderstanding bool `json:"image_understanding,omitempty"`
 	// OCRMaxPages overrides the global VLM OCR page cap for this document.
 	// 0 uses the global default (AIKB_CHAT_ATTACHMENT_OCR_MAX_PAGES).

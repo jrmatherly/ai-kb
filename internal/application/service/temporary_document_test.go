@@ -81,15 +81,15 @@ func TestTemporaryDocumentSupportsXMindWithoutEngineDiscovery(t *testing.T) {
 	}
 }
 
-func TestCollectImageBytes(t *testing.T) {
+func TestInlineImages(t *testing.T) {
 	refs := []types.ImageRef{
 		{ImageData: []byte("a")},
 		{ImageData: nil},
 		{ImageData: []byte("b")},
 		{ImageData: []byte("c")},
 	}
-	if got := collectImageBytes(refs); len(got) != 3 {
-		t.Fatalf("collectImageBytes = %d images, want 3", len(got))
+	if got := inlineImages(refs); len(got) != 3 {
+		t.Fatalf("inlineImages = %d images, want 3", len(got))
 	}
 }
 
@@ -161,7 +161,7 @@ func TestApplyImageUnderstandingScannedDocumentNeverCaptions(t *testing.T) {
 	}
 	svc := &temporaryDocumentService{modelService: &fakeVLMModelService{model: fv}}
 	options := types.TemporaryDocumentCreateOptions{VLMModelID: "fake", ImageUnderstanding: true}
-	pages := [][]byte{[]byte("page-1"), []byte("page-2")}
+	pages := []types.ImageRef{{ImageData: []byte("page-1")}, {ImageData: []byte("page-2")}}
 	content, err := svc.applyImageUnderstanding(context.Background(), "pdf", options, nil, pages, "![p](x)")
 	if err != nil {
 		t.Fatal(err)
@@ -187,47 +187,17 @@ func TestApplyImageUnderstandingWithoutVLMModelIsNoop(t *testing.T) {
 	}
 }
 
-func TestApplyImageUnderstandingDocumentGatedByFlag(t *testing.T) {
-	fv := &fakeVLM{}
-	svc := &temporaryDocumentService{modelService: &fakeVLMModelService{model: fv}}
-	options := types.TemporaryDocumentCreateOptions{VLMModelID: "fake", ImageUnderstanding: false}
-	pages := [][]byte{[]byte("page-1")}
-	got, err := svc.applyImageUnderstanding(context.Background(), "pdf", options, nil, pages, "![p](x)")
-	if got != "" || err != nil {
-		t.Fatalf("OCR fallback must stay off when the switch is disabled, got %q", got)
-	}
-	if fv.calls != 0 {
-		t.Fatal("VLM must not run for a document when understanding is disabled")
-	}
-}
-
 func TestApplyImageUnderstandingScannedDocumentRunsOCR(t *testing.T) {
 	fv := &fakeVLM{response: "\u7b2c\u4e00\u9875\u626b\u63cf\u6587\u5b57\u5185\u5bb9"}
 	svc := &temporaryDocumentService{modelService: &fakeVLMModelService{model: fv}}
 	options := types.TemporaryDocumentCreateOptions{VLMModelID: "fake", ImageUnderstanding: true}
-	pages := [][]byte{[]byte("page-1")}
+	pages := []types.ImageRef{{ImageData: []byte("page-1")}}
 	content, err := svc.applyImageUnderstanding(context.Background(), "pdf", options, nil, pages, "![p](x)")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(content, "\u7b2c\u4e00\u9875\u626b\u63cf\u6587\u5b57\u5185\u5bb9") {
 		t.Fatalf("scanned document should get OCR text merged, got %q", content)
-	}
-}
-
-func TestApplyImageUnderstandingHighTextDocumentSkipsOCR(t *testing.T) {
-	fv := &fakeVLM{}
-	svc := &temporaryDocumentService{modelService: &fakeVLMModelService{model: fv}}
-	options := types.TemporaryDocumentCreateOptions{VLMModelID: "fake", ImageUnderstanding: true}
-	pages := [][]byte{[]byte("page-1")}
-	longText := strings.Repeat("\u8fd9\u662f\u4e00\u6bb5\u5df2\u7ecf\u89e3\u6790\u51fa\u6765\u7684\u6b63\u6587\u5185"+
-		"\u5bb9\u3002", 40)
-	got, err := svc.applyImageUnderstanding(context.Background(), "pdf", options, nil, pages, longText)
-	if got != "" || err != nil {
-		t.Fatalf("text-rich document should not trigger OCR, got a change")
-	}
-	if fv.calls != 0 {
-		t.Fatal("VLM must not run when the document already has enough text")
 	}
 }
 
