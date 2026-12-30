@@ -167,11 +167,12 @@ run_go_test_packages() {
     log_step "HOOK_SKIP_TEST=1; skip go test"
     return 0
   fi
-  log_step "go test (${#pkgs[@]} app package(s), like CI)"
+  log_step "go test (${#pkgs[@]} app package(s), unchanged ones from the test cache)"
   (
     cd "$ROOT"
     # Match app.yml: a developer's custom log template must not alter assertions.
-    LOG_FORMAT="" go test -race -count=1 "${pkgs[@]}"
+    # No -race: it makes a run several times slower, and app.yml tests with it.
+    LOG_FORMAT="" go test "${pkgs[@]}"
   )
   log_ok "go test"
 }

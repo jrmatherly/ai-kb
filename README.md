@@ -287,7 +287,7 @@ The documentation site and product homepage are built from [`website-docs/`](./w
 
 <br/>
 
-`scripts/validate.sh` runs the checks for every area your change touches (Go, CLI, client, frontend, docreader, Helm, docs site, Markdown, shell scripts and more) and ends with the English-only, em dash, doc claims and version gates:
+`scripts/validate.sh` runs the checks for every area your change touches (Go, CLI, client, frontend, docreader, Helm, docs site, Markdown, shell scripts and more) and ends with the repo-wide gates, such as English-only text and doc claims:
 
 ```bash
 scripts/validate.sh                 # working tree and untracked files against HEAD

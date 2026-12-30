@@ -71,7 +71,7 @@ For a large window (more than about 20 commits), dispatch one reviewer subagent 
 
 ### Validation per area
 
-`scripts/validate.sh --base <sha-before-batch>` runs, for each area the batch touched, the same commands as our CI in `.github/workflows/` (ported from upstream's): Go root module, `cli/`, `client/`, `frontend/`, `docreader/`, model catalog, git hooks, license bundle, `website-docs/` and the rest, then the English-only, em dash, doc claims and version gates. `--list` names the areas without running them. A workflow change upstream that adds a command goes into the script and into our workflow.
+`scripts/validate.sh --base <sha-before-batch>` runs, for each area the batch touched, the same commands as our CI in `.github/workflows/` (ported from upstream's): Go root module, `cli/`, `client/`, `frontend/`, `docreader/`, model catalog, git hooks, license bundle, `website-docs/` and the rest, then the repo-wide gates. Only `app.yml` runs the app tests with `-race`, and it always links the server and runs govulncheck; the script does those two on a dependency change. `--list` names the areas without running them. A workflow change upstream that adds a command goes into the script and into our workflow.
 
 ## Rules for this repo
 
