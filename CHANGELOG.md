@@ -10,6 +10,7 @@ All notable changes to this project will be documented in this file.
 - **FIXED**: The attachment step in the chat shows an error as plain text. A file name with HTML in it was rendered as HTML.
 - **FIXED**: A product release publishes its Helm chart after its images. Before, the chart appeared first, and an install in between could not pull the images.
 - **FIXED**: The chat shows "Some scanned pages or pictures were not read" when an uploaded scan has more pages than the OCR page limit (8 by default), with the counts and how to raise the limit: "Scanned OCR Max Pages" in the agent settings, or `AIKB_CHAT_ATTACHMENT_OCR_MAX_PAGES` for the server. Before, the rest of the scan was left out without saying so. The attachment's `metadata.ocr_pages_read` and `metadata.ocr_pages_total` hold the counts.
+- **FIXED**: The server takes the OpenTelemetry Go SDK and trace exporter 1.48.0 (GHSA-g3pw-h497-xqr9, GHSA-49pp-h3pg-v763, GHSA-fjhj-hvgg-j937), and the docs home page lint tools take minimatch 11.0.28 (GHSA-p9q2-3w37-w9wr).
 
 ## [2026.12.29] - 2026-12-29
 
