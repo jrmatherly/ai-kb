@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PreToolUse (Edit|Write|MultiEdit): block hand edits to generated files and lockfiles.
+# PreToolUse (Edit|Write): block hand edits to generated files and lockfiles.
 # Each is rebuilt by a generator; a hand edit is lost on the next run or fails its --check gate.
 set -euo pipefail
 f="$(jq -r '.tool_input.file_path // empty')"
@@ -19,7 +19,7 @@ case "$rel" in
     gen="make -C docreader proto (edit docreader/proto/docreader.proto instead)" ;;
   go.sum|*/go.sum|package-lock.json|*/package-lock.json|uv.lock|*/uv.lock|*/Cargo.lock)
     gen="the package manager (go mod tidy, npm install, uv lock, cargo update)" ;;
-  private/OLD-.git/*)
+  private/archive/OLD-.git/*)
     gen="nothing: it is the archived upstream clone, read it with git --git-dir" ;;
   *) exit 0 ;;
 esac

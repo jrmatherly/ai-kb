@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# validate.sh - this copy's CI: the checks of the archived upstream workflows (private/OLD-.github/workflows/)
+# validate.sh - this copy's CI: the checks of the archived upstream workflows (private/archive/OLD-.github/workflows/)
 # for every area a change touches.
 #
 #   scripts/validate.sh                 working tree + untracked files vs HEAD

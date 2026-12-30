@@ -13,9 +13,9 @@ Guidance to Claude Code when working in this repository.
 The authoritative list, with each deviation's status and its effect on upstream adoption, is the "Deviations decided" table in `.claude/skills/upstream-review/SKILL.md`. In one line each:
 
 - **English only.** No CJK text anywhere. Docs are translated page by page with the `translate-docs` skill (`.claude/skills/translate-docs/SKILL.md`: glossary, verification contract, gates); doc-vs-code findings go to `private/findings/` (untracked). `scripts/check-english-only.sh` scans tracked files and exits 1 on any CJK text (the tree is clean); the pre-commit hook runs its `--diff` mode on added lines. New code is English from the start.
-- **One UI locale** (`en-US`), non-English READMEs removed, product name "AI KB", repo and Go module `jrmatherly/ai-kb`, env prefix `AIKB_`, images `ghcr.io/jrmatherly/ai-kb-*`, binary `ai-kb`, docs at `ai-kb.matherly.net/docs/` (same host as the app, path-mounted), dated CalVer versioning. Renamed throughout, lowercase identifiers included (CLI `aikb`, Helm chart `ai-kb`, database `ai_kb`, headers `X-AIKB-*`): contract `scripts/rebrand/map.tsv`, proof `scripts/rebrand/check-repo.sh`, exceptions (WeKnoraCloud, BrowserSkill, history, generated swagger) in `scripts/rebrand/unchanged.md`. Back up every deleted upstream file to `private/removed/<path>` first.
+- **One UI locale** (`en-US`), non-English READMEs removed, product name "AI KB", repo and Go module `jrmatherly/ai-kb`, env prefix `AIKB_`, images `ghcr.io/jrmatherly/ai-kb-*`, binary `ai-kb`, docs at `ai-kb.matherly.net/docs/` (same host as the app, path-mounted), dated CalVer versioning. Renamed throughout, lowercase identifiers included (CLI `aikb`, Helm chart `ai-kb`, database `ai_kb`, headers `X-AIKB-*`): contract `scripts/rebrand/map.tsv`, proof `scripts/rebrand/check-repo.sh`, exceptions (WeKnoraCloud, BrowserSkill, history) in `scripts/rebrand/unchanged.md`. Back up every deleted upstream file to `private/archive/removed/<path>` first.
 - **Versions** are dated CalVer `YYYY.M.D[.MICRO]` unpadded, tags `vYYYY.M.D[.MICRO]`, first release `2026.10.13`. Bump only with `make bump-version` / `make bump-lib`, check with `make check-version`; every version string is a row in `scripts/version.py`.
-- `.github/` is our own CI, ported from upstream's workflows (archived in `private/OLD-.github/`, gitignored) and rebranded: GHCR images (plus a weekly Monday rebuild), tag-only PyPI/npm publishing, actions SHA-pinned. `scripts/check-workflows.sh` (run by `guards.yml`) enforces SHA pins with `# tag` comments, top-level `concurrency`, emoji-led workflow, job and step names, and no `mapfile` or `readarray` in a job that can run on macOS (bash 3.2). A workflow command change goes into `scripts/validate.sh` too.
+- `.github/` is our own CI, not upstream's. Workflow conventions and the release steps: `.claude/rules/ci-release.md`.
 
 ## Upstream
 
@@ -35,9 +35,9 @@ Git hooks: `scripts/install-git-hooks.sh` installs `pre-commit` (whitespace, Eng
 
 - Commit subjects follow upstream's conventional-commit form, `type(scope): imperative subject` (`fix(agent): ...`, `feat(gallery): ...`, `docs: ...`), single line unless a body is needed.
 - `git mv`, not `mv`, for renames.
-- Commit when asked. Push to `origin` when asked or when a task the user started needs it (a release, a CI run to watch); `.claude/settings.json` no longer denies `git push` or `git stash`. Never force-push `main`.
+- Commit when asked. Push to `origin` when asked or when a task the user started needs it (a release, a CI run to watch). Never force-push `main`.
 - The Tencent/WeKnora remote is named `weknora`, never `upstream`: `gh` ranks a remote called `upstream` above `origin` and would send `gh pr`, `gh run` and `gh repo view` to WeKnora. The upstream-review driver adds it under that name from `.upstream-review/watermark.json`. With two remotes `gh` still wants a default, so run `gh repo set-default jrmatherly/ai-kb` once per clone (or pass `-R jrmatherly/ai-kb`).
-- `main` and the `extension-v*` tags require verified signatures (repository rulesets, no bypass). A workflow cannot `git push` a commit; CI writes through the contents API, which GitHub signs: `release-lite.yml` commits the formulas and the Scoop manifest to the tap `jrmatherly/homebrew-ai-kb` as the `ai-kb-tap-publisher` App (`scripts/update_tap.py`). The formulas live only in the tap.
+- `main` and the `extension-v*` tags require verified signatures (repository rulesets, no bypass).
 
 ## Writing style
 
