@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.12.30.1] - 2026-12-30
+
 ### Bug Fixes
 
 - **FIXED**: The chat says when it did not read the scanned pages of an uploaded PDF because "Attachment Image Understanding / Scanned OCR" or "Image Upload" is off for the agent. It shows how many pages and which settings to turn on. Before, the answer only missed their content. The attachment's `metadata.ocr_pages_read` is then `0`.
