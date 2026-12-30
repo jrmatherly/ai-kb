@@ -2204,6 +2204,15 @@ func classifyConnectionError(errMsg string) string {
 	}
 }
 
+// modelServerFailed reports whether a call got no whole answer (DNS, TLS, a
+// dropped connection) or a 5xx, as opposed to an answer that rejects the input.
+func modelServerFailed(err error) bool {
+	var transportErr *modelapi.TransportError
+	var httpErr *modelapi.HTTPError
+	return stderrors.As(err, &transportErr) ||
+		stderrors.As(err, &httpErr) && httpErr.StatusCode >= http.StatusInternalServerError
+}
+
 // checkChatModelConnection makes a minimal chat call to test reachability and auth.
 // It runs the same ConfigFromModel → NewChat path as production, so CustomHeaders,
 // ExtraConfig, Provider and the other fields pass through.
@@ -2422,6 +2431,9 @@ func (h *InitializationHandler) CheckASRModel(c *gin.Context) {
 		case strings.Contains(errMsg, "model") && strings.Contains(errMsg, "not found"):
 			available = false
 			message = fmt.Sprintf("Model not found, check the model name: %s", errMsg)
+		case modelServerFailed(err):
+			available = false
+			message = fmt.Sprintf("Connection failed: %s", errMsg)
 		default:
 			logger.Infof(ctx, "ASR check got non-fatal error (endpoint reachable): %v", err)
 			available = true

@@ -3,8 +3,11 @@ package handler
 import (
 	"bytes"
 	"context"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"image/color"
 	"image/png"
 	"io"
@@ -18,6 +21,7 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
+	modelapi "github.com/jrmatherly/ai-kb/internal/models/api"
 	"github.com/jrmatherly/ai-kb/internal/types"
 	"github.com/jrmatherly/ai-kb/internal/utils"
 	"github.com/stretchr/testify/require"
@@ -249,6 +253,21 @@ func TestClassifyConnectionErrorIgnoresCodesInsideNumbers(t *testing.T) {
 	}
 }
 
+func TestModelServerFailed(t *testing.T) {
+	for _, tc := range []struct {
+		err    error
+		failed bool
+	}{
+		{&modelapi.TransportError{Op: "send request", Err: io.EOF}, true},
+		{&modelapi.TransportError{Op: "send request", Err: x509.UnknownAuthorityError{}}, true},
+		{&modelapi.HTTPError{StatusCode: http.StatusServiceUnavailable}, true},
+		{&modelapi.HTTPError{StatusCode: http.StatusBadRequest}, false},
+		{errors.New("transcription reply carries no text"), false},
+	} {
+		require.Equal(t, tc.failed, modelServerFailed(fmt.Errorf("transcription: %w", tc.err)), "%v", tc.err)
+	}
+}
+
 // The check sends a silent clip, so an answer that only rejects the clip still
 // proves the connection.
 func TestASRCheck(t *testing.T) {
@@ -262,6 +281,8 @@ func TestASRCheck(t *testing.T) {
 		{"wrong key", http.StatusUnauthorized, false, "Authentication failed"},
 		{"no permission", http.StatusForbidden, false, "Permission denied"},
 		{"no answer in time", 0, false, "Connection timed out"},
+		{"server error", http.StatusInternalServerError, false, "Connection failed"},
+		{"gateway error", http.StatusBadGateway, false, "Connection failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			url, _ := newFakeModelServer(t, tc.status, `{"error":{"message":"no"}}`)
