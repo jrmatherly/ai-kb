@@ -466,6 +466,7 @@ builtin_models:
     source: remote
     is_default: true
     name: ${LLM_MODEL_NAME}
+    display_name: Company chat model  # optional; shown instead of name
     parameters:
       base_url: ${LLM_BASE_URL}
       api_key: ${LLM_API_KEY}

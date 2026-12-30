@@ -89,17 +89,21 @@ func TestLoadBuiltinModelsConfig_BasicUpsert(t *testing.T) {
 	dir := writeYAML(t, `builtin_models:
   - id: builtin-llm
     name: gpt-4o-mini
+    display_name: Company chat
     type: KnowledgeQA
     is_default: true
     parameters:
       provider: openai
       api_key: sk-123
 `)
+	// The row that an older release stored without the display name.
+	require.NoError(t, db.Create(&Model{ID: "builtin-llm", ManagedBy: BuiltinModelManagedBy}).Error)
 	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
 
 	var m Model
 	require.NoError(t, db.Where("id = ?", "builtin-llm").First(&m).Error)
 	assert.Equal(t, "gpt-4o-mini", m.Name)
+	assert.Equal(t, "Company chat", m.DisplayName)
 	assert.Equal(t, ModelTypeKnowledgeQA, m.Type)
 	assert.Equal(t, ModelSourceRemote, m.Source, "default source must be remote")
 	assert.Equal(t, ModelStatusActive, m.Status, "default status must be active")
@@ -321,6 +325,11 @@ func TestLoadBuiltinModelsConfig_RejectsInvalidEntries(t *testing.T) {
 			name: "id too long",
 			yaml: "builtin_models:\n  - id: " + repeatChar("a", ModelIDMaxLen+1) +
 				"\n    type: KnowledgeQA\n",
+		},
+		{
+			name: "display name too long",
+			yaml: "builtin_models:\n  - id: builtin-x\n    type: KnowledgeQA\n    display_name: " +
+				repeatChar("a", ModelDisplayNameMaxLen+1) + "\n",
 		},
 		{
 			name: "missing type",

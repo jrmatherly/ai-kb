@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 	"gorm.io/gorm"
@@ -32,6 +33,7 @@ type BuiltinModelEntry struct {
 	ID          string          `yaml:"id"`
 	TenantID    uint64          `yaml:"tenant_id"`
 	Name        string          `yaml:"name"`
+	DisplayName string          `yaml:"display_name"`
 	Type        ModelType       `yaml:"type"`
 	Source      ModelSource     `yaml:"source"`
 	Description string          `yaml:"description"`
@@ -190,7 +192,7 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 		res := db.WithContext(ctx).Clauses(clause.OnConflict{
 			Columns: []clause.Column{{Name: "id"}},
 			DoUpdates: clause.AssignmentColumns([]string{
-				"tenant_id", "name", "type", "source", "description",
+				"tenant_id", "name", "display_name", "type", "source", "description",
 				"parameters", "is_default", "status", "is_builtin",
 				"managed_by", "deleted_at", "updated_at",
 			}),
@@ -302,6 +304,10 @@ func validateBuiltinModelEntry(e *BuiltinModelEntry, index int) error {
 		return errBuiltinModel("entry %d id %q exceeds %d-char DB limit (got %d)",
 			index, e.ID, ModelIDMaxLen, len(e.ID))
 	}
+	if utf8.RuneCountInString(e.DisplayName) > ModelDisplayNameMaxLen {
+		return errBuiltinModel("entry %d (%s) has a display_name longer than %d characters",
+			index, e.ID, ModelDisplayNameMaxLen)
+	}
 	if e.Type == "" {
 		return errBuiltinModel("entry %d (%s) missing required field 'type'", index, e.ID)
 	}
@@ -348,6 +354,7 @@ func (e *BuiltinModelEntry) toModel() Model {
 		ID:          e.ID,
 		TenantID:    tenantID,
 		Name:        e.Name,
+		DisplayName: e.DisplayName,
 		Type:        e.Type,
 		Source:      source,
 		Description: e.Description,
