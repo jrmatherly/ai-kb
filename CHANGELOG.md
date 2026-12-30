@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.12.29.1] - 2026-12-29
+
 ### Bug Fixes
 
 - **FIXED**: The chat reads the scanned pages of an uploaded PDF that also has pages with text, when "Attachment Image Understanding / Scanned OCR" is on for the agent. Before, 200 characters of text anywhere in the file were enough to skip its scanned pages without saying so. The text now goes where the page is in the document, and the OCR page limit and its warning count these pages too.
