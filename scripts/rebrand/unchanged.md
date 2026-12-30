@@ -24,4 +24,5 @@ Outside `scope.txt`, so the check does not cover them:
 - History: `CHANGELOG.md`, `cli/CHANGELOG.md`, `mcp-server/CHANGELOG.md`.
 - Generated: proto stubs and lockfiles. (The `docs/` swagger is in scope; its only upstream spellings are the WeKnoraCloud names above, and it is regenerated with `make docs`, pinned swag v1.16.6, never rewritten.)
 - Agent and upstream-review state: `.upstream-review/`, `.claude/`, `.serena/`, `CLAUDE.md` and `AGENTS.md`, and the rebrand contract files themselves (`map.tsv`, `unchanged.md`, `scope.txt`, `keep.tsv`).
+- `scripts/doc-claims-allowlist.txt`: it lists the upstream file names that the `upstream-review` skill records.
 - `third_party/` (vendored firecrawl anydoc; only its benchmark logs mention upstream), `docs/images/` (art).
