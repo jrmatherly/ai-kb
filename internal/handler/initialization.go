@@ -2204,13 +2204,19 @@ func classifyConnectionError(errMsg string) string {
 	}
 }
 
-// modelServerFailed reports whether a call got no whole answer (DNS, TLS, a
-// dropped connection) or a 5xx, as opposed to an answer that rejects the input.
-func modelServerFailed(err error) bool {
-	var transportErr *modelapi.TransportError
+// audioRejected reports whether the server answered and refused only the audio
+// it was sent.
+func audioRejected(err error) bool {
 	var httpErr *modelapi.HTTPError
-	return stderrors.As(err, &transportErr) ||
-		stderrors.As(err, &httpErr) && httpErr.StatusCode >= http.StatusInternalServerError
+	if !stderrors.As(err, &httpErr) {
+		return false
+	}
+	switch httpErr.StatusCode {
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge,
+		http.StatusUnsupportedMediaType, http.StatusUnprocessableEntity:
+		return true
+	}
+	return false
 }
 
 // checkChatModelConnection makes a minimal chat call to test reachability and auth.
@@ -2428,16 +2434,16 @@ func (h *InitializationHandler) CheckASRModel(c *gin.Context) {
 		case strings.Contains(errMsg, "connection refused") || strings.Contains(errMsg, "no such host") || strings.Contains(errMsg, "dial tcp"):
 			available = false
 			message = fmt.Sprintf("Cannot reach the server, check the Base URL: %s", errMsg)
-		case strings.Contains(errMsg, "model") && strings.Contains(errMsg, "not found"):
+		case strings.Contains(strings.ToLower(errMsg), "model") &&
+			(strings.Contains(errMsg, "not found") || strings.Contains(errMsg, "does not exist")):
 			available = false
 			message = fmt.Sprintf("Model not found, check the model name: %s", errMsg)
-		case modelServerFailed(err):
+		case audioRejected(err):
+			logger.Infof(ctx, "ASR check: the server refused the silent test clip: %v", err)
+			message = fmt.Sprintf("ASR connected, but the server refused the silent test clip: %s", errMsg)
+		default:
 			available = false
 			message = fmt.Sprintf("Connection failed: %s", errMsg)
-		default:
-			logger.Infof(ctx, "ASR check got non-fatal error (endpoint reachable): %v", err)
-			available = true
-			message = fmt.Sprintf("ASR endpoint reachable (non-fatal error: %s)", errMsg)
 		}
 	} else if text != "" {
 		message = fmt.Sprintf("ASR connected, transcription: %s", text)

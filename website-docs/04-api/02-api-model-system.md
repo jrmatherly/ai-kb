@@ -355,7 +355,7 @@ The body is always a `ModelTestRequest`:
 | `POST /api/v1/initialization/remote/check` | LLM remote connectivity. With `modelType` `VLLM` it sends a generated picture (a red square on white), waits up to 60 seconds, and `message` holds what the model says about it | `{available,message}` |
 | `POST /api/v1/initialization/embedding/test` | Embedding test | `{available,message,dimension}` |
 | `POST /api/v1/initialization/rerank/check` | Rerank test | `{available,message}` |
-| `POST /api/v1/initialization/asr/check` | ASR test: sends a short silent clip. `available` is `false` when the server gives no answer, answers with a 5xx, 401, 403 or 404, or does not know the model; an answer that only rejects the clip counts as connected | `{available,message}` |
+| `POST /api/v1/initialization/asr/check` | ASR test: sends a short silent clip. A server that refuses only the clip (400, 413, 415 or 422) counts as connected, any other error does not. `message` says why | `{available,message}` |
 
 ```bash
 curl -X POST $BASE/api/v1/initialization/remote/check -H "Authorization: Bearer $TOKEN" \
