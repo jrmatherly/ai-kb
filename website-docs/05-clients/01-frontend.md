@@ -8,26 +8,26 @@ The AI KB web frontend is a single-page application (SPA) built on **Vue 3 + Typ
 
 ## Technology stack
 
-Use this table to see which libraries the frontend is built on and which versions it pins.
+Use this table to see which libraries the frontend is built on.
 
-From `frontend/package.json`:
+`frontend/package.json` has the versions.
 
-| Category | Choice | Version | Notes |
-| --- | --- | --- | --- |
-| Framework | Vue | ^3.5.44 | Composition API, `<script setup>` style |
-| Language | TypeScript | ~6.0.3 | `vue-tsc` type checking (`npm run type-check`) |
-| Build tool | Vite | ^7.3.7 | Plugins: `@vitejs/plugin-vue`, `@vitejs/plugin-vue-jsx`, `unplugin-vue-components` (registers the TDesign components each template uses through `TDesignResolver` and writes `src/components.d.ts`, which is committed so `vue-tsc` type-checks the templates; any build regenerates it and `scripts/verify_frontend_pr.sh` fails when the build changes it) |
-| UI component library | TDesign (tdesign-vue-next) | ^1.20.10 | With `tdesign-icons-vue-next` 0.4.11 (version locked by overrides) |
-| State management | Pinia | ^4.1.0 | Every store lives in `frontend/src/stores/` |
-| Routing | Vue Router | 5.4.0 | `createWebHistory`, see `frontend/src/router/index.ts` |
-| Localization | vue-i18n | ^11.4.14 | `en-US` |
-| HTTP | axios | ^1.20.0 | One shared instance in `frontend/src/utils/request.ts` |
-| SSE streaming | @microsoft/fetch-event-source | ^2.0.1 | Streamed chat replies, see `frontend/src/api/chat/streame.ts` |
-| Markdown rendering | marked / marked-katex-extension / katex / highlight.js / mermaid | - | Rich text for chat answers (formulas, code highlighting, diagrams) |
-| Security | dompurify | ^3.4.17 | Sanitizes all v-html content (`frontend/src/utils/markdownDomPurify.ts`) |
-| Document preview | docx-preview / @vue-office/pptx / xlsx / papaparse | - | In-app preview of Word, PowerPoint, Excel and CSV |
-| Long lists | vue-virtual-scroller | ^3.0.5 | Virtual scrolling for the message list |
-| Styling | Less + CSS variables | less ^4.9.1 | Theme variables in `frontend/src/assets/theme/theme.css` |
+| Category | Choice | Notes |
+| --- | --- | --- |
+| Framework | Vue | Composition API, `<script setup>` style |
+| Language | TypeScript | `vue-tsc` type checking (`npm run type-check`) |
+| Build tool | Vite | Plugins: `@vitejs/plugin-vue`, `@vitejs/plugin-vue-jsx`, `unplugin-vue-components` (registers the TDesign components each template uses through `TDesignResolver` and writes `src/components.d.ts`, which is committed so `vue-tsc` type-checks the templates; any build regenerates it and `scripts/verify_frontend_pr.sh` fails when the build changes it) |
+| UI component library | TDesign (tdesign-vue-next) | With `tdesign-icons-vue-next` 0.4.11 (version locked by overrides) |
+| State management | Pinia | Every store lives in `frontend/src/stores/` |
+| Routing | Vue Router | `createWebHistory`, see `frontend/src/router/index.ts` |
+| Localization | vue-i18n | `en-US` |
+| HTTP | axios | One shared instance in `frontend/src/utils/request.ts` |
+| SSE streaming | @microsoft/fetch-event-source | Streamed chat replies, see `frontend/src/api/chat/streame.ts` |
+| Markdown rendering | marked / marked-katex-extension / katex / highlight.js / mermaid | Rich text for chat answers (formulas, code highlighting, diagrams) |
+| Security | dompurify | Sanitizes all v-html content (`frontend/src/utils/markdownDomPurify.ts`) |
+| Document preview | docx-preview / @vue-office/pptx / xlsx / papaparse | In-app preview of Word, PowerPoint, Excel and CSV |
+| Long lists | vue-virtual-scroller | Virtual scrolling for the message list |
+| Styling | Less + CSS variables | Theme variables in `frontend/src/assets/theme/theme.css` |
 
 Dependency details worth knowing:
 

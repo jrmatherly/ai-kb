@@ -263,28 +263,7 @@ Cross-cutting contract and integration tests live in `cli/acceptance/` (see `cli
 
 ### Go code style
 
-`.golangci.yml` in the repository root (golangci-lint v2 config format):
-
-```yaml
-version: "2"
-linters:
-  enable:
-    - lll           # line length (120 columns)
-    - govet
-    - revive
-  settings:
-    lll:
-      line-length: 120
-      tab-width: 4
-  exclusions:
-    paths:
-      # swag embeds OpenAPI as single-line JSON strings; line-length is not meaningful.
-      - docs/docs\.go$
-formatters:
-  enable:
-    - gofmt
-    - gofumpt
-```
+`.golangci.yml` in the repository root holds the linters and formatters (golangci-lint v2 config format).
 
 Before committing, run:
 
@@ -296,7 +275,7 @@ The formatting standard golangci-lint enforces is **gofumpt** (stricter than gof
 
 The repository ships Git hooks. `./scripts/install-git-hooks.sh` points `core.hooksPath` at `scripts/git-hooks`:
 
-- pre-commit checks whitespace, blocks CJK text in added lines (`scripts/check-english-only.sh --diff`), blocks em dashes in staged files (`scripts/check-emdash.sh --cached`), runs gofmt with auto-fix on staged Go files outside `cli/`, runs golangci-lint on the changed packages when it is installed, and lints staged `.md` files with markdownlint-cli2 (report only, no auto-fix).
+- pre-commit checks whitespace, blocks CJK text in added lines (`scripts/check-english-only.sh --diff`), blocks em dashes in staged files (`scripts/check-emdash.sh --cached`), runs gofmt with auto-fix on staged Go files outside `cli/`, runs golangci-lint over the root module when Go files are staged (only issues new since `HEAD`, unstaged files included), and lints staged `.md` files with markdownlint-cli2 (report only, no auto-fix).
 - pre-push checks whitespace on the pushed commits, then runs `scripts/validate.sh --base <push base>`, which checks every validation area below that the push touches. It refuses to push a commit other than `HEAD`, because the checks run on the working tree.
 
 `SKIP_HOOKS=1` skips the hooks once. `HOOK_SKIP_TEST=1` skips only the Go tests.
@@ -305,7 +284,7 @@ When you add or upgrade a third-party dependency or change a data file shipped w
 
 ### Validation and contribution workflow
 
-CI lives in `.github/workflows/`: check workflows for the areas below, each triggered by `paths:` filters (`app.yml` covers go, govulncheck against `scripts/govulncheck-allowlist.txt`, model-catalog, git-hooks and licenses; `dataset.yml` the dataset tests; miniprogram, markdown and start-all run only locally), plus `guards.yml` (English-only, em dash, rebrand, `scripts/version.py check` with `scripts/test_version.py`, `shellcheck -S warning` over every tracked shell script, and `scripts/check-workflows.sh`, which requires SHA-pinned actions, a top-level `concurrency` and emoji-led names) and the publishing workflows (`docker-image.yml`, `release-lite.yml`, `mcp-server.yml`, `dsh-plugin.yml`, `extension.yml`, `helm.yml`). Docker Images also runs every Monday: it checks out the newest release tag, rebuilds every image with `--pull` and no layer cache so base-image package updates land (`apt-get upgrade` in the Debian images, `apk upgrade` in the nginx one), and re-pushes it under the tag, the bare version and `latest`. `scripts/validate.sh` runs the same checks locally. It maps each changed path to an area with the same `paths:` filters and runs that area's commands:
+CI lives in `.github/workflows/`: check workflows for the areas below, each triggered by `paths:` filters (`app.yml` covers go, govulncheck against `scripts/govulncheck-allowlist.txt`, model-catalog, git-hooks and licenses; `dataset.yml` the dataset tests; miniprogram, markdown and start-all run only locally), plus `guards.yml` (English-only, em dash, doc claims, rebrand, `scripts/version.py check` with `scripts/test_version.py` and `scripts/test_release_preflight.py`, `shellcheck -S warning` over every tracked shell script, and `scripts/check-workflows.sh`, which requires SHA-pinned actions, a top-level `concurrency` and emoji-led names) and the publishing workflows (`docker-image.yml`, `release-lite.yml`, `mcp-server.yml`, `dsh-plugin.yml`, `extension.yml`, `helm.yml`, `website-docs.yml`). Docker Images also runs every Monday: it checks out the newest release tag, rebuilds every image with `--pull` and no layer cache so base-image package updates land (`apt-get upgrade` in the Debian images, `apk upgrade` in the nginx one), and re-pushes it under the tag, the bare version and `latest`. `scripts/validate.sh` runs the same checks locally. It maps each changed path to an area with the same `paths:` filters (the `has` lines in the script) and runs that area's commands:
 
 ```bash
 scripts/validate.sh                 # working tree and untracked files against HEAD
@@ -314,30 +293,30 @@ scripts/validate.sh --list          # print the areas that would run
 scripts/validate.sh --area helm     # run only the named area (repeatable), whatever changed
 ```
 
-| Area | Runs when these change | Checks |
-| --- | --- | --- |
-| go | root-module `*.go`, `go.mod`, `go.sum`, `Makefile`, `config/`, `migrations/`, `skills/preloaded/`, `testdata/`, embedded data under `internal/`, `.golangci.yml`, `frontend/src/i18n/locales/en-US.ts`, `scripts/check-govulncheck.sh`, `scripts/test-check-govulncheck.sh`, `scripts/govulncheck-allowlist.txt` | gofmt, `go mod tidy -diff`, golangci-lint (new issues only), `go vet` and `go test` over every app package, `go test -tags desktop ./internal/container`, `go build ./cmd/server`, `scripts/test-check-govulncheck.sh` (needs jq) and `scripts/check-govulncheck.sh` (needs govulncheck and jq; symbol-level findings against `scripts/govulncheck-allowlist.txt`) |
-| cli | `cli/**`, `.golangci.yml` | `go mod tidy -diff`, build, a `CGO_ENABLED=0` cross-compile of the six release targets (darwin, linux and windows on amd64 and arm64), vet, `go test -race`, golangci-lint, `check-skill-wire-vocab.sh`, `check-secret-tokens.sh`; the acceptance e2e suite only with `AIKB_E2E_HOST` and `AIKB_E2E_TOKEN` set |
-| client | `client/**`, `.golangci.yml` | `go mod tidy -diff`, vet, test, golangci-lint |
-| frontend | `frontend/**`, `scripts/build_frontend_dist.sh`, `scripts/test_embed_nginx.py` | `scripts/verify_frontend_pr.sh` (`npm ci` when stale, test, type-check, build), then the UI image build and `scripts/test_embed_nginx.py` when Docker is running |
-| docreader | `docreader/**`, `go.mod`, `go.sum`, `testdata/`, the docreader Dockerfiles | `uv sync --locked`, compileall, Playwright WebKit install, the unittest suite, then the Go client tests against a DocReader server the script starts on port 50051 |
-| model-catalog | `internal/models/catalog/data/**`, `scripts/model-catalog/**` | `generate.py --check`, `go test ./internal/models/...` |
-| git-hooks | `scripts/git-hooks/**`, `scripts/test-git-hooks.sh`, `scripts/check-english-only.sh`, `scripts/check-emdash.sh`, `scripts/emdash-allowlist.txt`, `.claude/hooks/post-edit.sh` | `scripts/test-git-hooks.sh` |
-| start-all | `scripts/start_all.sh`, `scripts/test-start-all.sh` | `scripts/test-start-all.sh` |
-| shell | any `*.sh`, the hooks in `scripts/git-hooks/` | `shellcheck -S warning` on the changed scripts |
-| tap | `scripts/update_tap.py`, `scripts/test_update_tap.py`, `.github/workflows/release-lite.yml` | `python3 -I scripts/test_update_tap.py`: the updater that writes the tap formulas and the Scoop manifest on each release |
-| licenses | `licenses/**`, license scripts, `LICENSE`, `THIRD_PARTY_NOTICES.md` | `check-license-bundle.sh`, `test-license-bundle.sh` |
-| anydoc | `third_party/anydoc-go/**`, `scripts/build-anydoc-lib.sh`, `internal/infrastructure/docparser/**` | builds the Rust archive, `cargo audit`, vet, test and build with `-tags anydoc` |
-| helm | `helm/**` | `helm lint`, `helm/tests`, image tag rendering |
-| mcp-server | `mcp-server/**` | unittest and pytest suites, wheel build containing `upload_paths.py` |
-| extension | `extension/**` | `npm --prefix extension` test, type-check, build (with the manifest check) and zip |
-| dsh-plugin | `packages/dsh-ai-kb/**` | typecheck, build, unit and contract tests (Node and Go), tarball file list, end-to-end run inside the pinned dsh release |
-| dataset | `dataset/**` | the 12 offline `dataset/tests` cases through `uv run --project dataset --locked` (pandas, pyarrow and openai from `dataset/uv.lock`) |
-| miniprogram | `miniprogram/**`, `tests/miniprogram/**` | `npm --prefix miniprogram test` |
-| website-docs | `website-docs/**` | link and anchor checks, Mermaid check, `build:docs` |
-| markdown | any `*.md`, `.markdownlint-cli2.jsonc` | markdownlint-cli2 over the whole tree, with the root `.markdownlint-cli2.jsonc` |
+| Area | Checks |
+| --- | --- |
+| go | gofmt, `go mod tidy -diff`, golangci-lint (new issues only), `go vet` and `go test` over every app package, `go test -tags desktop ./internal/container`, `go build ./cmd/server`, `scripts/test-check-govulncheck.sh` (needs jq) and `scripts/check-govulncheck.sh` (needs govulncheck and jq; symbol-level findings against `scripts/govulncheck-allowlist.txt`) |
+| cli | `go mod tidy -diff`, build, a `CGO_ENABLED=0` cross-compile of the six release targets (darwin, linux and windows on amd64 and arm64), vet, `go test -race`, golangci-lint, `check-skill-wire-vocab.sh`, `check-secret-tokens.sh`; the acceptance e2e suite only with `AIKB_E2E_HOST` and `AIKB_E2E_TOKEN` set |
+| client | `go mod tidy -diff`, vet, test, golangci-lint |
+| frontend | `scripts/verify_frontend_pr.sh` (`npm ci` when stale, test, type-check, build), then the UI image build and `scripts/test_embed_nginx.py` when Docker is running |
+| docreader | `uv sync --locked`, compileall, Playwright WebKit install, the unittest suite, then the Go client tests against a DocReader server the script starts on port 50051 |
+| model-catalog | `generate.py --check`, `go test ./internal/models/...` |
+| git-hooks | `scripts/test-git-hooks.sh` |
+| start-all | `scripts/test-start-all.sh` |
+| shell | `shellcheck -S warning` on the changed scripts |
+| tap | `python3 -I scripts/test_update_tap.py`: the updater that writes the tap formulas and the Scoop manifest on each release |
+| licenses | `check-license-bundle.sh`, `test-license-bundle.sh` |
+| anydoc | builds the Rust archive, `cargo audit`, vet, test and build with `-tags anydoc` |
+| helm | `helm lint`, `helm/tests`, image tag rendering |
+| mcp-server | unittest and pytest suites, wheel build containing `upload_paths.py` |
+| extension | `npm --prefix extension` test, type-check, build (with the manifest check) and zip |
+| dsh-plugin | typecheck, build, unit and contract tests (Node and Go), tarball file list, end-to-end run inside the pinned dsh release |
+| dataset | the 12 offline `dataset/tests` cases through `uv run --project dataset --locked` (pandas, pyarrow and openai from `dataset/uv.lock`) |
+| miniprogram | `npm --prefix miniprogram test` |
+| website-docs | link and anchor checks, Mermaid check, `build:docs` |
+| markdown | markdownlint-cli2 over the whole tree, with the root `.markdownlint-cli2.jsonc` |
 
-Every run ends with the English-only gate on the lines added since the base and the em dash gate (`scripts/check-emdash.sh`) on every tracked file outside `scripts/emdash-allowlist.txt` (changelogs, release notes, `third_party/` and the generated Swagger files), then the version area: `scripts/version.py check` always, and `scripts/test_version.py` when `scripts/version.py`, its test or the `Makefile` changed (skipped and listed when `uv`, `ssh-keygen` or `make` is missing). Every touched area runs even after one fails, and the summary lists each area as passed, failed or skipped, with every check that did not run and why (a missing tool such as `cargo` or `helm`, or a stopped Docker daemon). Image pushes, release builds and package publishing are not run locally.
+Every run ends with the English-only gate on the lines added since the base and the em dash gate (`scripts/check-emdash.sh`) on every tracked file outside `scripts/emdash-allowlist.txt` (changelogs, release notes, `third_party/` and the generated Swagger files), then the doc claims gate: `scripts/check_doc_claims.py` fails when a tracked Markdown file names a repo path, a make target or a variable that does not exist. Correct the doc, or add a name that is absent on purpose (a placeholder, a removed file) to `scripts/doc-claims-allowlist.txt`. Its tests run when the script or its test changed. Last comes the version area: `scripts/version.py check` always, and `scripts/test_version.py` when `scripts/version.py`, its test or the `Makefile` changed (skipped and listed when `uv`, `ssh-keygen` or `make` is missing), and `scripts/test_release_preflight.py` when the preflight or its test changed. Every touched area runs even after one fails, and the summary lists each area as passed, failed or skipped, with every check that did not run and why (a missing tool such as `cargo` or `helm`, or a stopped Docker daemon). Image pushes, release builds and package publishing are not run locally.
 
 Generated outputs are committed and regenerated, never edited by hand: the Swagger files `docs/docs.go`, `docs/swagger.json` and `docs/swagger.yaml` come from `make docs` (`docs/swagger_contract_test.go` checks them), and the model catalog output under `internal/models/catalog/` comes from `make model-catalog-generate`.
 

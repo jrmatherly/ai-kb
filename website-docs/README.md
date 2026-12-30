@@ -2,7 +2,7 @@
 
 `website-docs/` holds the product website, the documentation, the shared styles and every build and deploy script. It can be copied out and built on its own; nothing outside this directory is needed. The website and the documentation share one domain, one build and one deployable artifact.
 
-Product, deployment, API and development documentation is maintained here. The site is published in English only. Useful content from the old `docs/` directory has been merged by topic, and outdated or duplicate text has been deleted. The [migration record](MIGRATION.md) lists what moved where and which engineering resources remain in `docs/`. It is for maintainers and is not published on the site.
+Product, deployment, API and development documentation is maintained here. The site is published in English only.
 
 - `/`: the product homepage.
 - `/docs/`: redirects straight to the quick start.
@@ -35,7 +35,7 @@ Extract each release into a new, empty directory so that files from an older sit
 
 ```bash
 sudo mkdir -p /srv/www/aikb/releases/20261013-1
-sudo tar -xzf ai-kb-site-v2026.10.13.tar.gz -C /srv/www/aikb/releases/20261013-1
+sudo tar -xzf ai-kb-site-v<version>.tar.gz -C /srv/www/aikb/releases/20261013-1
 ```
 
 After extraction the directory contains `index.html`, `404.html` and `docs/` directly, with no extra `static-site/` level.
@@ -80,8 +80,8 @@ The image builds from a clean checkout. The host needs no Node.js and no pre-gen
 CI publishes the image as `ghcr.io/jrmatherly/ai-kb-website` (the Website Docs workflow): `main` on every push to main that changes `website-docs/`, the release tag and bare version on a `v*` tag, and `latest` from the weekly rebuild of the newest release. To build it yourself, from the repository root:
 
 ```bash
-docker build -t ai-kb-site:2026.10.13 website-docs
-docker run -d --name ai-kb-site --restart unless-stopped -p 8080:8080 ai-kb-site:2026.10.13
+docker build -t ai-kb-site:<version> website-docs
+docker run -d --name ai-kb-site --restart unless-stopped -p 8080:8080 ai-kb-site:<version>
 ```
 
 Open `http://<server-address>:8080/`. For a domain with HTTPS, have the existing reverse proxy forward to that port. The image already contains the homepage, the documentation and the Nginx routing configuration.
@@ -89,14 +89,14 @@ Open `http://<server-address>:8080/`. For a domain with HTTPS, have the existing
 Nginx in the container runs as the unprivileged `nginx` user (uid 101) and listens on port 8080 by default. It writes only to `/tmp`, so the container can run with a read-only root filesystem (`--read-only --tmpfs /tmp`). The image's `/docker-entrypoint.sh` writes the port from the `WEBSITE_NGINX_PORT` environment variable into the Nginx configuration under `/tmp` at startup, so you can change it without rebuilding. Set it when you use `--network host` or when the platform requires the container to listen on a given port:
 
 ```bash
-docker run -d --name ai-kb-site --restart unless-stopped -e WEBSITE_NGINX_PORT=9000 -p 9000:9000 ai-kb-site:2026.10.13
+docker run -d --name ai-kb-site --restart unless-stopped -e WEBSITE_NGINX_PORT=9000 -p 9000:9000 ai-kb-site:<version>
 ```
 
 A platform that replaces the entrypoint with its own startup command skips that substitution. In that case bake the port in at build time with `--build-arg WEBSITE_NGINX_PORT=9000`.
 
 To change only the port exposed on the host, change the host side of `-p`, for example `-p 9000:8080`.
 
-You can also copy just the `website-docs/` directory and run `docker build -t ai-kb-site:2026.10.13 .` inside it. The build context must be `website-docs/`. `.dockerignore` excludes host dependencies, old build output and release archives.
+You can also copy just the `website-docs/` directory and run `docker build -t ai-kb-site:<version> .` inside it. The build context must be `website-docs/`. `.dockerignore` excludes host dependencies, old build output and release archives.
 
 The domain root `/` serves the homepage and `/docs/` serves the documentation, so the reverse proxy must cover the whole site and keep the request path.
 
@@ -104,7 +104,7 @@ After building, you can run the following check on a machine with Node.js 24 and
 
 ```bash
 cd website-docs
-npm run test:docker -- ai-kb-site:2026.10.13
+npm run test:docker -- ai-kb-site:<version>
 ```
 
 ## Local development

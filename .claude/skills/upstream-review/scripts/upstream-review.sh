@@ -24,12 +24,12 @@
 #   x   we removed it                        skip unless we want the file back
 #   +   new upstream file                    cherry-pick creates it
 #   bin binary file                          inspect by hand
-# Only --advance writes anything, and only to the watermark file.
+# Only --advance changes tracked files, and only to the watermark file.
 set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 STATE="$REPO_ROOT/.upstream-review/watermark.json"
-ARCHIVED_GIT="$REPO_ROOT/private/OLD-.git"
+ARCHIVED_GIT="$REPO_ROOT/private/archive/OLD-.git"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 [ -f "$STATE" ] || die "missing $STATE"

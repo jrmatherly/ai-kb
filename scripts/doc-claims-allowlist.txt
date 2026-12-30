@@ -1,0 +1,34 @@
+# Names scripts/check_doc_claims.py accepts although nothing in the repo has them, one per line, spelled as the doc does.
+
+# Removed or renamed upstream files that the upstream-review skill records
+client/README_EN.md
+examples/mcp-demo/requirements.txt
+frontend/public/weknora-widget.js
+frontend/src/assets/img/weknora.png
+mcp-server/weknora_mcp_server.py
+packages/dsh-weknora
+scripts/update-homebrew-formula.sh
+website-docs/01-getting-started/06-paradedb-upgrade.md
+website-docs/07-releases
+website-docs/public/screenshots/embed-channel-preview.png
+ENABLE_TOKENIZER_GSE
+
+# Placeholders and sample values in guides
+cmd/foo/bar.go
+docs/spec
+docs/spec/design.md
+docs/spec/design.pdf
+internal/application/repository/retriever/myengine
+internal/datasource/connector/mysource
+internal/datasource/connector/yourtype
+internal/im/myplatform
+
+# Added to release packages by scripts/copy-licenses.sh
+licenses/sources/mysql-v1.10.1.zip
+
+# Built from a config key at run time (viper AutomaticEnv)
+SERVER_PORT
+
+# Belongs to another project: BrowserSkill's test suite, python-docx issue #1105
+BSK_GEOMETRY_CHROME
+../NULL

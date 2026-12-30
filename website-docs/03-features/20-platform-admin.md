@@ -67,7 +67,7 @@ The supported runtime settings can be changed in the console. A value in the dat
 
 | Key | Type | Default | Takes effect |
 | --- | --- | --- | --- |
-| `auth.registration_mode` | `self_serve` / `invite_only` | `self_serve` | At once |
+| `auth.registration_mode` | `self_serve` / `invite_register` / `invite_only` | `self_serve` | At once |
 | `auth.default_tenant_mode` | `create_personal` / `tenantless` | `create_personal` | Only for users who register afterwards |
 | `tenant.self_service_creation_enabled` | bool | `true` | At once |
 | `tenant.max_owned_per_user` | int | `10` (0 = built-in default, negative = no limit) | Read on every workspace creation |

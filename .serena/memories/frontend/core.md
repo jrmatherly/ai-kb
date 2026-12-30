@@ -1,8 +1,6 @@
-# frontend/ (Vue 3 + Vite + TS)
+# frontend/ traps
 
-- Own npm project (`frontend/package.json`, name `knowledage-base`, version tracks root `VERSION`). Run scripts with `npm --prefix frontend <script>`.
-- Scripts: `dev` (vite), `build` (vite build), `build-with-types` (type-check + build in parallel), `type-check` (`vue-tsc --build`), `test` (`tsx --test`, Node `node:test`), `check-i18n`.
-- i18n: `src/i18n/index.ts` registers only `src/i18n/locales/en-US.ts`; `resolveDefaultLocale.ts` has `SUPPORTED_LOCALES = ['en-US']` and `BUILT_IN_DEFAULT = 'en-US'`; env `DEFAULT_LOCALE` / `VITE_DEFAULT_LOCALE` accept only `en-US`. `embed.ts` holds the embed widget's en-US messages.
-- TDesign: `main.ts` loads `tdesign.css` (plus `tdesign-overrides.less`) and installs no TDesign plugin; `embed-main.ts` loads its own `tdesign-vue-next/es/style/index.css`; components register per template through `unplugin-vue-components` + `TDesignResolver` (`vite.config.ts`, `dts: 'src/components.d.ts'`, committed; `scripts/verify_frontend_pr.sh` fails when a build changes it). TDesign is not in `manualChunks`, so each entry carries only its own components. Both `main.ts` and `embed-main.ts` register per template. A render-function or string-name use needs an explicit import.
-- Views under `src/views/<area>/`, components under `src/components/`, embed build (`embed.html`) and nginx confs beside `Dockerfile`. `mcpProxy.test.ts` at the frontend root.
-- CI (`.github/workflows/frontend.yml`): `npm ci`, `npm test`, `npm run type-check`, `npm run build`, then `docker build -f frontend/Dockerfile -t ai-kb-ui:ci frontend/` + `python3 scripts/test_embed_nginx.py ai-kb-ui:ci`; locally `scripts/validate.sh` area `frontend`.
+- npm project `knowledage-base` (upstream's spelling), version tracks root `VERSION`. i18n, TDesign registration and the checks: `.claude/rules/frontend.md`.
+- `SUPPORTED_LOCALES` and `BUILT_IN_DEFAULT` in `src/i18n/resolveDefaultLocale.ts` allow only `en-US`. `src/i18n/embed.ts` holds the embed widget's own messages, so a shared string changes in both places.
+- `main.ts` loads `tdesign.css` plus `tdesign-overrides.less`; `embed-main.ts` loads its own `tdesign-vue-next/es/style/index.css`.
+- The embed build is `embed.html`; the nginx confs sit beside `Dockerfile` and are tested by `scripts/test_embed_nginx.py` against a built image.

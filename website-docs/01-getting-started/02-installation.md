@@ -43,7 +43,7 @@ flowchart TB
 - **Building from source**: the Go toolchain pinned by the `toolchain` line in `go.mod` (`toolchain go1.26.12` at the time of writing; the builder stage in `docker/Dockerfile.app` uses the matching `golang:<version>-bookworm` image, pinned by digest), CGO (needs `libsqlite3-dev`), Node.js + npm (frontend), Python 3.14 + uv (docreader).
 - **Kubernetes**: >= 1.25.0 (`helm/Chart.yaml`).
 
-Since ParadeDB v0.24.0 the prebuilt `pg_search` binaries set no minimum CPU target (paradedb#4920 reverted the earlier `x86-64-v3` and `x86-64-v2` targets), so the `v0.25.11-pg17` image did not require AVX2. Compose now uses `v0.26.1-pg18`; for its CPU targets, the ParadeDB release notes are authoritative. The optional Langfuse profile's ClickHouse `26.8` does need AVX2 on x86-64: its amd64 build targets x86-64-v3 from 26.6 on. This says nothing about every ARM CPU or about the other optional services.
+For the CPU targets of the `paradedb/paradedb:v0.26.1-pg18` image, see the ParadeDB release notes. The optional Langfuse profile's ClickHouse `26.8` needs AVX2 on x86-64.
 
 ## Docker Compose standard deployment (docker-compose.yml)
 
@@ -109,7 +109,7 @@ Enable them on demand with `docker compose --profile <name> up -d`:
 | `qdrant` (also in `full`) | `qdrant` | 6333 (REST) / 6334 (gRPC) | Vector store (`RETRIEVE_DRIVER=qdrant`) |
 | `milvus` | `milvus` | 19530 / 9091 | Vector store (standalone, embedded etcd) |
 | `weaviate` | `weaviate` | 9035 (HTTP) / 50052 (gRPC) | Vector store |
-| `doris` | `doris-fe` + `doris-be` | 8030 (FE HTTP) / 9030 (FE MySQL) / 8040 (BE) | Apache Doris 4.1 retrieval engine (needs >= 3.0, HNSW ANN) |
+| `doris` | `doris-fe` + `doris-be` | 8030 (FE HTTP) / 9030 (FE MySQL) / 8040 (BE) | Apache Doris 4.1+ retrieval engine (HNSW ANN) |
 | `dex` (also in `full`) | `dex` | 5556 | OIDC test IdP (configured in `misc/dex-config.yaml`; a mock connector signs in a fixed user with the group `authors`) |
 | `langfuse` (also in `full`) | `langfuse-db-init`, `langfuse-clickhouse`, `langfuse-minio`, `langfuse-worker`, `langfuse-web` | 3000 (UI) / 9100 and 9101 (dedicated MinIO) | Self-hosted Langfuse observability stack; reuses the AI KB postgres (creates a `langfuse` database) and redis (DB 1) |
 | `odl-hybrid` | `odl-hybrid` | expose 5002 | OpenDataLoader/Docling PDF hybrid parsing backend (local build only, used with `DOCREADER_ODL_HYBRID`) |

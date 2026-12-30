@@ -1,16 +1,7 @@
-# Conventions
+# Conventions not in CLAUDE.md or .claude/rules
 
-- Language: English only, everywhere (comments, strings, prompts, docs, UI). A hit from `scripts/check-english-only.sh` on new code is a defect.
-- Naming: product "AI KB", applied to docs and code 2026-10-12 (contract `scripts/rebrand/map.tsv`, exceptions `scripts/rebrand/unchanged.md`, proof `scripts/rebrand/check-repo.sh`); "WeKnora" only where it names upstream.
-- Versioning: dated CalVer `YYYY.M.D[.MICRO]`, first release 2026.10.13; bump only via `make bump-version` / `make bump-lib`, check with `make check-version`; every version string is a row in `scripts/version.py`. `CHANGELOG.md` keeps upstream's entries below ours.
-- Go layering: `internal/handler/*.go` (Gin handlers, one file per resource, `_test.go` beside it) -> `internal/application/service` -> `internal/application/repository`; DTOs in `internal/handler/dto`; shared types `internal/types`; cross-cutting `internal/{errors,logger,middleware,tracing,utils}`.
-- Go style is enforced by golangci-lint v2: gofmt + gofumpt formatting, 120-col lines, revive. Pre-commit hook rewrites gofmt and lints changed packages; `cli/**` is excluded from the root hook's gofmt pass (own module, own CI).
-- Go errors: client faults are `apperrors` AppErrors (4xx), configured-upstream failures `NewBadGatewayError` (502), everything else a scrubbed 500; connector failures map to `datasource.Err*` sentinels through a typed error's `Is`, never message text; a sync item reason code comes from its emitter's `SyncReasonTexts` table (or `types.SyncReasonCodes`), and `internal/datasource/syncreason/parity_test.go` checks those against `en-US.ts`. Details in `.claude/rules/go-backend.md`.
-- Tests live next to the code (`*_test.go`; many per-feature test files per handler). Frontend tests are `*.test.ts` under `frontend/src` (plus `frontend/mcpProxy.test.ts`) run by `tsx --test`. docreader tests are `docreader/tests/test_*.py` (unittest).
-- Frontend i18n: every user string goes through `t('key')`; `en-US.ts` is the only bundle; a new key goes there with English text, and `localeKeyAudit.test.ts` checks message syntax and the runtime-built key trees; `datasource.syncError.*` keys are checked from Go (`internal/datasource/syncreason`).
-- Generated files are regenerated, not edited: swagger `docs/`, model catalog, proto stubs.
-- Dotfiles: root `.gitignore` ignores `.*` and re-includes a short list (`.gitignore`, `.gitkeep`, `.env.example`, `.markdownlint-cli2.jsonc`, `.shellcheckrc`, `.npmrc`, `docreader/.python-version`, `.github/`, `.claude/`, `.upstream-review/`, `.serena/`); any other tracked dotfile needs `git add -f` or a `!` line (nine are force-added, e.g. `.golangci.yml`, `.air.toml`, `helm/.helmignore`; `website-docs/.gitignore` re-includes its own `.vitepress/`, `.nvmrc`, `.dockerignore`).
-- Commit subjects: conventional commits with scope, `type(scope): imperative subject` (`fix(agent)`, `feat(gallery)`, `fix(datasource/gitlab)`, `docs`, `style`, `refactor`, `test`); upstream appends `(#PR)`. Upstream issue/PR numbers quoted here are written `Tencent/WeKnora#NNNN`.
-- Prose: no em dashes; terse; comments only for a non-obvious why.
-- Git: `git mv` for renames; commit on request; push to `origin` when asked or when the task needs it; never force-push `main`.
-- Rulesets (2026-10-17): `main` and `extension-v*` tags require verified signatures, no bypass. CI never `git push`es; it commits through the GitHub contents API as the Actions app (signed). `gh` needs `gh repo set-default jrmatherly/ai-kb` once per clone because two remotes exist. `scripts/rebrand/keep.tsv` shields `weknora/<branch>` git refs, which are ours.
+- DTOs live in `internal/handler/dto`; cross-cutting code in `internal/{errors,logger,middleware,tracing,utils}`.
+- `cli/**` is excluded from the root hook's gofmt pass (own module, own CI).
+- Go tests sit next to the code, several per-feature files per handler. Frontend tests are `*.test.ts` and `*.test.mjs` under `frontend/src` (plus `frontend/mcpProxy.test.ts`), run by `tsx --test`. docreader tests are `docreader/tests/test_*.py` (unittest).
+- Dotfiles: root `.gitignore` ignores `.*` and re-includes a short list; any other tracked dotfile needs `git add -f` or a `!` line.
+- `scripts/rebrand/keep.tsv` shields `weknora/<branch>` git refs, which are ours.

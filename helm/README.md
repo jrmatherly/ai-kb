@@ -16,7 +16,7 @@ AI KB is an intelligent knowledge base platform that combines:
 ## Prerequisites
 
 - Kubernetes 1.25+
-- Helm 3.10+
+- Helm 3.14+
 - PV provisioner support in the underlying infrastructure
 - An Ingress controller for external access (see [Ingress annotations](#ingress-annotations))
 
@@ -357,7 +357,7 @@ pre-existing Service name does not automatically transfer its ownership to Helm.
 | `app.image.repository` | Image repository | `ghcr.io/jrmatherly/ai-kb-app` |
 | `app.image.tag` | Image tag | `""` (uses appVersion) |
 | `app.resources` | Resource limits | See values.yaml |
-| `app.env` | Environment variables | See values.yaml |
+| `app.env` | Values for the variables the chart always sets; other keys are ignored, use `app.extraEnv` | See values.yaml |
 | `app.docsUrl` | Docs base URL the UI links to (`AIKB_DOCS_URL`). Empty: `https://<ingress.host>/docs/` (`http://` without TLS) when `website.enabled` and `ingress.enabled`, otherwise unset (the app default) | `""` |
 | `app.extraEnv` | Additional env vars | `[]` |
 | `app.extraEnvFrom` | Additional `envFrom` sources (ConfigMaps or Secrets loaded whole) | `[]` |
@@ -380,7 +380,7 @@ pre-existing Service name does not automatically transfer its ownership to Helm.
 
 ### Website
 
-The documentation image. The Ingress forwards `/docs` to it and everything else to the
+The documentation image. The Ingress forwards `/docs` to it, `/api` to the app and everything else to the
 frontend, so the docs share the application's host (`https://<ingress.host>/docs/`).
 
 | Parameter | Description | Default |
@@ -462,9 +462,9 @@ the existing Secret. If that Secret is ever deleted or recreated, a new key is
 generated and data encrypted with the old one cannot be decrypted.
 
 An `existingSecret` must contain `DB_USER`, `DB_PASSWORD`, `DB_NAME`,
-`REDIS_USERNAME`, `REDIS_PASSWORD`, `JWT_SECRET` and `SYSTEM_AES_KEY`, plus
+`REDIS_PASSWORD`, `JWT_SECRET` and `SYSTEM_AES_KEY`, plus
 `NEO4J_USERNAME` and `NEO4J_PASSWORD` when `neo4j.enabled` is true or
-`externalNeo4j.uri` is set. `SYSTEM_SIGNING_KEY` and `GRPC_AUTH_TOKEN` are optional
+`externalNeo4j.uri` is set. `REDIS_USERNAME`, `SYSTEM_SIGNING_KEY` and `GRPC_AUTH_TOKEN` are optional
 and read when present; `GRPC_AUTH_TOKEN` reaches both the app and docreader.
 
 The App Pod carries a `checksum/secret` annotation hashed from the `secrets` and Neo4j
@@ -472,7 +472,7 @@ credential values (bundled and external), so changing one restarts the App on up
 `existingSecret`'s contents, so restarting the App after rotating it is up to you.
 DocReader carries a `checksum/grpc-auth-token` annotation, so changing `secrets.grpcAuthToken`
 restarts it with the App; with an `existingSecret`, restart it yourself
-(`kubectl rollout restart deployment/<release>-ai-kb-docreader`).
+(`kubectl rollout restart deployment -n ai-kb -l app.kubernetes.io/component=docreader`).
 
 ### Data Files
 
@@ -496,9 +496,8 @@ For a Neo4j run outside the chart, set `externalNeo4j.uri` instead (see
 | `neo4j.password` | Neo4j password, bundled or external (`NEO4J_PASSWORD`) | `""` (required when enabled or `externalNeo4j.uri` is set) |
 | `neo4j.persistence.size` | PVC size | `10Gi` |
 
-The chart has no MinIO or Qdrant components. Run them separately and configure
-the app through `app.env` / `app.extraEnv` (`STORAGE_TYPE`, `RETRIEVE_DRIVER` and
-the provider's variables).
+The chart has no MinIO or Qdrant components. Run them separately, set `STORAGE_TYPE` and
+`RETRIEVE_DRIVER` in `app.env` and the provider's variables in `app.extraEnv`.
 
 Deployment gates that are not chart values also ride `app.extraEnv`, for example
 `AIKB_WEKNORACLOUD_ENABLED` (default off; set `true` only with WeKnoraCloud
@@ -584,10 +583,10 @@ Override any of this through
 ```bash
 helm upgrade ai-kb ./helm \
   --namespace ai-kb \
-  --reuse-values
+  --reset-then-reuse-values
 ```
 
-The chart's PostgreSQL moved from `v0.18.9-pg17` to `v0.26.1-pg18`, a PostgreSQL major version. PostgreSQL 18 does not start on a PostgreSQL 17 data directory, so `pg_dumpall` from the old pod first and restore into the new one on an empty PVC. `--reuse-values` keeps a previously set `postgresql.image.tag`; pass `--set postgresql.image.tag=v0.26.1-pg18` or drop the override to pick up the new default.
+The chart's PostgreSQL moved from `v0.18.9-pg17` to `v0.26.1-pg18`, a PostgreSQL major version. PostgreSQL 18 does not start on a PostgreSQL 17 data directory, so `pg_dumpall` from the old pod first and restore into the new one on an empty PVC. A `postgresql.image.tag` you set yourself is kept; drop it to pick up the new default.
 
 Chart 0.4.0: `postgresql.enabled=false` now requires `externalDatabase.host` and
 `redis.enabled=false` requires `externalRedis.addr` (the App used to connect to the
@@ -639,15 +638,6 @@ kubectl logs -n ai-kb -l app.kubernetes.io/component=frontend -f
 
 - Verify secrets are correct
 - Check PostgreSQL logs: `kubectl logs -n ai-kb -l app.kubernetes.io/component=database`
-
-## References
-
-This Helm chart follows best practices from:
-
-- [Helm Best Practices](https://helm.sh/docs/chart_best_practices/)
-- [ArgoCD Helm Chart](https://github.com/argoproj/argo-helm)
-- [Prometheus Helm Charts](https://github.com/prometheus-community/helm-charts)
-- [cert-manager Helm Chart](https://github.com/cert-manager/cert-manager)
 
 ## License
 

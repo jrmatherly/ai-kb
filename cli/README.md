@@ -235,14 +235,14 @@ confirmation and dry-run protocols) lives in **[AGENTS.md](AGENTS.md)**.
 
 ### Streams
 
-- **stdout** is the data channel: bare JSON with `--format json`, or
+- **stdout** is the data channel: the JSON envelope with `--format json`, or
   human-formatted output. Never carries error text.
 - **stderr** is logs, progress, warnings, and errors. A non-empty
   stderr does **not** mean failure - read the exit code.
 
 ### JSON output
 
-Every command supports `--format json`, wrapping the resource in the
+Commands support `--format json`, wrapping the resource in the
 symmetric envelope `{ok, data, meta?, profile?}` (batch commands add `status`) - `data` is an array for `list` /
 `search`, a single object for `view` and write outcomes. `--jq` runs
 against the whole envelope, so reach into list items with `.data[]`:
@@ -264,7 +264,10 @@ or `defaults.format` is `text`; `--format text --jq` is an error.
 
 ### Errors
 
-On failure, stdout stays empty and the typed error goes to stderr in
+When an item fails in a batch (`doc upload --recursive`, or `doc delete`,
+`chunk delete` and `session delete` with several IDs) or in `doc wait`, the
+results go to stdout and the exit code is non-zero; stderr has no error. On
+any other failure, stdout stays empty and the typed error goes to stderr in
 this format:
 
 ```text
@@ -359,7 +362,7 @@ operations that intentionally go through `aikb api`:
 
 ## Dry-run preview
 
-Add `--dry-run` to any mutation command (every one except `auth login`) to preview the would-be action without executing it. Useful for verifying flag/arg parsing before committing to a destructive operation, or for agent-side action planning.
+Add `--dry-run` to any mutation command (every one except `auth login`, `chat` and `session ask`) to preview the would-be action without executing it. Useful for verifying flag/arg parsing before committing to a destructive operation, or for agent-side action planning.
 
 ```bash
 # Preview a kb create without actually creating
@@ -388,7 +391,7 @@ aikb kb delete my-kb --dry-run   # exit 0, no prompt
 aikb kb delete my-kb             # exit 10 without -y in JSON / non-TTY mode
 ```
 
-For the `api` command, dry-run requires explicit write method (POST/PUT/PATCH/DELETE); GET returns FlagError:
+For the `api` command, dry-run needs a write: `-X POST/PUT/PATCH/DELETE`, or a body, which implies POST. GET returns FlagError:
 
 ```bash
 echo '{"name":"foo"}' | aikb api -X POST /api/v1/knowledge-bases --input - --dry-run   # OK
@@ -412,7 +415,8 @@ aikb session ask "..." --agent ag_xxxx --format ndjson | tee /tmp/stream.ndjson
 # Resume the same stream:
 aikb session resume sess_abc --message msg_xyz
 # Server REPLAYS all stored events from the start, then tails new ones.
-# Agent must dedupe (by message_id or event hash) to avoid double-processing.
+# Discard what you collected from the dropped stream and rebuild it from the replay.
+# Do not repeat side effects you already performed.
 ```
 
 ### Tool-approval unlock chain
@@ -430,9 +434,7 @@ aikb session resume sess_abc --message msg_xyz
 
 Pass `--modified-args '{"key":"value"}'` to replace tool arguments on approve (must be a non-empty JSON object). Never auto-pass `-y` - the approval is the exit-10 human-in-the-loop gate.
 
-Server-side buffer TTL: 1 hour for redis mode; process lifetime for memory mode (default). After that, `session resume` fails with `resource.not_found` (exit 4): the message cannot be replayed, so re-run the original query.
-
-See `cli/AGENTS.md` "Stream recovery" section for the full agent contract.
+Server-side buffer TTL: 1 hour for redis mode; process lifetime for memory mode (when `STREAM_MANAGER_TYPE` is unset). After that, `session resume` fails with `resource.not_found` (exit 4): the message cannot be replayed, so re-run the original query.
 
 ---
 

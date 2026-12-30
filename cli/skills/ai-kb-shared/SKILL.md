@@ -179,8 +179,8 @@ generating. To stop it, run
 `aikb session stop <session-id> --message <assistant-message-id>`. To re-attach
 after a dropped connection, run
 `aikb session resume <session-id> --message <assistant-message-id>`, which
-replays the stored events from the first one, so dedupe anything you already
-consumed. `chat` returns the id as `data.assistant_message_id`; for
+replays the stored events from the first one in merged frames, so discard what you
+collected and rebuild it from the replay; do not repeat side effects. `chat` returns the id as `data.assistant_message_id`; for
 `session ask`, take the latest assistant message from
 `aikb message list --session <id>`.
 

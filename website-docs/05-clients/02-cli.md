@@ -111,7 +111,7 @@ sudo mv aikb /usr/local/bin/   # or any directory on $PATH
 
 ### Use cli/Makefile
 
-`cli/Makefile` has build targets that inject version metadata (`internal/build.Version/Commit/Date` through `-ldflags`):
+`cli/Makefile` has build targets that inject version metadata (`Version`, `Commit` and `Date` in `cli/internal/build`, through `-ldflags`):
 
 | target | Effect |
 | --- | --- |
@@ -537,7 +537,7 @@ When you change the CLI's output or error codes, these tests tell you whether yo
 
 ### contract/ - wire contract tests
 
-- **`wire_test.go`** drives the full cobra command tree in process, captures stdout and stderr for each scenario and compares stdout byte for byte with the JSON golden files in `testdata/wire/`. The scenarios are `version`, `auth_status` (success and an `auth.unauthenticated` failure), `doctor` (offline success and a network error), `kb_list` (success / empty list / `auth.forbidden`), `kb_view` (success / `resource.not_found`), `profile_use` and `search` (success / invalid input / not found). The golden files pin the full envelope shape (such as `{"ok":true,"data":[...],"meta":{"count":0,"total_count":0}}`), so any drift in the wire contract shows up at once. Failure cases assert that stderr contains the expected typed error code.
+- **`wire_test.go`** drives the full cobra command tree in process, captures stdout and stderr for each scenario and compares stdout byte for byte with the JSON golden files in `cli/acceptance/testdata/wire/`. The scenarios are `version`, `auth_status` (success and an `auth.unauthenticated` failure), `doctor` (offline success and a network error), `kb_list` (success / empty list / `auth.forbidden`), `kb_view` (success / `resource.not_found`), `profile_use` and `search` (success / invalid input / not found). The golden files pin the full envelope shape (such as `{"ok":true,"data":[...],"meta":{"count":0,"total_count":0}}`), so any drift in the wire contract shows up at once. Failure cases assert that stderr contains the expected typed error code.
 - **`errorcodes_test.go`** scans every literal `cmdutil.NewError(CodeXxx, ...)` / `Wrapf(CodeXxx, ...)` reference in `cli/cmd/` with go/ast and checks that each error code is registered in `cmdutil.AllCodes()`, so the documented list of error codes cannot drift from the code.
 
 ### e2e/ - end-to-end tests against a real server

@@ -12,7 +12,10 @@ JSON field you write becomes part of an agent's decision-making input.**
 
 ### Stdout (success path)
 
-All `--format json` (default) commands emit a symmetric envelope. Optional
+Commands emit a symmetric envelope under `--format json`, the default. `auth token`
+prints the raw token by default and needs an explicit `--format json`;
+`doc download --output -` writes the raw bytes and never an envelope;
+`session resume` and `mcp serve` never emit it. Optional
 fields are `omitempty`, so they only appear when populated:
 
 ```json
@@ -137,56 +140,10 @@ Make errors structured, actionable, and specific.
 > subcommand (`aikb version --format json`) or `AIKB_AGENT_HELP=1
 > aikb <cmd> --help` (or `aikb schema <cmd>`).
 
-## Design decisions worth flagging
-
-Five design decisions readers may want context on: where AI KB picks an
-opinionated default, what the trade-off is, and what mainstream practice it
-is or isn't aligned with.
-
-### 1. Channel split: success → stdout, error → stderr
-
-| | |
-| --- | --- |
-| **AI KB** | success envelope → stdout; error envelope → stderr |
-| **Rationale** | `aikb ... --format json \| jq '.data[]'` must not mix error objects into the data stream. Channel split lets pipeline consumers suppress errors with `2>/dev/null` and still get clean JSON on stdout. |
-
-### 2. `aikb api DELETE` triggers exit-10 confirmation
-
-| | |
-| --- | --- |
-| **AI KB** | DELETE triggers exit-10 (`input.confirmation_required`); PUT and PATCH get the exit-10 write gate (`api.put` / `api.patch`); user bypasses with `-y/--yes` |
-| **Rationale** | DELETE is irreversible. Most raw-API CLI commands rely on restricted credentials for safety, but self-hosted deployments may not have restricted-credential infrastructure available. Defensive default because agents are common consumers. |
-
-### 3. `retry_argv` distinct from `hint`
-
-| | |
-| --- | --- |
-| **AI KB** | two separate fields: `retry_argv` (suggested next argv as a string array, directly executable for non-destructive errors; informational only on exit-10) + `hint` (prose) |
-| **Rationale** | Agents don't regex-extract argv from prose - known fragility. Trade-off: one extra envelope field. On exit-10, the user must approve the destructive write; agents surface `retry_argv` for human review, not auto-execution. |
-
-### 4. NDJSON event stream has no envelope wrapping
-
-| | |
-| --- | --- |
-| **AI KB** | under `--format ndjson`, streaming commands (`chat`, `session ask`, `session resume`) emit one bare JSON object per line; no envelope |
-| **Rationale** | This matches established practice across NDJSON-emitting CLIs and webhook protocols. A streaming envelope requires unwrap before dispatch - net burden with no benefit. |
-
-### 5. No `schema_version` field in payload
-
-| | |
-| --- | --- |
-| **Mainstream** | some APIs (Anthropic / OpenAI) embed a `version` field in payload |
-| **AI KB** | version identity via the binary's version (the product CalVer tag) + CHANGELOG `### Breaking` + skill `tested_against` + CI parity tests |
-| **Rationale** | Mainstream CLIs don't embed version in payload. Agents have complete version awareness via `aikb --version` and skill version binding. |
-
 ## Versioning and breaking changes
 
-The CLI has no version of its own. It ships under the product's dated CalVer
-release tag (`vYYYY.M.D[.MICRO]`): `make build` stamps `git describe --tags`
-into the binary, and a plain `go build` reports `dev`. `scripts/version.py`
-has no CLI row.
-
-`CHANGELOG.md` `### Breaking` sections are authoritative.
+`CHANGELOG.md` `### Breaking` sections are authoritative. The payload carries no
+`schema_version`: the binary version is the contract version.
 
 For agents: pin the release tag in your skill's `tested_against` field; bump
 `tested_against` only after manually validating against the new CLI.
@@ -212,13 +169,13 @@ Key packages:
 
 - `cmd/<name>/` - cobra command implementations, one subdir per top-level command
 - `internal/cmdutil/` - `Factory`, `FormatOptions`, typed `Error`, exit-code mapping, destructive-write confirm, KB id-or-name resolve
-- `internal/format/` - bare JSON emitter (`WriteJSON` / `WriteJSONFiltered`)
+- `internal/format/` - JSON, NDJSON and jq writers
 - `internal/iostreams/` - global IO singleton + TTY detection + `SetForTest` swap
 - `internal/secrets/` - `Store` interface; `KeyringStore` primary, `FileStore` 0600 fallback, `MemStore` for tests
 - `internal/prompt/` - `TTYPrompter` (password no-echo) + `AgentPrompter` (non-TTY no-prompt sentinel)
 - `internal/sse/` - `Accumulator` for chat / session ask SSE streams
-- `internal/mcp/` - curated 10-tool stdio MCP server (wired by `cmd/mcp/serve.go`); see [MCP tool surface](#mcp-tool-surface) for the curation rationale and inventory
-- `client/` (parent module) - generated SDK
+- `internal/mcp/` - curated 10-tool stdio MCP server (wired by `cmd/mcp/serve.go`)
+- `client/` (sibling module at the repo root) - the Go SDK
 
 ## Command Structure
 
@@ -254,7 +211,7 @@ Use a Go raw string with `aikb` as the example prefix. Keep one-line `Short` ≤
 ```go
 Example: `  aikb kb view <id>
   aikb kb view kb_abc --format json
-  aikb kb view kb_abc --format json --jq '{id, name}'`,
+  aikb kb view kb_abc --format json --jq '.data | {id, name}'`,
 ```
 
 ### JSON Output
@@ -271,7 +228,7 @@ if fopts.WantsJSON() {
 }
 ```
 
-`Emit` is the single source for the bare-JSON contract - it honors `--format json|ndjson` and `--jq <expr>` filtering. Never call `format.WriteJSON*` directly from a command. See `cmd/kb/list.go`.
+`Emit` is the single source for the JSON envelope - it honors `--format json|ndjson` and `--jq <expr>` filtering. Never call `format.WriteJSON*` directly from a command. See `cmd/kb/list.go`.
 
 ### Destructive Writes
 
@@ -310,30 +267,11 @@ Use `testutil.ConfirmPrompter{Answer: bool, Err: error}` from `internal/testutil
 
 ### Assertions
 
-Use `testify`. Prefer `require` (not `assert`) for error checks so the test halts immediately, and `assert` for value comparisons:
-
-```go
-require.NoError(t, err)
-require.ErrorAs(t, err, &typed)
-assert.Equal(t, "expected", actual)
-```
+Use `testify`: `require` for error checks, `assert` for value comparisons.
 
 ### Acceptance: Wire-Shape Goldens
 
 `acceptance/contract/wire_test.go` drives the in-process cobra tree against `httptest.Server` fixtures and compares stdout to `acceptance/testdata/wire/<case>.json`. Error-path cases also assert stderr contains the typed code substring (e.g. `auth.unauthenticated`). Update goldens with `go test ./acceptance/contract/ -args -update`.
-
-### Table-Driven Tests
-
-Use for flag validation, error classification, parser edge cases. See `internal/cmdutil/exit_test.go` and `cmd/kb/list_test.go`.
-
-```go
-tests := []struct{ name string; ...}{
-    {name: "descriptive case", ...},
-}
-for _, tt := range tests {
-    t.Run(tt.name, func(t *testing.T) { /* arrange, act, assert */ })
-}
-```
 
 ## Code Style
 
@@ -354,7 +292,7 @@ Typed error helpers in `internal/cmdutil/errors.go`:
 - `cmdutil.SilentError` - exit 1 without printing (when output already emitted)
 - `cmd.MarkFlagsMutuallyExclusive("a", "b")` - cobra-level mutex
 
-Errors print to STDERR via `cmdutil.PrintError(w, err)` as `code: msg\nhint: ...`. STDOUT stays bare JSON or empty on failure, so `--format json | jq` pipelines never have to filter error shapes.
+Errors go to STDERR via `cmdutil.PrintError(w, err)`: the error envelope by default, prose under `--format text`. STDOUT stays empty on failure, except for `cmdutil.RunBatch` commands and `doc wait`: they write the results to stdout, exit non-zero and write no error to stderr.
 
 User-facing exit-code mapping lives in [README.md "Exit codes"](README.md#exit-codes). When adding a new `ErrorCode` constant, also append to `AllCodes()` so the acceptance contract picks it up.
 
@@ -418,110 +356,33 @@ Text-mode consumers parse the first colon to extract the typed code. The exit co
 
 <!-- ERROR_REFERENCE_END -->
 
-### AI agent decision shortcuts
-
-For common retry patterns, AI agents can hardcode:
-
-- `network.*` → retry with exponential backoff
-- `auth.token_expired` → run `aikb auth refresh`, then retry once
-- `server.rate_limited` → back off (Retry-After if present) then retry
-- `operation.timeout` → raise `--timeout` and retry, or surface to user
-- `input.confirmation_required` → **NEVER** auto-pass `-y` without explicit user authorization
-- `*.invalid_argument` / `*.missing_flag` → surface to user (don't retry)
-
 ## Exit-10 anti-patterns
 
-Exit code 10 (`input.confirmation_required`) marks a destructive write where the
-CLI refused to proceed without explicit user approval. The retry envelope includes
-`retry_argv` showing the exact argv that would proceed. AI agents must NEVER
-auto-retry this exit code - every exit 10 is a user-in-the-loop decision.
-
-**Don't do these:**
-
-1. **Auto-add `-y/--yes` and retry.** The flag exists for the user, not the agent.
-   Surface the exit-10 envelope to the user verbatim and wait for explicit go-ahead.
-
-2. **Execute `retry_argv`.** The argv is *informational* --
-   showing what *would* execute. Running it without user input collapses two steps
-   the user is supposed to see.
-
-3. **Wrap the call in a retry-with-backoff loop.** Exit 10 is not transient. It's
-   a "this needs human approval" signal, not a transient transport error.
-
-4. **Treat exit 10 as a generic error and fall back to a less-destructive verb.**
-   The user asked for the destructive verb. If they want something else they'll
-   say so. Don't substitute.
-
-5. **Auto-add `-y` because the *previous* exit-10 was approved.** Each invocation
-   stands on its own. The user's prior approval doesn't extend to similar calls.
-
-6. **Skip the prompt by switching to `--format json`.** JSON mode still emits
-   `input.confirmation_required` (just in envelope form). It's the same gate.
+Exit code 10 (`input.confirmation_required`) means the CLI wants the user's explicit
+approval. Show the user the envelope and wait. Never add `-y/--yes`, run
+`retry_argv`, retry with backoff or switch to another verb on your own, and never
+carry one approval over to a later call.
 
 ## Stream recovery
 
-The `aikb session resume <session-id> --message <msg-id>` command resumes an SSE event stream for an existing assistant message. Use cases: network-blip recovery, long-running agent invocation polling, completed-stream inspection.
-
-### Server semantics: replay-from-0, not cursor-resume
-
-The server **replays all stored events from the start** of the assistant message, then **tails new events**. This is NOT a cursor-from-disconnect resume. Agents reconnecting mid-stream will receive ALL previously-emitted events again.
-
-### Agent contract
-
-1. **Dedupe by message_id** (or maintain a per-message event hash set). Naively processing all received events causes duplicate side effects (re-running tool calls, re-rendering answers).
-2. **Capture the ids from the original stream.** `session_id` is on the CLI's `{"type":"init","session_id":"..."}` first NDJSON line. The message id is the `assistant_message_id` on the SDK's `agent_query` frame (`chat` JSON output also returns it as `data.assistant_message_id`), or read the persisted one from `aikb message list --session <id>`.
-3. **Handle `resource.not_found` (exit 4) from `session resume`**: the server-side buffer expired (TTL exceeded) or the process restarted (memory mode), so the message is gone. It is not recoverable; restart the original query. `local.sse_stream_aborted` is raised only by `chat` and `session ask` when their own stream drops.
-
-### Server-side buffer TTL
-
-| Mode | TTL |
-| --- | --- |
-| `STREAM_MANAGER_TYPE=redis` | **1 hour** (server-side; not configurable from the CLI) |
-| `STREAM_MANAGER_TYPE=memory` (default) | **Process lifetime** (server restart = data loss; no explicit cleanup logic) |
-
-After TTL, `aikb session resume` returns `resource.not_found`, which maps to exit code 4 per the Error code reference.
+`aikb session resume` replays all stored events of a message from the first one, then
+tails new ones. The replay merges answer fragments: discard what you collected from
+the dropped stream and rebuild it from the replay, without repeating side effects.
+Where the ids come from and how long the buffer lives:
+[README.md "Resuming streams"](README.md#resuming-streams).
 
 ## Dry-run contract
 
-The `--dry-run` flag is available on every mutation cobra command except `auth login` (`aikb <cmd> --help` lists it) and on `aikb api` (POST/PUT/PATCH/DELETE only; GET rejected with FlagError exit 2).
+`--dry-run` is available on every mutation command except `auth login`, `chat` and
+`session ask`, and on `aikb api` for any write (`-X POST/PUT/PATCH/DELETE`, or a
+body, which implies POST; GET is refused, exit 2). It prints the success envelope without `data`, with
+`meta.dry_run: true` and `meta.plan`, and exits 0. Examples:
+[README.md "Dry-run preview"](README.md#dry-run-preview).
 
-### Envelope shape on dry-run
-
-Success envelope (exit 0) with `data` field omitted (omitempty) and `meta.dry_run=true`:
-
-```json
-{"ok":true,"meta":{"dry_run":true,"plan":{"action":"kb.create","args":{"name":"foo","description":"bar"}}},"profile":"prod"}
-```
-
-`api` command additionally includes `method` / `path` / `body` in plan:
-
-```json
-{"ok":true,"meta":{"dry_run":true,"plan":{"action":"api.post","method":"POST","path":"/api/v1/knowledge-bases","body":{"name":"foo"}}}}
-```
-
-### Side effects suppressed
-
-The dry-run path is **offline** - no SDK calls, no Factory.Client() init, no ResolveKB network query, no writes (keyring / `.aikb/project.yaml` / files). Works without active profile or network access.
-
-### Interactions
-
-| Combination | Behavior |
-| --- | --- |
-| `--dry-run` (destructive cmd, no `-y`) | NO exit-10; emits plan + exit 0 (preview implies no execution, so the confirmation gate is irrelevant) |
-| `--dry-run` + `-y` | Equivalent to single `--dry-run`; `-y` is no-op (dry-run early-exits before ConfirmDestructive) |
-| `--dry-run` + `api -X GET` (or default GET) | FlagError exit 2: "--dry-run requires explicit -X POST/PUT/PATCH/DELETE; default GET is read-only with no side effect to preview" |
-| `--dry-run` + `--jq <expr>` | jq applied to envelope output normally |
-| `--dry-run` + `kb update my-kb` | plan.args contains user raw input (NOT ResolveKB-resolved); agent verifies kb name correctness |
-| `--dry-run` + fetch-then-update (`kb update / agent update`) | plan.args contains user-explicit fields ONLY; agent infers server-side fetch-then-update preserves unmentioned fields |
-| `--dry-run` + body containing secrets (`--input` payload) | **plan.body echoes the full body to stdout** so the agent can verify what would be sent; avoid piping secret-bearing bodies through dry-run for inspection |
-
-### Streaming commands explicitly excluded
-
-`session ask` and `chat` do NOT support `--dry-run` (streaming and dry-run have a semantic mismatch). For prompt-formation preview, use:
-
-```bash
-echo '{"query":"...","agent_id":"..."}' | aikb api -X POST /api/v1/agent-chat/<session-id> --input - --dry-run
-```
+- It is offline: no SDK call, no `Factory.Client()`, no name resolution, no writes. It works without a profile.
+- It never asks for confirmation (no exit 10), with or without `-y`.
+- `plan.args` holds the raw user input: names are not resolved, and an update lists only the fields the user set.
+- `plan.body` of `aikb api` echoes the full body to stdout, secrets included.
 
 ## Risk metadata
 
@@ -533,28 +394,14 @@ Agents see the same `risk.action` string (in the form `noun.verb`) on three inde
 
 3. **MCP tool annotations** - `Tool.Annotations.destructiveHint` / `readOnlyHint` / `idempotentHint` / `openWorldHint` on every tool returned by `aikb mcp serve`.
 
-The three surfaces do not auto-sync: each is wired separately so agents that only consume one surface still get the signal, but contributors adding a new destructive command must touch all three.
+The three surfaces do not auto-sync: each is wired separately so agents that only consume one surface still get the signal, and a new destructive command must set the first two.
 
 ## MCP Tool Surface
 
-AI KB's MCP server exposes a curated read + chat tool surface with no destructive tools. Many MCP servers in the wild ship write / mutation operations on by default and rely on credential-scope or sandbox restrictions for safety. AI KB opts for curation as well: API keys can be capability-scoped server-side (`internal/router/rbac.go`), but a user JWT or full-access key still has write access, so the CLI keeps mutation tools out of the MCP surface as a second line of defense.
-
-The curated 10 tools (`cli/internal/mcp/tools.go`):
-
-| Tool | Purpose |
-| --- | --- |
-| `kb_list` | list knowledge bases |
-| `kb_view` | fetch a knowledge base by id |
-| `doc_list` | list documents in a kb (paginated, status-filterable) |
-| `doc_view` | fetch a document by id |
-| `doc_download` | download raw bytes (1 MiB cap, base64 for binary) |
-| `chunk_list` | list chunks of a document for RAG retrieval debug |
-| `search_chunks` | hybrid (vector + keyword) retrieval |
-| `chat` | stream a RAG answer; auto-creates a session if absent |
-| `agent_list` | list custom agents |
-| `session_ask` | run a query through a custom agent |
-
-Adding a tool is a deliberate API expansion - the AI-agent-callable surface is the reason this CLI ships an MCP server, not its CLI command list, so the registration list in `registerTools` is maintained by hand.
+`aikb mcp serve` exposes 10 read and chat tools and no destructive ones, because a
+user JWT or a full-access key still has write access. The list is registered by hand
+in `registerTools` (`internal/mcp/tools.go`); adding a tool is a deliberate API
+expansion.
 
 ## Command surface design SOP
 
@@ -567,8 +414,6 @@ Before specifying any CLI command, do this in order:
 5. ONLY THEN consult mainstream CLI conventions to choose flag names, positionals, mutex, and confirm semantics.
 6. Decide which fields are "top use case" (flag) / "advanced" (`--config-file` or escape hatch via `aikb api`). Don't try to flag-cover every SDK field - mature CLIs that curate ship a tighter surface; CLIs that 1:1 mirror their API pay the UX cost.
 
-Rationale: earlier drafts produced three categories of schema errors - fields that didn't exist on the underlying SDK, wrong field counts in user-facing docs, and missing pagination flags - that all stemmed from "design from convention, not from SDK." The fix is canonical: the SDK schema is the ground truth; convention decides names and shapes around that ground truth.
-
 ## CRUD command flag conventions
 
 CRUD commands follow the **hard-required-flags** pattern: every required input is a flag or positional, and a missing one yields an immediate `input.invalid_argument` exit (exit 2, a Cobra parse error). The contrast is **TTY-prompts-fill**, where missing input opens an interactive prompt; that pattern is reserved for `auth login` (the one command where a human must be at the terminal).
@@ -579,12 +424,6 @@ Required-input idioms in this codebase:
 - Flag required: `cmd.MarkFlagRequired("flag")`
 - Custom required (e.g., `agent update` needs at-least-one-edit-flag): RunE-level validation that returns `input.invalid_argument`
 - Mutex: `cmd.MarkFlagsMutuallyExclusive("a", "b")`
-
-Reasons hard-required-flags is the default:
-
-- Admin / debug commands have no natural human-interactive prompt to lean on.
-- Agent-friendly: MCP callers do not stall waiting for stdin prompts.
-- Consistent with every existing non-auth AI KB command.
 
 - **Agent help blob**: Commands MAY call
   `cmdutil.SetAgentHelp(cmd, cmdutil.AgentHelp{...})` to expose a stable

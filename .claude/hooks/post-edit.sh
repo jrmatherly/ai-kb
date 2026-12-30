@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# PostToolUse (Edit|Write|MultiEdit): gofmt Go files, then report CJK text or em dashes the edit added
+# PostToolUse (Edit|Write): gofmt Go files, then report CJK text or em dashes the edit added
 # and markdownlint findings in an edited Markdown file.
 # Feedback only (exit 2 shows stderr to Claude); the pre-commit hook is the enforcing gate.
 set -uo pipefail

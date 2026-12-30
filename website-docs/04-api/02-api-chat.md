@@ -277,7 +277,7 @@ Handler: `internal/handler/session/temporary_document.go`
 
 Purpose: upload a session-scoped temporary document (parsed asynchronously). Multipart fields: `file` (required), `agent_id` (optional; selects the parsing engine, the ASR and vision models and the OCR settings), `parser_engine` (optional; ignored with a shared agent, whose parsing rules decide).
 
-Response: 202 `{"success":true,"data":{TemporaryDocument}}` (`id,session_id,file_name,file_type,file_size,status(uploaded/processing/ready/failed),resource_ref,...`)
+Response: 202 `{"success":true,"data":{TemporaryDocument}}` (`id,session_id,file_name,file_type,file_size,status(uploaded/processing/ready/failed),metadata,...`)
 
 Once the document is parsed, `metadata` can hold `image_understanding` (`vlm` or `failed`) and, when the file has more scanned pages or pictures than the OCR page limit, `ocr_pages_read` and `ocr_pages_total` (numbers as strings).
 
@@ -487,7 +487,7 @@ curl -X POST $BASE/api/v1/messages/search -H "Authorization: Bearer $TOKEN" \
 
 Purpose: chat history index statistics. Permission: Viewer or above; API key `message_history` or full access.
 
-Response: 200 `{"success":true,"data":{indexed_message_count,knowledge_base_size,last_indexed_at,...}}`
+Response: 200 `{"success":true,"data":{enabled,embedding_model_id,knowledge_base_id,knowledge_base_name,indexed_message_count,has_indexed_messages}}`
 
 ```bash
 curl $BASE/api/v1/messages/chat-history-stats -H "Authorization: Bearer $TOKEN"

@@ -478,7 +478,7 @@ Explicit parsing rules take priority. Without a rule, complex formats that a lin
 
 #### Capability boundaries
 
-- **Scanned PDFs**: anydoc extracts only the PDF text layer. A scan without a text layer reports that OCR is required; when the DocReader (builtin) is connected, AnydocReader hands the file to builtin automatically, which renders each page to JPEG tagged `image_source_type=scanned_pdf` and continues with Go-side OCR. Without a DocReader the conversion fails; use `builtin`, `mineru` or `paddleocr_vl` instead.
+- **Scanned PDFs**: anydoc extracts only the PDF text layer. When any page has no text, also in a PDF whose other pages do, AnydocReader hands the whole file to builtin if the DocReader is connected. builtin renders the scanned pages to JPEG, the result is tagged `image_source_type=scanned_pdf`, and OCR continues on the Go side. Without a DocReader the conversion fails; use `builtin`, `mineru` or `paddleocr_vl` instead.
 - **Vertically merged cells are not back-filled**: docreader's `Docx2Parser` copies a vertically merged value into every row (see issue #2634); anydoc writes the value only on the first row and leaves the rest empty. For knowledge bases that rely on per-row table semantics, `builtin` remains the safer choice.
 - **Image positions**: with image extraction on, embedded images in the document model are rewritten as `images/image-N.ext` links before anydoc's official GFM serialization, so images stay in their original paragraph, table or list position. The engine override `anydoc_extract_images=false` turns image extraction off for a faster text-only render (embedded images degrade to alt text).
 - **No URLs, images or audio**: those still go through `WebParser`, `SimpleFormatReader` and the ASR path.

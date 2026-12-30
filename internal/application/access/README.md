@@ -257,9 +257,9 @@ Ordinary document/chunk writes reject a document in the `moving` phase. Parser
 admission and failure callbacks verify the task's persisted tenant/KB binding;
 table-summary failure cleanup also stops if its document changed.
 
-## Follow-up work outside this refactor
+## Known gaps
 
-These are separate follow-ups, not capabilities provided by this package:
+This package does not provide these:
 
 1. **Complete worker contracts and concurrency control.** Audit enrichment,
    table-summary, multimodal, wiki and indexing workers end to end. Standardize
@@ -286,9 +286,3 @@ These are separate follow-ups, not capabilities provided by this package:
    old queued payloads and transfer records without captured source wiki refs.
    A legacy delete task without a KB ID can reconstruct only its present
    unambiguous binding, not its original enqueue-time binding.
-
-No public request schema or database column migration is required by this
-refactor. Internal service interfaces require operation contexts, queued payloads
-add optional scope fields, and malformed/out-of-scope batch selections now fail
-before mutation instead of being silently skipped. Callers must also handle a
-409 for document edits/deletes while a move is in progress.

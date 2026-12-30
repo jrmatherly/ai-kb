@@ -1,3 +1,8 @@
+// Package event is the in-process event bus. The QA handler, the agent engine,
+// the IM service, skill installation and the MCP ask tool each create a bus per
+// request with NewEventBus and carry the agent streaming events on it. Nothing
+// outside this package emits the query, retrieval, rerank, merge or chat stage
+// events, and no listener registers on the global bus.
 package event
 
 import (

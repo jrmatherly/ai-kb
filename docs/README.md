@@ -5,7 +5,6 @@ Product, deployment, API and development docs live in [website-docs](../website-
 - [FAQ and upgrade troubleshooting](../website-docs/01-getting-started/05-troubleshooting.md)
 - [API overview](../website-docs/04-api/01-api-overview.md)
 - [Development guide](../website-docs/06-development/01-dev-guide.md)
-- [Migration map and remaining dependencies](../website-docs/MIGRATION.md)
 
 This directory keeps only these engineering resources and this page:
 

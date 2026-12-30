@@ -84,7 +84,7 @@ The retrieval entry point `HybridSearch` (`knowledgebase_search.go`) selects eng
 
 1. `resolveStoreGroups` groups the participating knowledge bases by `(VectorStoreID, owning tenant)`;
 2. Each group calls `retriever.CreateRetrieveEngineForKB` (`factory.go`):
-   - Knowledge base without a bound store (`VectorStoreID` empty, the current default) → the tenant's `GetRetrieverEngines()`: `RetrieverEngines.Engines` if the tenant configured it, otherwise `GetDefaultRetrieverEngines()` derives the list from the `RETRIEVE_DRIVER` environment variable (`internal/types/tenant.go`);
+   - Knowledge base without a bound store (`VectorStoreID` empty, the current default) → the tenant's `GetEffectiveEngines()`: `RetrieverEngines.Engines` if the tenant configured it, otherwise `GetDefaultRetrieverEngines()` derives the list from the `RETRIEVE_DRIVER` environment variable (`internal/types/tenant.go`);
    - Knowledge base bound to a store → `ownership.StoreOwnedBy` checks the owning tenant first (prevents cross-tenant probing; failure returns `ErrVectorStoreForbidden`), then `registry.GetByStoreID` fetches the instance (unregistered returns `ErrVectorStoreNotFound`), wrapped as a single-member Composite;
 3. `buildRetrievalParams` generates the vector and keyword `RetrieveParams` from the engine's `SupportRetriever` capabilities and the knowledge base type (FAQ knowledge bases only use the FAQ vector index; document knowledge bases use the default vector index plus the keyword index);
 4. With several groups, `retrieveFromStores` fans out through an errgroup (at most 4 groups at once, per-group timeout `MULTI_STORE_RETRIEVE_TIMEOUT_SEC`, default 30s); when results span engine types the scores are normalized.
@@ -99,7 +99,7 @@ flowchart TD
 
     Q["HybridSearch(kbIDs, params)"] --> GRP["resolveStoreGroups groups by (VectorStoreID, owning tenant)"]
     GRP --> F1{"Knowledge base bound to a VectorStore?"}
-    F1 -- "No (default)" --> TEN["Tenant GetRetrieverEngines or RETRIEVE_DRIVER default"]
+    F1 -- "No (default)" --> TEN["Tenant GetEffectiveEngines or RETRIEVE_DRIVER default"]
     TEN --> BET
     F1 -- "Yes" --> OWN["StoreOwnedBy ownership check"]
     OWN --> BSI

@@ -91,7 +91,8 @@ aikb session resume sess_7d2 --message msg_c41
 `session resume` always writes NDJSON (`--format` and `--jq` have no effect):
 an `init` line with `session_id`, `message_id` and `profile`, then the stored
 events. The server replays from the first event rather than from where you
-left off, so a consumer that already processed part of the stream must dedupe.
+left off, in merged frames, so discard what you collected and rebuild it from the
+replay; do not repeat side effects you already performed.
 The buffer lives one hour when the server uses Redis and for the server
 process's lifetime when it uses memory; after that `session resume`
 returns `resource.not_found` (exit 4) and the query must be re-run.

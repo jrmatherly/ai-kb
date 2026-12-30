@@ -15,6 +15,12 @@ that introduced the CLI.
 ## [Unreleased]
 
 ### Fixed
+- `session resume` help says to rebuild the answer from the replay. It told agents
+  to deduplicate, which can lose or repeat text because the replay merges frames.
+
+## [2026.12.29] - 2026-12-29
+
+### Fixed
 - `model update` keeps the model's type and source, and `--api-key-stdin`
   stores the key (the server ignored it before). When `--base-url` moves to
   another server, a warning says that the stored key was removed. An older CLI

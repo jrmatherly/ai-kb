@@ -23,7 +23,6 @@ REQUIRED_FILES = [
     "setup.py",
     "pyproject.toml",
     "README.md",
-    "INSTALL.md",
     "LICENSE",
     "MANIFEST.in",
 ]

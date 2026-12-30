@@ -5,9 +5,8 @@
 // Server semantics:
 //   - Replay-from-0 + tail: every connection replays the entire stored event
 //     log from index 0, then tails any new events. NOT a cursor-from-disconnect
-//     model. Agents that already consumed events on the original stream MUST
-//     dedupe (by message_id + event hash, or by AssistantMessageID + content
-//     fingerprint) to avoid double-processing.
+//     model. The replay merges consecutive answer fragments, so its frames do
+//     not match the live ones one by one: agents rebuild from the replay.
 //   - Buffer TTL:
 //     redis mode  - 1h hardcoded (not configurable from the CLI)
 //     memory mode - process lifetime (server restart = data loss)
@@ -17,8 +16,8 @@
 // Output shape matches `aikb chat` and `aikb session ask` NDJSON mode:
 // one CLI-injected init line carrying {session_id, message_id, profile} at
 // stream head, then SDK StreamResponse events verbatim. The init line lets
-// agents thread the resume to the original message in their dedupe table
-// without parsing the first SDK event.
+// agents tie the resume to the original message without parsing the first SDK
+// event.
 
 package sessioncmd
 
@@ -65,8 +64,9 @@ func NewCmdResume(f *cmdutil.Factory) *cobra.Command {
 
 The server replays the entire stored event log for the given (session_id, message_id)
 from index 0, then tails any new events. This is NOT a cursor-from-disconnect
-model: agents that already consumed events on the original stream MUST dedupe
-(by message_id or event content hash) to avoid double-processing.
+model. The replay merges consecutive answer fragments, so discard what you
+collected from the dropped stream and rebuild it from the replay. Do not repeat
+side effects you already performed.
 
 Buffer TTL:
   - redis mode:  1h hardcoded (not configurable from the CLI)
@@ -125,7 +125,9 @@ silently treated as NDJSON.`,
 		},
 		Output: "NDJSON stream: {type:init, session_id, message_id, profile} then SDK StreamResponse events (response_type, content, done, knowledge_references, assistant_message_id, ...)",
 		Warnings: []string{
-			"Server replays from event 0 (NOT cursor-from-disconnect). Agents that already consumed events on the original stream MUST dedupe by message_id + event hash to avoid double-processing.",
+			"Server replays from event 0 (NOT cursor-from-disconnect). " +
+				"The replay merges answer fragments: discard what you collected and rebuild it from the replay, " +
+				"without repeating side effects.",
 			"Buffer TTL: redis mode 1h hardcoded; memory mode = process lifetime. " +
 				"After expiry the CLI returns resource.not_found (exit 4).",
 			"Output is always NDJSON (an event stream, not an envelope): --jq does not apply and --format " +
@@ -157,8 +159,8 @@ func runResume(ctx context.Context, opts *ResumeOptions, _ *cmdutil.FormatOption
 	w := iostreams.IO.Out
 
 	// 1. Inject the CLI-managed init event at stream head. Both session_id
-	//    and message_id are populated so agents can key their dedupe table
-	//    on the resumed message before the first SDK frame arrives.
+	//    and message_id are populated so agents can tie the replay to the original
+	//    message before the first SDK frame arrives.
 	initEv := output.InitEvent{
 		SessionID: opts.SessionID,
 		MessageID: opts.MessageID,

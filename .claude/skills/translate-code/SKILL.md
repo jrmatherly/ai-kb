@@ -30,7 +30,7 @@ The tree is CJK-free, so the work is what a pick added: `scripts/check-english-o
 
 ## Coupled strings
 
-A string is coupled when other code depends on its exact text. Translate both ends in one batch or neither. Known pair: `internal/handler/session/qa.go` attachment summary with the regexes in `frontend/src/utils/attachmentParsingDisplay.ts`. Four frontend tests slice source files at a Chinese comment (`Input-field.focus.test.mjs`, `Input-field.reasoning.test.ts`, `modelEditorFlow.test.ts`, `views/platform/fileDrop.test.mjs`); when you translate that comment, update the anchor string in the test.
+A string is coupled when other code depends on its exact text. Translate both ends in one batch or neither. Known pair: `internal/handler/session/qa.go` attachment summary with the regexes in `frontend/src/utils/attachmentParsingDisplay.ts`.
 
 ## Proof
 

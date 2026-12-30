@@ -7,11 +7,19 @@ allowed-tools: Bash(${CLAUDE_SKILL_DIR}/scripts/upstream-review.sh *) Bash(scrip
 
 # Upstream review
 
-This repo is a copy of `Tencent/WeKnora` taken at upstream commit `97796c637` (2026-10-12, `v0.8.2-268-g97796c637`, "fix(helm): configure app rollouts and document shared storage (#4180)"). It shares no git history with upstream. At the copy the tree was byte-identical to that commit except `.github/` (removed; archived in `private/OLD-.github/`) and `.gitignore`. Run `--diverged` for the current footprint. So:
+This repo is a copy of `Tencent/WeKnora` taken at upstream commit `97796c637` (2026-10-12, `v0.8.2-268-g97796c637`, "fix(helm): configure app rollouts and document shared storage (#4180)"). It shares no git history with upstream. At the copy the tree was byte-identical to that commit except `.github/` (removed; archived in `private/archive/OLD-.github/`) and `.gitignore`. Run `--diverged` for the current footprint. So:
 
 - `git merge` and `git merge-base` are useless. Every range is `<watermark>..weknora/main`.
 - `git cherry-pick -x <sha>` works once `weknora/main` is fetched: the 3-way merge uses the commit's own parent as the base. A hunk applies cleanly when our copy of those lines equals the parent's (the pre-image), and conflicts otherwise. The merge is per hunk, so a file we changed elsewhere still takes a non-overlapping upstream hunk.
 - The driver compares our HEAD with each commit's pre-image before you pick anything.
+
+## Red flags
+
+- `git merge weknora/main` or any merge-base based range. Use the watermark.
+- Cherry-picking a `~` file without reading our side first.
+- Review state anywhere except `.upstream-review/`.
+- Advancing the watermark to a SHA other than the tip printed by the listing you classified.
+- A batch that lands with `scripts/check-english-only.sh --diff <sha-before-batch>..HEAD` exiting 1.
 
 ## Tooling
 
@@ -34,7 +42,7 @@ scripts/check-english-only.sh [-n | --summary] [pathspec...]   # tracked files; 
 scripts/check-english-only.sh --diff [<range>]                  # added lines only: staged by default, or <sha>..HEAD
 ```
 
-The first run adds the `weknora` remote (named so that `gh` keeps `origin` as its default repo; it ranks a remote called `upstream` above `origin`) and seeds `weknora/main` from `private/OLD-.git` (the archived upstream clone, gitignored) so the network fetch is incremental. Without that directory it fetches the full history once. The driver needs a commit on our side: `HEAD:<path>` is what it compares.
+The first run adds the `weknora` remote (named so that `gh` keeps `origin` as its default repo; it ranks a remote called `upstream` above `origin`) and seeds `weknora/main` from `private/archive/OLD-.git` (the archived upstream clone, gitignored) so the network fetch is incremental. Without that directory it fetches the full history once. The driver needs a commit on our side: `HEAD:<path>` is what it compares.
 
 Markers in `--stat`, our HEAD vs the commit's parent (pre-image) for each file it touches:
 
@@ -63,7 +71,7 @@ For a large window (more than about 20 commits), dispatch one reviewer subagent 
 
 ### Validation per area
 
-`scripts/validate.sh --base <sha-before-batch>` runs, for each area the batch touched, the same commands as our CI in `.github/workflows/` (ported from upstream's): Go root module, `cli/`, `client/`, `frontend/`, `docreader/`, model catalog, git hooks, license bundle, `website-docs/` and the rest, then the English-only and em dash gates. `--list` names the areas without running them. A workflow change upstream that adds a command goes into the script and into our workflow.
+`scripts/validate.sh --base <sha-before-batch>` runs, for each area the batch touched, the same commands as our CI in `.github/workflows/` (ported from upstream's): Go root module, `cli/`, `client/`, `frontend/`, `docreader/`, model catalog, git hooks, license bundle, `website-docs/` and the rest, then the English-only, em dash, doc claims and version gates. `--list` names the areas without running them. A workflow change upstream that adds a command goes into the script and into our workflow.
 
 ## Rules for this repo
 
@@ -78,26 +86,25 @@ For a large window (more than about 20 commits), dispatch one reviewer subagent 
   - Model catalog output under `internal/models/catalog/` from `make model-catalog-generate` (`scripts/model-catalog/generate.py`; CI runs `--check`).
   - `docreader` protobuf stubs from `make -C docreader proto`.
 - A watermark advance without a decision log is a lost review. Seed the watermark below any backlog you intend to review, never at today's tip.
-- Commit subjects keep upstream's conventional-commit form, `type(scope): imperative subject`, so adopted commits read consistently in `git log`.
 
 ## Deleted or moved paths
 
 An `x` marker means we removed the path, not always that the change is irrelevant.
 
-- `.github/**`: replaced by our own CI, not removed; port command changes by hand (see above). Upstream's originals are archived in `private/OLD-.github/`.
+- `.github/**`: replaced by our own CI, not removed; port command changes by hand (see above). Upstream's originals are archived in `private/archive/OLD-.github/`.
 - 36 paths renamed by `map.tsv` on 2026-10-12 (`cli/skills/weknora-*`, `packages/dsh-weknora`, `frontend/public/weknora-widget.js`, systemd units, `mcp-server/weknora_mcp_server.py`, `frontend/src/assets/img/weknora.png`): an upstream change to the old path is ported to the path the map gives it.
-- `Formula/` and `scripts/update-homebrew-formula.sh` (2026-10-18): removed. The Homebrew formulas and the Scoop manifest live only in the tap `jrmatherly/homebrew-ai-kb`, rewritten by `scripts/update_tap.py` from the `update-tap` job of `release-lite.yml`; an upstream change to `Formula/weknora-lite.rb` or the old updater needs no port. Original formula in `private/removed/Formula/`.
-- `cli/skills/` (2026-10-18): `ai-kb-shared`, `ai-kb-rag-search` and `ai-kb-ingest` are original text, not renamed upstream skills; an upstream `cli/skills/weknora-*` change is SKIP, and the ClawHub rows left `keep.tsv` and `unchanged.md`.
+- `Formula/` and `scripts/update-homebrew-formula.sh` (2026-10-18): removed. The Homebrew formulas and the Scoop manifest live only in the tap `jrmatherly/homebrew-ai-kb`, rewritten by `scripts/update_tap.py` from the `update-tap` job of `release-lite.yml`; an upstream change to `Formula/weknora-lite.rb` or the old updater needs no port.
+- `cli/skills/` (2026-10-18): `ai-kb-shared`, `ai-kb-rag-search` and `ai-kb-ingest` are original text, not renamed upstream skills; an upstream `cli/skills/weknora-*` change is SKIP.
 - `mcp-server/*.egg-info/` (2026-10-13): setuptools build metadata, regenerated from `mcp-server/README.md` and `pyproject.toml` by every build, so the tracked copy went stale and `validate.sh` dirtied the tree. Now gitignored; an upstream change there needs no port.
-- `examples/mcp-demo/requirements.txt` (2026-10-16): replaced by `pyproject.toml` and `uv.lock` so the demo gets the 2-day cooldown; original in `private/removed/`.
-- `website-docs/07-releases/` (2026-10-16): upstream's v0.8.0 and v0.8.2 release pages; `CHANGELOG.md` is the only release record. Originals in `private/removed/`.
-- `website-docs/public/screenshots/embed-channel-preview.png` (2026-10-16): no page referenced it; original in `private/removed/`.
+- `examples/mcp-demo/requirements.txt` (2026-10-16): replaced by `pyproject.toml` and `uv.lock` so the demo gets the 2-day cooldown.
+- `website-docs/07-releases/` (2026-10-16): upstream's v0.8.0 and v0.8.2 release pages; `CHANGELOG.md` is the only release record.
+- `website-docs/public/screenshots/embed-channel-preview.png` (2026-10-16): no page referenced it.
 - Add a line here for every later removal, with where the content went or why it is gone.
 
 ## Version and changelog
 
 - `CHANGELOG.md` keeps upstream's history as it was; never port upstream's entries. Our entries accrue under `## [Unreleased]` as commits land (user-visible behavior, images, defaults and CI gates; not docs-only or test-only commits), and the `docs(changelog): add <version>` commit of a release replaces that heading with `## [<version>] - <date>`; `make bump-version` does not touch the file. Record adopted SHAs in the decision log.
-- Versioning is dated CalVer, `YYYY.M.D[.MICRO]` unpadded (decided 2026-10-12 as `~/dev/ai-workspace` uses; landed 2026-10-13 at `2026.10.13`, a second release that day is `2026.10.13.1`). Release tags are `vYYYY.M.D[.MICRO]`; `docker-image.yml` (and `website-docs.yml` for the website image) tags images with the tag and with the bare version through a `type=match` rule, since `type=semver` drops a four-part version. Every file that carries a version is a row in the `TOUCHPOINTS` table of `scripts/version.py`, the only place that list lives; a new one is a row there, never a hand edit. The product set (`VERSION`, `website-docs/VERSION`, the npm packages and lockfiles of `frontend/`, `website-docs/`, `website-docs/homepage/` and `miniprogram/`, `docreader` in `pyproject.toml` and `uv.lock`, `helm/Chart.yaml` `appVersion` v-prefixed as the default image tag, the desktop `productVersion` without MICRO, the README release badge) follows `VERSION`; the chart's own `version`, `packages/dsh-ai-kb` (npm), `extension/` (its manifest and package) and `mcp-server` (PyPI) keep their own semver, and the `go` group holds the Go toolchain (`toolchain` in `go.mod` and `cli/go.mod`, the app builder image), which CI reads through `go-version-file`. `make check-version` fails on any drift (validate.sh runs it every time, `guards.yml` in CI). Bump with `make bump-version [VERSION=...]` (default today, then `.1`, `.2` past the current version and existing tags) or `make bump-lib LIB=dsh-ai-kb|extension|mcp-server|helm-chart|go PART=patch|minor|major` (or `VERSION=x.y.z`): each rewrites only the version token, makes one signed `chore(release): ...` commit and prints the tag and push commands; tagging and pushing stay manual. Never `npm version` (it mangles four parts) or `npm install --package-lock-only` (it rewrites unrelated lock entries). Never take upstream's version: an upstream release bump is SKIP, and a conflict on a version line keeps ours.
+- Versioning is dated CalVer, `YYYY.M.D[.MICRO]` unpadded (decided 2026-10-12 as `~/dev/ai-workspace` uses; landed 2026-10-13 at `2026.10.13`, a second release that day is `2026.10.13.1`). Release tags are `vYYYY.M.D[.MICRO]`; `docker-image.yml` (and `website-docs.yml` for the website image) tags images with the tag and with the bare version through a `type=match` rule, since `type=semver` drops a four-part version. Every file that carries a version is a row in the `TOUCHPOINTS` table of `scripts/version.py`, the only place that list lives; a new one is a row there, never a hand edit. The product set follows `VERSION`; the chart, `packages/dsh-ai-kb`, `extension/`, `mcp-server` and the Go toolchain keep their own versions. `make check-version` fails on any drift (validate.sh runs it every time, `guards.yml` in CI). Bump with `make bump-version [VERSION=...]` (default today, then `.1`, `.2` past the current version and existing tags) or `make bump-lib LIB=dsh-ai-kb|extension|mcp-server|helm-chart|go PART=patch|minor|major` (or `VERSION=x.y.z`): each rewrites only the version token, makes one signed `chore(release): ...` commit and prints the tag and push commands; tagging and pushing stay manual. Never `npm version` (it mangles four parts) or `npm install --package-lock-only` (it rewrites unrelated lock entries). Never take upstream's version: an upstream release bump is SKIP, and a conflict on a version line keeps ours.
 
 ## Dependencies
 
@@ -132,28 +139,25 @@ Upstream commits touching translated files show `~`: port a docs hunk in English
 | no GitHub data source | `connector/github/` (snapshot diff from git trees, pending-prefix resume, 100 MB per-file cap) registered in `container.go`, `settings.repositories[]` form in `DataSourceEditorDialog.vue` | landed 2026-10-21 | Design in `docs/superpowers/specs/completed/2026-10-21-github-connector-design.md`. Upstream hunks never touch the package; an upstream change to the connector registry or the data source dialog is re-grounded around it. |
 | no Bitbucket data source | `connector/bitbucket/` (listing at the new head plus a diffstat change list, interrupted run finished first, 100 MB per-file cap, Bitbucket Cloud only) registered in `container.go`, the shared `settings.repositories[]` form in `DataSourceEditorDialog.vue` keyed by `gitConnectorKeys.ts` | landed 2026-10-22 | Design in `docs/superpowers/specs/completed/2026-10-22-bitbucket-connector-design.md`. Upstream has no Bitbucket connector, so its hunks never touch the package; an upstream change to the connector registry or the data source dialog is re-grounded around it. |
 | no OneDrive or SharePoint data source (upstream has an `onedrive` catalog stub only) | `connector/msgraph/` (one package, two types, app-only client credentials, per-root Graph delta streams with a fingerprint map, `FullStreamingConnector` full sync through the resync path) registered in `container.go`, `user` and `site_url` forms in `DataSourceEditorDialog.vue` | landed 2026-10-23 | Design in `docs/superpowers/specs/completed/2026-10-23-microsoft-graph-connectors-design.md`. Ours; an upstream OneDrive implementation would be reviewed against this design, not merged. |
-| GitLab path helpers private to `connector/gitlab/` | `connector/repofile/` (`NormalizePath`, `CollapsePaths`, `InScope`, `KnowledgeRelativePath`) imported by both git connectors | landed 2026-10-21 | An upstream hunk to the path helpers in `gitlab/types.go` or the scope and extension helpers in `gitlab/connector.go` is re-grounded against `connector/repofile/repofile.go`. |
+| GitLab path helpers private to `connector/gitlab/` | `connector/repofile/` (`NormalizePath`, `CollapsePaths`, `InScope`, `KnowledgeRelativePath`) imported by the git connectors | landed 2026-10-21 | An upstream hunk to the path helpers in `gitlab/types.go` or the scope and extension helpers in `gitlab/connector.go` is re-grounded against `connector/repofile/repofile.go`. |
 
-Backup rule for every deletion above: copy the file to `private/removed/<original path>` (gitignored) before `git rm`, so the migration can be audited against the originals. The archived clone keeps every version too: `git --git-dir=private/OLD-.git show <sha>:<path>`.
-
-Gate placement: `scripts/git-hooks/pre-commit` runs `check-english-only.sh --diff` on added lines today (install with `scripts/install-git-hooks.sh`; `git cherry-pick` does not run pre-commit, hence step 6). The tree-wide scan is a CI gate (`guards.yml`, `scripts/check-english-only.sh` with no base).
+Backup rule for every deletion above: copy the file to `private/archive/removed/<original path>` (gitignored) before `git rm`, so the migration can be audited against the originals. The archived clone keeps every version too: `git --git-dir=private/archive/OLD-.git show <sha>:<path>`.
 
 ## Upstream behavior we removed on purpose
 
 A conflict in these spots keeps ours, even though the general rule is to take upstream's logic.
 
-- Duplicate knowledge no longer rewrites the existing row's `created_at` (2026-10-14; upstream `d6c11feb7` did it to bump a re-upload to the top). Across data sources it falsified another source's creation time and reordered its documents. Pinned by `TestCreateKnowledgeDuplicateKeepsExistingCreatedAt` in `internal/application/service/knowledge_create_gitlab_test.go`.
+- Duplicate knowledge no longer rewrites the existing row's `created_at` (2026-10-14; upstream does it to bump a re-upload to the top). Across data sources it falsified another source's creation time and reordered its documents. Pinned by `TestCreateKnowledgeDuplicateKeepsExistingCreatedAt` in `internal/application/service/knowledge_create_gitlab_test.go`.
 - A built-in agent's empty chat or rerank model slot no longer refuses the send (2026-10-14; upstream rejects every silent model fallback, Tencent/WeKnora#1813 and the maintainer comment on Tencent/WeKnora#2934). It resolves at request time to the workspace's active `is_default` model of that type, else the active built-in `is_default` one, else refuses as before (Quick Answer's rerank slot: skips reranking). Messages, titles and IM state record that same model. Custom agents, shared runs and stale configured ids are unchanged, and nothing is written to agent rows. One backend rule, `types.AgentModelSlot` in `internal/types/agent_model_slot.go`, mirrored by `resolveBuiltinDefaultModelId` in `frontend/src/utils/modelDefaults.ts`. Since 2026-12-26 `POST` and `PUT /models` accept `is_default` so a workspace can declare one (upstream removed the field in `865987ed2`); `clearOtherDefaults` in `internal/application/repository/model.go` keeps one per workspace and type, with built-in rows counted apart. Pinned by `internal/types/agent_model_slot_test.go`, `TestResolveChatModelIDBuiltinAgentUsesDeclaredDefault` and `TestApplyAgentOverridesResolvesBuiltinRerankSlot` in `internal/application/service/session_model_requirement_test.go`, `TestMessageChatModelID` (`internal/handler/session`), `TestAgentChatModelID` (`internal/im`) and the built-in cases in `frontend/src/utils/agent-readiness.test.mjs`.
-- The app image runtime no longer carries node, npm, npx, corepack, uv, uvx, python3, pip, build-essential, ffmpeg, vim, wget, sed, bash, libsqlite3, postgresql-client and default-mysql-client (2026-10-16): nothing in the server build spawns them, cgo libraries are bundled, and the binaries run in bare `debian:12.15-slim`. The runtime installs ca-certificates, curl, gosu and tzdata and applies `apt-get upgrade`.
 - RSS keeps the feed's own body when the extracted article page is shorter (2026-10-16; upstream always prefers the extracted page, which returned an 88-byte signature sentence for 9 of 26 llama.cpp releases). An upstream `rss/connector.go` hunk that restores page-always is dropped.
-- Docs that only serve upgrading an existing upstream install are gone (2026-10-15; AI KB is greenfield with no earlier installs): the ParadeDB 0.22.x upgrade page (`website-docs/01-getting-started/06-paradedb-upgrade.md`, upstream `paradedb-upgrade.md`) and its links, and the sandbox page's cleanup note for pre-rename `weknora-skill/`/`weknora-fork/` snapshots. An upstream change to those pages is not ported. Backups in `private/removed/website-docs/`.
+- Docs that only serve upgrading an existing upstream install are gone (2026-10-15; AI KB is greenfield with no earlier installs): the ParadeDB 0.22.x upgrade page (`website-docs/01-getting-started/06-paradedb-upgrade.md`, upstream `paradedb-upgrade.md`) and its links, and the sandbox page's cleanup note for pre-rename `weknora-skill/`/`weknora-fork/` snapshots. An upstream change to those pages is not ported.
 - Weaviate retriever (2026-10-15, `internal/application/repository/retriever/weaviate/`): object IDs are a UUIDv5 of `source_id`, not the chunk ID (upstream let each generated question overwrite its chunk's row); enable and tag updates look objects up by `chunk_id` and PATCH-merge them; reads and writes use the named vector `embedding`; keyword search runs BM25 on `content_bigram` (`searchutil.CJKBigramsAndUnigrams`, `lowercase` tokenization), never `gse`, which the official images cannot load (weaviate/weaviate#10097). Compose drops `ENABLE_TOKENIZER_GSE`. A conflict here keeps ours. Pinned by `TestLiveRoundTrip` (`AIKB_WEAVIATE_TEST_HOST`) and the unit tests beside it.
 - Doris compose profile (2026-10-15, `docker-compose.yml`): FE and BE run in FQDN mode with a BE start that registers itself and creates `DORIS_DATABASE`; upstream's `FE_SERVERS`/`BE_ADDR` hostnames fail the images' IP-only entrypoints. Pinned by `TestLiveRoundTrip` in `retriever/doris` (`AIKB_DORIS_TEST_ADDR`, run on the compose network).
 - `POST /initialization/multimodal/test` is gone, with its frontend function and the SDK's `TestMultimodalFunction` (2026-12-26): it reported success without calling the vision model or the storage. The vision check is `POST /initialization/remote/check` with `modelType` `VLLM`. Upstream hunks to the endpoint are dropped. Pinned by `TestMultimodalTestRouteIsGone` in `internal/router/model_test_secrets_test.go`.
 
 ## Name translations when porting
 
-Every name changed on 2026-10-12: product "AI KB", repo and Go modules `github.com/jrmatherly/ai-kb` (`.../cli`, `.../client`), images `ghcr.io/jrmatherly/ai-kb-*`, env prefix `AIKB_`, binary `ai-kb`, containers `ai-kb-*`, docs at `ai-kb.matherly.net/docs/` (same host as the app, path-mounted), CLI `aikb` (`~/.config/aikb`, `.aikb/project.yaml`), Lite home `~/.aikb`, Helm chart `ai-kb`, MCP tools `aikb_*`, tables `aikb_*`, database `ai_kb`, headers `X-AIKB-*`, code identifiers `AIKB*`. The contract is `scripts/rebrand/map.tsv` (column 1 an upstream Perl regex, column 2 ours); `scripts/rebrand/unchanged.md` lists what keeps upstream's spelling (WeKnoraCloud, BrowserSkill, provenance, history).
+Every name changed on 2026-10-12 (see CLAUDE.md). The contract is `scripts/rebrand/map.tsv` (column 1 an upstream Perl regex, column 2 ours); `scripts/rebrand/unchanged.md` lists what keeps upstream's spelling (WeKnoraCloud, BrowserSkill, provenance, history).
 
 So nearly every upstream commit shows `~` and is ADAPT. Cherry-pick, then run `scripts/rebrand/apply.sh` on every file the pick touched and `scripts/rebrand/check-repo.sh` (exit 1 names each leftover). An added import of `github.com/Tencent/WeKnora/...` is rewritten the same way; run `gofmt -w` after, since the new path sorts differently. A row is never edited to fit a port; add one only when a new surface is decided, and confirm with check.sh output on `website-docs/` that it changes nothing unintended.
 
@@ -174,11 +178,3 @@ One paragraph: what to adopt now, what to port, what to skip.
 ## Adopted
 Cherry-picked SHAs in order, validation result per area, `check-english-only.sh --diff` result.
 ```
-
-## Red flags
-
-- `git merge weknora/main` or any merge-base based range. Use the watermark.
-- Cherry-picking a `~` file without reading our side first.
-- Review state anywhere except `.upstream-review/`.
-- Advancing the watermark to a SHA other than the tip printed by the listing you classified.
-- A batch that lands with `scripts/check-english-only.sh --diff <sha-before-batch>..HEAD` exiting 1.

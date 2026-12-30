@@ -71,6 +71,8 @@ type YourCursor struct {
 }
 ```
 
+Keep the server address in `Credentials`. If it lives in `Settings`, add the type to `credentialServers` in `internal/types/datasource.go`, or an edited address receives the stored credentials.
+
 ## Step 3: Implement API Client (client.go)
 
 ```go
