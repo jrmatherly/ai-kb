@@ -84,7 +84,7 @@ if has 'dataset/*' .github/workflows/dataset.yml; then areas+=(dataset); fi
 if has 'miniprogram/*' 'tests/miniprogram/*'; then areas+=(miniprogram); fi
 if has 'website-docs/*'; then areas+=(website-docs); fi
 if has '*.md' .markdownlint-cli2.jsonc; then areas+=(markdown); fi
-areas+=(english-only emdash version)
+areas+=(english-only emdash doc-claims version)
 if [ ${#forced[@]} -gt 0 ]; then areas=("${forced[@]}"); fi
 
 log_step "${#changed[@]} changed path(s) since $base; areas: ${areas[*]}"
@@ -349,6 +349,14 @@ area_english-only() {
 # The whole tree minus scripts/emdash-allowlist.txt: none remain, so any hit is new.
 area_emdash() {
   scripts/check-emdash.sh
+}
+
+# The whole tree, because renaming or deleting any file, target or variable can break a doc: about a second.
+area_doc-claims() {
+  python3 -I scripts/check_doc_claims.py
+  if has scripts/check_doc_claims.py scripts/test_check_doc_claims.py; then
+    python3 -I scripts/test_check_doc_claims.py
+  fi
 }
 
 # Every version string against VERSION and each library against itself: milliseconds, and a bump or a hand

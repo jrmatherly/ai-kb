@@ -276,7 +276,7 @@ func (c *Chunk) EmbeddingContent() string {
 Design points:
 
 - **It affects the embedding only, never the source text**: `processChunks` builds the index content as `knowledge title + "\n" + chunk.EmbeddingContent()`, so the vector carries the section context, while Content stays a verbatim slice of the source and the `StartAt/EndAt` offset invariant holds.
-- **Persisted in the `chunks.context_header` column** (migration `migrations/versioned/000078_chunk_editing_and_custom_metadata`). Earlier versions kept it in memory only (`gorm:"-"`) and dropped it once indexing finished. With manual chunk editing, re-indexing a single chunk must reproduce the same index input, so the field now lands in the database. `json:"-"` is unchanged, so API responses still omit it.
+- **Persisted in the `chunks.context_header` column** (migration `migrations/versioned/000078_chunk_editing_and_custom_metadata.up.sql`). Earlier versions kept it in memory only (`gorm:"-"`) and dropped it once indexing finished. With manual chunk editing, re-indexing a single chunk must reproduce the same index input, so the field now lands in the database. `json:"-"` is unchanged, so API responses still omit it.
 - In parent-child mode, `mergeBreadcrumbs` (`strategy.go`) merges the parent and child breadcrumbs and drops a duplicated first line, so a child gets a finer path than its parent.
 
 ### Parent-child chunking (multi-granularity)

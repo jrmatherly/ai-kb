@@ -40,6 +40,22 @@ jobs:
       - name: 🔎 Check tracked files for em dashes
         run: scripts/check-emdash.sh
 
+  doc-claims:
+    name: 🔎 Doc claims
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: 🔎 Check that the paths, make targets and variables in the docs exist
+        run: python3 -I scripts/check_doc_claims.py
+
+      - name: 🧪 Test the check
+        run: python3 -I scripts/test_check_doc_claims.py
+
   shellcheck:
     name: 🔎 Shellcheck
     runs-on: ubuntu-latest

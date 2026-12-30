@@ -1,6 +1,6 @@
 ---
 name: validate
-description: Run the checks for what changed in this repo through scripts/validate.sh, the local equivalent of the per-area CI workflows (`--list` prints the areas a change touches; the English-only, em dash and version gates always run). Use before every commit, after a cherry-pick batch, after a translation or rebrand batch, and whenever asked "does it pass", "run the tests", "validate", "check my changes" or "is CI green".
+description: Run the checks for what changed in this repo through scripts/validate.sh, the local equivalent of the per-area CI workflows (`--list` prints the areas a change touches; the English-only, em dash, doc claims and version gates always run). Use before every commit, after a cherry-pick batch, after a translation or rebrand batch, and whenever asked "does it pass", "run the tests", "validate", "check my changes" or "is CI green".
 argument-hint: "[--base <rev>] [--list] [--area <name>]"
 allowed-tools: Bash(scripts/validate.sh *)
 ---
