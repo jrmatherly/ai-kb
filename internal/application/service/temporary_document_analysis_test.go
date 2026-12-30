@@ -330,14 +330,15 @@ func TestParseRecordsPagesBeyondTheOCRLimit(t *testing.T) {
 		options     string
 		model       scriptedVLM
 		read, total int
+		covered     bool
 	}{
-		{"limit below the page count", `{"image_understanding":true,"ocr_max_pages":2}`, readable, 2, 10},
-		{"limit equals the page count", `{"image_understanding":true,"ocr_max_pages":10}`, readable, 0, 0},
-		{"default limit", `{"image_understanding":true}`, readable, 8, 10},
-		{"scans are not read", `{"ocr_max_pages":2}`, readable, 0, 0},
-		{"pages without text", `{"image_understanding":true}`, blank, 8, 10},
-		{"pages without text, scans are not read", `{"image_understanding":false}`, blank, 0, 0},
-		{"no page could be read", `{"image_understanding":true,"ocr_max_pages":2}`, scriptedVLM{}, 0, 0},
+		{"limit below the page count", `{"image_understanding":true,"ocr_max_pages":2}`, readable, 2, 10, true},
+		{"limit equals the page count", `{"image_understanding":true,"ocr_max_pages":10}`, readable, 0, 0, true},
+		{"default limit", `{"image_understanding":true}`, readable, 8, 10, true},
+		{"scans are not read", `{"ocr_max_pages":2}`, readable, 0, 0, false},
+		{"pages without text", `{"image_understanding":true}`, blank, 8, 10, false},
+		{"pages without text, scans are not read", `{"image_understanding":false}`, blank, 0, 0, false},
+		{"no page could be read", `{"image_understanding":true,"ocr_max_pages":2}`, scriptedVLM{}, 0, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			options := `{"vlm_model_id":"v",` + tc.options[1:]
@@ -360,6 +361,7 @@ func TestParseRecordsPagesBeyondTheOCRLimit(t *testing.T) {
 			require.NoError(t, err)
 			require.Equal(t, tc.read, result.Attachments[0].OCRPagesRead)
 			require.Equal(t, tc.total, result.Attachments[0].OCRPagesTotal)
+			require.Equal(t, tc.covered, result.Attachments[0].ImagesRead)
 		})
 	}
 }
@@ -393,6 +395,7 @@ func (r mixedReader) Read(context.Context, *types.ReadRequest) (*types.ReadResul
 func TestParseReadsTheScannedPagesOfAPDFWithText(t *testing.T) {
 	model := scriptedVLM{ocr: map[string]string{"two": "Rent is 900 a month.", "four": "Annex: house rules."}}
 	refusesSecond := scriptedVLM{ocr: map[string]string{"two": "Rent is 900 a month."}}
+	emptyReplies := scriptedVLM{ocr: map[string]string{"two": "", "four": ""}}
 	for _, tc := range []struct {
 		name          string
 		sourceType    string
@@ -414,6 +417,7 @@ func TestParseReadsTheScannedPagesOfAPDFWithText(t *testing.T) {
 			name: "a page was refused", sourceType: "scanned_pdf", options: `"image_understanding":true`,
 			model: refusesSecond, two: "\n\nRent is 900 a month.", understanding: "failed",
 		},
+		{name: "blank pages", sourceType: "scanned_pdf", options: `"image_understanding":true`, model: emptyReplies},
 		{name: "switched off", sourceType: "scanned_pdf", options: `"image_understanding":false`, model: model},
 		{name: "no scanned page", sourceType: "pdf_text_layer", options: `"image_understanding":true`, model: model},
 	} {
@@ -431,12 +435,50 @@ func TestParseReadsTheScannedPagesOfAPDFWithText(t *testing.T) {
 				"\n\n![a (1)_page_2.jpg](local://two.jpg)"+tc.two+"\n\nSigned by both sides."+
 				"\n\n![a (1)_p3_img1.jpg](local://figure.jpg)"+
 				"\n\n![a (1)_page_4.jpg](local://four.jpg)"+tc.four, content)
-			// The figure was not read, so the document never counts as covered ("vlm").
+			// The figure was not read, so the text never stands in for the pictures ("vlm").
 			require.Equal(t, tc.understanding, metadata["image_understanding"])
 			require.Equal(t, tc.read, metadata["ocr_pages_read"])
 			require.Equal(t, tc.total, metadata["ocr_pages_total"])
 		})
 	}
+}
+
+func TestParseReadsAPicture(t *testing.T) {
+	model := scriptedVLM{ocr: map[string]string{"picture": "EXIT"}, caption: "a green door sign"}
+	svc := &temporaryDocumentService{
+		fileService: pictureFiles{}, modelService: &fakeVLMModelService{model: &model},
+	}
+	content, _, metadata, err := svc.parse(t.Context(), &types.TemporaryDocument{
+		FileName: "a.png", FileType: ".png", ProcessingOptions: types.JSON(`{"vlm_model_id":"v"}`),
+	})
+	require.NoError(t, err)
+	require.True(t, strings.HasSuffix(content, "a green door sign\n\nEXIT"), content)
+	require.Equal(t, "vlm", metadata["image_understanding"])
+}
+
+// stuckVLM answers only when its time is up.
+type stuckVLM struct{ scriptedVLM }
+
+func (*stuckVLM) Predict(ctx context.Context, _ [][]byte, _ string) (string, error) {
+	<-ctx.Done()
+	return "", ctx.Err()
+}
+
+func TestParseKeepsTheTextWhenPagesTakeTooLong(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), temporaryDocumentSaveReserve+50*time.Millisecond)
+	defer cancel()
+	svc := &temporaryDocumentService{
+		fileService: pictureFiles{}, modelService: &fakeVLMModelService{model: &stuckVLM{}},
+		documentReader: mixedReader{sourceType: "scanned_pdf"},
+	}
+	content, _, metadata, err := svc.parse(ctx, &types.TemporaryDocument{
+		FileName: "a.pdf", FileType: ".pdf",
+		ProcessingOptions: types.JSON(`{"vlm_model_id":"v","image_understanding":true}`),
+	})
+	require.NoError(t, err)
+	require.NoError(t, ctx.Err(), "no time left to save the document")
+	require.Contains(t, content, mixedPDFText)
+	require.Equal(t, "failed", metadata["image_understanding"])
 }
 
 func TestPlacePageTextsKeepsTablesWhole(t *testing.T) {

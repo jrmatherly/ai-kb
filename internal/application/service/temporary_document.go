@@ -34,14 +34,18 @@ const (
 	temporaryDocumentInlineTokens   = 12000
 	temporaryDocumentPromptBudget   = 12000
 	temporaryDocumentMaxPromptParts = 16
-	// defaultTemporaryDocumentImageOCRMaxPages caps how many page images a
-	// document with scanned pages may send to the VLM, bounding OCR latency.
+	// defaultTemporaryDocumentImageOCRMaxPages caps how many scanned
+	// pages or pictures one document may send to the VLM, bounding OCR latency.
 	// Override via AIKB_CHAT_ATTACHMENT_OCR_MAX_PAGES.
 	defaultTemporaryDocumentImageOCRMaxPages = 8
 	// temporaryDocumentLowTextRunes is the extracted-text threshold (in runes,
 	// ignoring image markdown) below which a document is treated as
-	// scanned/image-only, so the VLM OCR reads every picture in it.
+	// scanned/image-only, so every picture in it counts as a page for the VLM OCR.
 	temporaryDocumentLowTextRunes = 200
+	// temporaryDocumentSaveReserve is the part of the task's time that image
+	// understanding leaves for saving, so slow page OCR costs pages and not the
+	// whole document.
+	temporaryDocumentSaveReserve = 30 * time.Second
 	// defaultTemporaryDocumentOCRConcurrency bounds how many page images are
 	// OCR'd by the VLM at once. Multi-page scans benefit from concurrent OCR
 	// (wall-clock latency drops roughly linearly); the default matches the page
@@ -492,8 +496,7 @@ func (s *temporaryDocumentService) parse(ctx context.Context, document *types.Te
 		}
 	}
 	content := result.MarkdownContent
-	pictures := inlineImages(result.ImageRefs)
-	scanned := scannedPages(ext, options, metadata, pictures, content)
+	scanned := scannedPages(ext, options, metadata, inlineImages(result.ImageRefs), content)
 	maxOCRPages := temporaryDocumentImageOCRMaxPages()
 	if options.OCRMaxPages > 0 {
 		maxOCRPages = options.OCRMaxPages
@@ -506,11 +509,19 @@ func (s *temporaryDocumentService) parse(ctx context.Context, document *types.Te
 			pages[i].OriginalRef = images[at].URL // what the content links to by now
 		}
 	}
-	enriched, analysisErr := s.applyImageUnderstanding(ctx, ext, options, data, pages, content)
+	ocrCtx := ctx
+	if deadline, ok := ctx.Deadline(); ok {
+		var cancel context.CancelFunc
+		ocrCtx, cancel = context.WithDeadline(ctx, deadline.Add(-temporaryDocumentSaveReserve))
+		defer cancel()
+	}
+	// Next to text pages, figures and photo pages can stay unread without an
+	// error, so the text never stands in for the pictures of such a document.
+	covered := !hasEnoughText(content)
+	enriched, analysisErr := s.applyImageUnderstanding(ocrCtx, ext, options, data, pages, content)
 	if enriched != "" {
 		content = enriched
-		// Figures next to scanned pages stay unread, so the text does not cover them.
-		if docparser.IsImageFormat(ext) || len(scanned) == len(pictures) {
+		if covered {
 			metadata[types.TemporaryDocumentImageUnderstandingKey] = "vlm"
 		}
 	}
@@ -525,6 +536,12 @@ func (s *temporaryDocumentService) parse(ctx context.Context, document *types.Te
 		metadata[types.TemporaryDocumentImageUnderstandingKey] = types.TemporaryDocumentImageUnderstandingFailed
 	}
 	return content, images, metadata, nil
+}
+
+// hasEnoughText reports whether the parser found so much text that the document
+// is not treated as scanned/image-only.
+func hasEnoughText(content string) bool {
+	return docparser.ApproxTextRunes(content) >= temporaryDocumentLowTextRunes
 }
 
 // scannedPageName matches the file names docreader gives rendered pages
@@ -542,7 +559,7 @@ func scannedPages(
 	if options.VLMModelID == "" || !options.ImageUnderstanding || docparser.IsImageFormat(ext) {
 		return nil
 	}
-	if docparser.ApproxTextRunes(content) < temporaryDocumentLowTextRunes {
+	if !hasEnoughText(content) {
 		return pictures
 	}
 	if metadata["image_source_type"] != "scanned_pdf" {
@@ -557,7 +574,7 @@ func scannedPages(
 // text. Standalone image uploads run an OCR-first cascade: OCR is attempted and
 // a caption is only generated as a fallback when OCR yields little text (so a
 // text-bearing screenshot costs one VLM call, while a diagram/photo falls back
-// to a caption). This only kicks in when the parsed content is text-poor, i.e.
+// to a caption). The cascade only runs when the parsed content is text-poor, i.e.
 // no dedicated OCR engine already ran. The pages picked by scannedPages get an
 // OCR-only pass to keep latency predictable. Returns the enriched content, or ""
 // to keep the original content unchanged. The error says that a picture stayed
@@ -580,17 +597,17 @@ func (s *temporaryDocumentService) applyImageUnderstanding(
 		// A dedicated OCR parser engine may already have produced text; only
 		// fall back to the VLM when the parsed content is text-poor. OCR runs
 		// first and a caption is generated only if OCR comes back sparse.
-		if docparser.ApproxTextRunes(content) >= temporaryDocumentLowTextRunes || len(fileData) == 0 {
+		if hasEnoughText(content) || len(fileData) == 0 {
 			return "", nil
 		}
 		pages = []types.ImageRef{{ImageData: fileData}}
-		texts, err = s.understandImagesWithVLM(ctx, options.VLMModelID, pages, false, true)
+		texts, err = s.understandImagesWithVLM(ctx, options.VLMModelID, pages, false, false)
 		if err != nil && docparser.TextCoversImage(content) {
 			logger.Warnf(ctx, "temporary document: the parser's text is used after %v", err)
 			err = nil
 		}
 	case len(pages) > 0:
-		texts, err = s.understandImagesWithVLM(ctx, options.VLMModelID, pages, true, false)
+		texts, err = s.understandImagesWithVLM(ctx, options.VLMModelID, pages, true, hasEnoughText(content))
 	default:
 		return "", nil
 	}
@@ -623,16 +640,17 @@ func placePageTexts(content string, pages []types.ImageRef, texts []string) stri
 
 // understandImagesWithVLM runs an OCR-first cascade over the given image bytes
 // using the configured VLM and returns one text per image. Every page is OCR'd
-// (with bounded concurrency); a caption is generated only when captionFallback
-// is set AND the combined OCR yield is too sparse to be useful (below
+// (with bounded concurrency); a caption is generated only for a picture that is
+// not a scanned page AND whose OCR yield is too sparse to be useful (below
 // docparser.ImageTextSufficientRunes). This mirrors RAGFlow's OCR>VLM cascade:
 // text-bearing images are served by OCR alone in a single round-trip, while
 // diagrams/photos/icons - where OCR finds little - get a semantic caption
 // instead. An error on one image does not stop the others: the extracted texts
 // come back together with an error when a picture stayed unread. An OCR error
-// that the caption makes up for is not one.
+// that the caption makes up for is not one, and neither is an empty reply for a
+// page of a document whose other pages hold text (besideText).
 func (s *temporaryDocumentService) understandImagesWithVLM(
-	ctx context.Context, vlmModelID string, images []types.ImageRef, scanned, captionFallback bool,
+	ctx context.Context, vlmModelID string, images []types.ImageRef, scanned, besideText bool,
 ) ([]string, error) {
 	model, err := s.modelService.GetVLMModel(ctx, vlmModelID)
 	if err != nil {
@@ -678,7 +696,7 @@ func (s *temporaryDocumentService) understandImagesWithVLM(
 	// Caption fallback: only when OCR came back sparse. A single caption over
 	// the first image is prepended so the semantic description leads the (thin)
 	// OCR text. Text-rich images skip this entirely, saving a VLM round-trip.
-	if captionFallback && len(images) > 0 &&
+	if !scanned && len(images) > 0 &&
 		ocrRunes < docparser.ImageTextSufficientRunes {
 		c, capErr := model.Predict(ctx, [][]byte{images[0].ImageData}, buildVLMCaptionPrompt(ctx, types.VLMConfig{}))
 		if caption := strings.TrimSpace(c); capErr == nil && caption != "" {
@@ -694,7 +712,7 @@ func (s *temporaryDocumentService) understandImagesWithVLM(
 		}
 	}
 
-	if slices.ContainsFunc(ocrResults, func(text string) bool { return text != "" }) {
+	if besideText || slices.ContainsFunc(ocrResults, func(text string) bool { return text != "" }) {
 		// Next to pages that were read, an empty reply is a blank page.
 		ocrErrs = slices.DeleteFunc(ocrErrs, func(err error) bool {
 			var invalid *ocrValidationError

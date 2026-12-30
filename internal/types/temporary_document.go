@@ -21,7 +21,7 @@ const (
 	TemporaryDocumentImageUnderstandingKey    = "image_understanding"
 	TemporaryDocumentImageUnderstandingFailed = "failed"
 	// TemporaryDocumentOCRPagesReadKey and TemporaryDocumentOCRPagesTotalKey are
-	// the metadata keys of a scan with more pages than the OCR page limit: how
+	// the metadata keys of a document with more scanned pages than the limit: how
 	// many the vision model was sent, and how many there are. Unset otherwise.
 	TemporaryDocumentOCRPagesReadKey  = "ocr_pages_read"
 	TemporaryDocumentOCRPagesTotalKey = "ocr_pages_total"
@@ -85,13 +85,14 @@ func (d *TemporaryDocument) BeforeCreate(_ *gorm.DB) error {
 }
 
 // ImageUnderstanding returns the TemporaryDocumentImageUnderstandingKey value,
-// or "" when the vision model was not asked or added nothing.
+// or "" when the vision model was not asked, added nothing, or read the scanned
+// pages of a document that also holds text.
 func (d *TemporaryDocument) ImageUnderstanding() string {
 	return d.metadataString(TemporaryDocumentImageUnderstandingKey)
 }
 
 // OCRPages returns how many pages the vision model was sent and how many the
-// scan has, or zeros when the OCR page limit cut nothing off.
+// document has, or zeros when the OCR page limit cut nothing off.
 func (d *TemporaryDocument) OCRPages() (read, total int) {
 	read, _ = strconv.Atoi(d.metadataString(TemporaryDocumentOCRPagesReadKey))
 	total, _ = strconv.Atoi(d.metadataString(TemporaryDocumentOCRPagesTotalKey))
