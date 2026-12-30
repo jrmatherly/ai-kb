@@ -171,7 +171,7 @@ run_go_test_packages() {
   (
     cd "$ROOT"
     # Match app.yml: a developer's custom log template must not alter assertions.
-    # No -race: it makes a run several times slower, and app.yml runs every Go change with it.
+    # No -race: it makes a run several times slower, and app.yml tests with it.
     LOG_FORMAT="" go test "${pkgs[@]}"
   )
   log_ok "go test"

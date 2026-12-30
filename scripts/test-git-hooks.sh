@@ -172,17 +172,21 @@ guard "$fixture/repo/a.md" || { echo "guard-generated refused a file outside the
 push="$fixture/push"
 mkdir -p "$push/scripts/git-hooks" && git -C "$push" init -q -b main
 cp "$repo_root/scripts/git-hooks/pre-push" "$repo_root/scripts/git-hooks/common.sh" "$push/scripts/git-hooks/"
-printf '#!/usr/bin/env bash\necho "$2" > "$PUSH_BASE_LOG"\n' > "$push/scripts/validate.sh"
+printf '#!/usr/bin/env bash\n[ "$1" = --base ] && echo "$2" > "$PUSH_BASE_LOG"\nexit "${PUSH_VALIDATE_RC:-0}"\n' \
+  > "$push/scripts/validate.sh"
 chmod +x "$push/scripts/validate.sh"
 printf '#!/usr/bin/env bash\nexit 1\n' > "$fixture/bin/gh"
 chmod +x "$fixture/bin/gh"
 export PUSH_BASE_LOG="$fixture/push-base"
 push_git() { git -C "$push" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false "$@"; }
 push_commit() { push_git commit -q --allow-empty -m "$1" && git -C "$push" rev-parse HEAD; }
-expect_base() { # <case> <remote sha> <want>
+run_push() { # <remote sha>
   rm -f "$PUSH_BASE_LOG"
-  printf 'refs/heads/b %s refs/heads/b %s\n' "$(git -C "$push" rev-parse HEAD)" "$2" |
-    (cd "$push" && scripts/git-hooks/pre-push origin) > "$fixture/push.log" 2>&1 || { cat "$fixture/push.log" >&2; exit 1; }
+  printf 'refs/heads/b %s refs/heads/b %s\n' "$(git -C "$push" rev-parse HEAD)" "$1" |
+    (cd "$push" && scripts/git-hooks/pre-push origin) > "$fixture/push.log" 2>&1
+}
+expect_base() { # <case> <remote sha> <want>
+  run_push "$2" || { cat "$fixture/push.log" >&2; exit 1; }
   [[ "$(cat "$PUSH_BASE_LOG")" == "$3" ]] || { echo "pre-push, $1: base $(cat "$PUSH_BASE_LOG"), want $3" >&2; exit 1; }
 }
 zero=0000000000000000000000000000000000000000
@@ -203,5 +207,18 @@ main2="$(push_commit main2)"
 git -C "$push" switch -q b
 push_git merge -q --no-edit main > /dev/null
 expect_base "merged main" "$pushed" "$main2"
+pushed="$(git -C "$push" rev-parse HEAD)"
+push_commit another > /dev/null
+if PUSH_VALIDATE_RC=1 run_push "$pushed"; then
+  echo "pre-push accepted a push that validate.sh failed" >&2
+  exit 1
+fi
+printf 'echo x \n' > "$push/a.sh"
+git -C "$push" add a.sh
+push_commit whitespace > /dev/null
+if run_push "$pushed"; then
+  echo "pre-push accepted trailing whitespace in a pushed commit" >&2
+  exit 1
+fi
 
 echo 'Git hook coverage checks passed'

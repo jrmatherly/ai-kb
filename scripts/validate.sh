@@ -113,8 +113,9 @@ area_go() {
   run_app_vet_test
   if go_tests; then go test -tags desktop ./internal/container; fi
   # Minutes, and seldom a new result without a dependency change; go vet has already compiled the server.
-  if [ ${#forced[@]} -gt 0 ] || has go.mod go.sum 'cli/go.*' 'client/go.*' scripts/check-govulncheck.sh \
-    scripts/test-check-govulncheck.sh scripts/govulncheck-allowlist.txt; then
+  # app.yml runs both on any other Go change, but does not start for docreader/ and third_party/anydoc-go/.
+  if [ ${#forced[@]} -gt 0 ] || has go.mod go.sum 'cli/go.*' 'client/go.*' 'docreader/*.go' \
+    'third_party/anydoc-go/*.go' scripts/check-govulncheck.sh scripts/test-check-govulncheck.sh scripts/govulncheck-allowlist.txt; then
     go build -o /dev/null ./cmd/server
     log_ok "go build ./cmd/server"
     if need jq; then bash scripts/test-check-govulncheck.sh; fi
@@ -238,7 +239,8 @@ area_anydoc() {
   # Needs the patched-anydoc/ tree the build just materialized.
   if need cargo-audit; then (cd third_party/anydoc-go && cargo audit); fi
   go vet -tags anydoc ./internal/infrastructure/docparser/...
-  if go_tests; then go test -tags anydoc ./internal/infrastructure/docparser/...; fi
+  # -count=1: the test cache does not see the Rust archive that cgo links.
+  if go_tests; then go test -tags anydoc -count=1 ./internal/infrastructure/docparser/...; fi
   go build -tags anydoc -o /dev/null ./cmd/server
 }
 
