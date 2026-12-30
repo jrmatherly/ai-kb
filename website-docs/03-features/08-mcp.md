@@ -161,8 +161,8 @@ Transports (`MCPTransportType`):
 
 | Transport | Constant | Status | Notes |
 | --- | --- | --- | --- |
-| SSE | `sse` | Supported | Server-Sent Events; `client.NewSSEMCPClient`, or `client.NewOAuthSSEClient` with OAuth |
-| Streamable HTTP | `http-streamable` | Supported | MCP Streamable HTTP; `client.NewStreamableHttpClient`, or `client.NewOAuthStreamableHttpClient` with OAuth |
+| SSE | `sse` | Supported | Server-Sent Events; `transport.NewSSE`, with `transport.WithOAuth` for OAuth |
+| Streamable HTTP | `http-streamable` | Supported | MCP Streamable HTTP; `transport.NewStreamableHTTP`, with `transport.WithHTTPOAuth` for OAuth |
 | Stdio | `stdio` | **Disabled** | Rejected for security (command injection risk) in `NewMCPClient`, `MCPManager.GetOrCreateClient`, `CreateMCPService` and `UpdateMCPService` with `"stdio transport is disabled for security reasons"` |
 
 > Note: the type system still has `MCPTransportStdio` and the `StdioConfig` fields (`command` and `args`), and `mcp_tool.go` still has a stdio branch for connection release, but every runtime entry point that would create a stdio client is blocked. Only SSE and Streamable HTTP are usable.

@@ -48,7 +48,7 @@ Use RAG to look things up, the agent for multi-step tasks, and the wiki to organ
 Beyond the three modes:
 
 - **Memory and curation**: cross-session long-term memory keeps the profile, preferences and facts a user has confirmed. Folder uploads keep their directory tree, and retrieval chunks can be edited, diffed and rolled back.
-- **Data sources and formats**: auto-sync from Feishu wiki / Feishu Drive / Confluence / GitLab / GitHub / Bitbucket / Tencent IMA / Notion / Yuque / DingTalk Docs / Seafile / OneDrive / SharePoint / RSS, with more on the way. 10+ document formats including PDF, Word, images, Excel and XMind; Office files are parsed in-process by anydoc.
+- **Data sources and formats**: auto-sync from Feishu wiki / Feishu Drive / Confluence / GitLab / GitHub / Bitbucket / Tencent IMA / Notion / Yuque / DingTalk Docs / Seafile / OneDrive / SharePoint / RSS. 10+ document formats including PDF, Word, images, Excel and XMind; Office files are parsed in-process by anydoc.
 - **Channels and integrations**: Q&A in WeCom, Feishu, Slack, Telegram and other IM apps; an embed widget for external websites; a built-in MCP Server for Cursor, Claude and other AI tools; scoped API keys with a principal model for programmatic access.
 - **Models**: 30 built-in provider definitions (WeKnoraCloud among them, opt-in with `AIKB_WEKNORACLOUD_ENABLED=true`) with a generated model catalog, including OpenAI, Anthropic, DeepSeek, Qwen (Alibaba Cloud), Zhipu, Hunyuan, Gemini, MiniMax, NVIDIA and LiteLLM, plus Ollama for local models.
 - **Permissions and operations**: multi-workspace RBAC (four roles, per-resource ownership, per-workspace audit log), several storage instances per workspace, a runtime task-queue dashboard with worker-pool governance, and Langfuse tracing for agent steps, token usage and pipelines.
@@ -143,51 +143,9 @@ All options, hardware requirements and deployment topologies: [Installation guid
 
 ## What's New
 
-### Unreleased <sub>· [changelog](./CHANGELOG.md)</sub>
+[CHANGELOG.md](./CHANGELOG.md) lists what changed in each release, and the [releases page](https://github.com/jrmatherly/ai-kb/releases) has the downloads. Before you upgrade, read the entries marked **BREAKING** between your version and the new one.
 
-Microsoft OneDrive (work or school) and SharePoint data sources with Graph delta sync, offered by default; below 768px the sidebar becomes an overlay drawer, so phones get a 390px layout.
-
-### 2026.10.23 <sub>· [changelog](./CHANGELOG.md)</sub>
-
-Bitbucket Cloud data source and `.mdx` import through upload, URL import and every data-source sync.
-
-### 2026.10.22 <sub>· [changelog](./CHANGELOG.md)</sub>
-
-GitHub data source for github.com, ghe.com and GitHub Enterprise Server repositories.
-
-### 2026.10.21 <sub>· [changelog](./CHANGELOG.md)</sub>
-
-**Breaking:** `AIKB_DATASOURCE_TYPES` limits which data source types can be created (set `all` for every type). Also the UI switches `AIKB_DOCS_URL` and `AIKB_GITHUB_LINK_ENABLED`, and notarized macOS DMGs (2026.10.21.3).
-
-### 2026.10.20 <sub>· [changelog](./CHANGELOG.md)</sub>
-
-OIDC groups to roles: map identity-provider groups to system admin and workspace roles.
-
-### 2026.10.18.1 <sub>· [changelog](./CHANGELOG.md)</sub>
-
-The `aikb` CLI ships with every release for macOS, Linux and Windows: `brew install jrmatherly/ai-kb/aikb`, Scoop from the same tap, or archives with sha256 files and build provenance attestations.
-
-### 2026.10.18 <sub>· [changelog](./CHANGELOG.md)</sub>
-
-Audit log Tier 1 (logins, API keys, model and integration changes), the `AIKB_IM_PLATFORMS` allow-list, the upstream cloud parser and provider behind `AIKB_WEKNORACLOUD_ENABLED`, the Agent skill page with the new `ai-kb-ingest` skill, and Helm chart 0.4 with external database and Redis values.
-
-### 2026.10.17.1 <sub>· [changelog](./CHANGELOG.md)</sub>
-
-Every image runs as a non-root user on a read-only root filesystem, the Helm chart fits the `restricted` Pod Security Standard, and the chart is published to GHCR.
-
-### 2026.10.17 <sub>· [changelog](./CHANGELOG.md)</sub>
-
-The AI KB browser extension for Chrome and Edge, error responses scrubbed of internal details, govulncheck findings gating Go CI, a 0.6 GB app image and weekly image rebuilds on fresh bases.
-
-### 2026.10.15.1 <sub>· [changelog](./CHANGELOG.md)</sub>
-
-Security fixes for spreadsheet parsing (16 excelize advisories) and the remaining Go and katex advisories, Lite and desktop builds that start (2026.10.15 embeds gojieba's dictionaries), a Windows installer and Linux tarball on every release, and the `ai-kb-mcp` package on PyPI.
-
-### 2026.10.13 <sub>· [changelog](./CHANGELOG.md)</sub>
-
-The first AI KB release: the rename (images `ghcr.io/jrmatherly/ai-kb-*`, CLI `aikb`, env prefix `AIKB_`), English-only UI, dated CalVer versions, a uniform `{success, error}` error envelope, hash-only API keys, `.xls` / `.xlsb` workbooks and held-back mass deletions in data-source syncs.
-
-AI KB started from [Tencent/WeKnora](https://github.com/Tencent/WeKnora) at v0.8.2 plus 268 commits on 2026-10-12; everything since is in [CHANGELOG.md](./CHANGELOG.md).
+AI KB started from [Tencent/WeKnora](https://github.com/Tencent/WeKnora) at v0.8.2 plus 268 commits on 2026-10-12.
 
 ## Product Tour
 
@@ -250,7 +208,7 @@ A modular pipeline from document parsing, vectorization and retrieval to LLM inf
 | Vector databases | PostgreSQL (pgvector) / Elasticsearch / OpenSearch / Milvus / Weaviate / Qdrant / Apache Doris / Tencent VectorDB |
 | [Object storage](https://ai-kb.matherly.net/docs/03-features/19-storage-backends) | Local / Tencent Cloud COS / MinIO / AWS S3 / Volcengine TOS / Alibaba Cloud OSS / Kingsoft Cloud KS3 / Huawei Cloud OBS |
 | [Document formats](https://ai-kb.matherly.net/docs/03-features/03-document-parsing) | PDF / Word / PPT / Excel / CSV / TXT / Markdown / MDX / HTML / EPUB / MHTML / JSON / XMind / images |
-| [Data sources](https://ai-kb.matherly.net/docs/03-features/10-datasource) | Feishu wiki / Feishu Drive / Lark / Confluence / GitLab / GitHub / Bitbucket / Tencent IMA / Notion / Yuque / DingTalk Docs / Seafile / OneDrive / SharePoint / RSS |
+| [Data sources](https://ai-kb.matherly.net/docs/03-features/10-datasource) | Feishu wiki / Feishu Drive / Lark / Confluence / GitLab / GitHub / Bitbucket / Tencent IMA / Notion / Yuque / DingTalk Docs / Seafile / OneDrive / SharePoint / RSS (six offered by default; `AIKB_DATASOURCE_TYPES=all` opens the rest) |
 | [IM channels](https://ai-kb.matherly.net/docs/03-features/12-im-integration) | WeCom / Feishu / Lark / QQBot / Slack / Telegram / DingTalk / Mattermost / WeChat / Yunzhijia |
 | [Web search](https://ai-kb.matherly.net/docs/03-features/11-web-search) | DuckDuckGo / Bing / Google / Brave / Tavily / Baidu / Ollama / SearXNG / Keenable / Zhipu AI / Exa / Metaso / Bocha / Serply |
 | Deployment | Docker Compose / Kubernetes (Helm) / Lite single binary / desktop app; offline and private-cloud installs; English UI |
@@ -271,7 +229,7 @@ A modular pipeline from document parsing, vectorization and retrieval to LLM inf
 
 ### Command-Line Interface
 
-`aikb` is the official CLI for driving the API from a terminal or an AI agent. It is **agent-first**: every command emits a stable JSON envelope by default (with typed error codes mapped to exit codes), and `--format text` renders for humans. It also serves a curated MCP tool surface (`aikb mcp serve`) and ships bundled Agent Skills.
+`aikb` is the official CLI for driving the API from a terminal or an AI agent. It is **agent-first**: commands emit a stable JSON envelope by default (with typed error codes mapped to exit codes), and `--format text` renders for humans. It also serves a curated MCP tool surface (`aikb mcp serve`) and ships bundled Agent Skills.
 
 ```bash
 brew install jrmatherly/ai-kb/aikb  # macOS and Linux; Windows: scoop bucket add ai-kb https://github.com/jrmatherly/homebrew-ai-kb && scoop install ai-kb/aikb

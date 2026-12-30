@@ -22,8 +22,8 @@
 # need to list each var separately under `environment:`.
 #
 # Re-applied on every application startup - editing the file and restarting is
-# enough for changes to take effect. Entries removed from the file are NOT
-# auto-deleted from the database; clean them up manually if you need to.
+# enough for changes to take effect. A model removed from the file is soft-deleted
+# at the next start, unless an administrator edited it at runtime.
 
 builtin_models: []
 

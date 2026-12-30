@@ -82,9 +82,7 @@ Until the hard cap is reached the system removes auto-generated history first an
 
 ### Operation history (knowledge base activity stream)
 
-The Wiki once kept a separate operation log (the `wiki_log_entries` table, the `GET /wiki/log` endpoint and a log tab in WikiBrowser). That feed overlapped with the knowledge base activity stream and was removed as a whole in migration `000077_remove_wiki_log`: the table is dropped, legacy pages with `page_type = 'log'` are deleted, and `log` is no longer a valid page type.
-
-**The knowledge base activity stream is now the only operation history**:
+The knowledge base activity stream is the only operation history of the Wiki:
 
 - When an ingest batch ends, `wiki_ingest_batch.go` sums the actions of the batch by kind and calls `service.RecordWikiContentActivity()` to write one `wiki.content_changed` activity.
 - When a person creates, edits, reverts or deletes a page in WikiBrowser, `internal/handler/wiki_page.go` projects `manual_create` / `manual_edit` / `revert` / `manual_delete` into the activity stream the same way.

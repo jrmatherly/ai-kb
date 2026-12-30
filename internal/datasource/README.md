@@ -253,8 +253,6 @@ maximum so an unreasonable gateway header cannot indefinitely block later syncs.
 Without a valid hint, a rate-limit response imposes a 10-second cooldown by
 default. The three retries add a nominal 30 seconds of cooldown; shared pacing
 or further rate-limit responses from other clients can extend the total wait.
-This replaces the original 2/4/8-second backoff with a shared cooldown scoped
-to the affected API.
 Only callers of the same API share that cooldown. Requests retain the existing
 limit of three retries. Even when retries are exhausted, subsequent documents and other
 clients sharing that API wait for the cooldown. Waiting honors task cancellation.
@@ -274,30 +272,3 @@ remain paced and honor any cooldown imposed during the refresh.
 These budgets are process-local. Multiple backend instances or other applications
 using the same Feishu credentials may still hit the upstream quota; configure
 their combined traffic accordingly.
-
-## Future Enhancements
-
-1. **Webhook Support**: Real-time push from platforms that support webhooks
-2. **Conflict Resolution**: Advanced merge/conflict strategies for overlapping content
-3. **Rate Limiting**: Extend request pacing to other connectors and coordinate quotas across backend instances
-4. **Scheduling**: Full cron scheduler with time zone support
-5. **Monitoring**: Metrics, alerting, and sync health dashboards
-6. **Filtering**: User-defined filters for selective syncing (by title, date, tags, etc)
-7. **Transformation**: Content transformation pipelines (e.g., extract tables, summarize)
-8. **Deduplication**: Smart deduplication across multiple sources
-
-## Testing
-
-The framework is designed to be testable:
-
-- Mock connectors can be created for testing
-- No external dependencies required for core logic
-- Database operations isolated and mockable
-
-## Error Handling
-
-All operations return detailed error information:
-
-- Connection failures are captured and status updated
-- Partial failures are logged (some items succeed, some fail)
-- Error messages stored in DataSource for user troubleshooting

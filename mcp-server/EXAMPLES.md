@@ -302,66 +302,6 @@ Pass `knowledge_base_ids` when the agent has no knowledge bases of its own (chec
 }
 ```
 
-## End-to-end workflow
-
-### Scenario: build a complete knowledge Q&A system
-
-```bash
-# 1. Start the server
-python main.py --verbose
-
-# 2. Run these steps in the MCP client:
-```
-
-#### Step 1: create a knowledge base
-
-```json
-{
-  "tool": "create_knowledge_base",
-  "arguments": {
-    "name": "API Docs",
-    "description": "All API documentation"
-  }
-}
-```
-
-#### Step 2: add knowledge
-
-```json
-{
-  "tool": "create_knowledge_from_url",
-  "arguments": {
-    "kb_id": "the returned knowledge base ID",
-    "url": "https://docs.company.com/api",
-    "enable_multimodel": true
-  }
-}
-```
-
-#### Step 3: create a chat session
-
-```json
-{
-  "tool": "create_session",
-  "arguments": {
-    "title": "API questions"
-  }
-}
-```
-
-#### Step 4: start chatting
-
-```json
-{
-  "tool": "chat",
-  "arguments": {
-    "session_id": "session ID",
-    "query": "How do I use the user authentication API?",
-    "knowledge_base_ids": ["knowledge base ID"]
-  }
-}
-```
-
 ## Error handling
 
 A failed call returns a tool error whose text carries the HTTP error, for example `401 Client Error: Unauthorized`.
@@ -370,29 +310,6 @@ A failed call returns a tool error whose text carries the HTTP error, for exampl
 - 401 Unauthorized: check that `AIKB_API_KEY` is set and valid.
 - 403 Forbidden: the API key lacks the capability the route needs (see the workspace example above).
 - 404 Not Found: check the ID, or create the resource first.
-
-## Advanced configuration
-
-### Custom retrieval settings
-
-```json
-{
-  "tool": "hybrid_search",
-  "arguments": {
-    "kb_id": "kb_123456",
-    "query": "search query",
-    "vector_threshold": 0.8,
-    "keyword_threshold": 0.6,
-    "match_count": 15
-  }
-}
-```
-
-## Performance tips
-
-1. **Search thresholds**: set search thresholds to balance accuracy and performance
-2. **Session management**: clean up sessions you no longer need to save resources
-3. **Debug logs**: use the `--verbose` option to see debug logs
 
 ## Integration
 

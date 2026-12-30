@@ -535,7 +535,7 @@ The quota is checked before a KB is created and before knowledge is uploaded (th
 | GET | `/knowledge-bases/:id/move-targets` | ListMoveTargets | Viewer+ + KBAccessRead |
 | GET | `/knowledge-bases/:id/activity` | ListKnowledgeBaseActivity | OwnedKBOrAdmin + KBAccessRead (JWT only) |
 
-**Creation flow** (`internal/handler/knowledgebase.go`): Contributor check → tenant storage quota check → `EmbeddingModelID` check → `VectorStoreID` binding check → create → return the KB plus `vector_store_display`.
+**Creation flow** (`internal/handler/knowledgebase.go`): Contributor check → tenant storage quota check → `EmbeddingModelID` check → `VectorStoreID` binding check → create → return the KB plus `vector_store_name`, `vector_store_source`, `vector_store_engine_type` and `vector_store_status`.
 
 **Delete cascade**: every Knowledge in the KB → Chunk → vector index → keyword index → Wiki pages → tags → stored files → soft delete of the KB itself. An editor on the shared side cannot delete the source KB (deletion requires the owner tenant plus Admin-side permission).
 

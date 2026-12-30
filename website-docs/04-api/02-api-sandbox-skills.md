@@ -94,7 +94,7 @@ Changing the backend identity and deleting a config both check the remote instan
 
 Request `{config,config_id?,deep?}`; `config_id` restores the saved, redacted credentials while the destination is unchanged (400 otherwise). `deep=false` runs connection checks only; `true` also runs a temporary script, and a remote backend really creates and destroys a sandbox, which may incur backend usage. Admin+.
 
-A completed probe returns `{success:true,data:{ok,provider,checks,capabilities}}`. A failed probe can still be HTTP 200, so check `data.ok`; a parameter error returns 400 with `code` and `msg`. Each check carries `name`, `ok`, `message`, `reason` and `latency_ms`; `ok=null` means skipped, with `reason` as a stable code (`needs_deep_check`, `control_plane_unreachable`, `sandbox_not_created`, `sandbox_exec_failed`, `egress_restricted_by_policy`). For example, with deny-by-default egress the external probe is skipped by policy (`egress_restricted_by_policy`), which is not the same as verified external access.
+A completed probe returns `{success:true,data:{ok,provider,checks,capabilities}}`. A failed probe can still be HTTP 200, so check `data.ok`; a parameter error returns 400 with the standard error envelope. Each check carries `name`, `ok`, `message`, `reason` and `latency_ms`; `ok=null` means skipped, with `reason` as a stable code (`needs_deep_check`, `control_plane_unreachable`, `sandbox_not_created`, `sandbox_exec_failed`, `egress_restricted_by_policy`). For example, with deny-by-default egress the external probe is skipped by policy (`egress_restricted_by_policy`), which is not the same as verified external access.
 
 ```bash
 curl -X POST "$BASE/api/v1/system/sandbox-check" \

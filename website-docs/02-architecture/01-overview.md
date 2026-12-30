@@ -58,7 +58,7 @@ Besides the standard Docker Compose deployment, the repository supports:
 | Logging | `github.com/sirupsen/logrus` + lumberjack rotation | Custom formatter, `request_id` carried through every line |
 | Configuration | `github.com/spf13/viper` + `config/config.yaml` + environment variables | - |
 | Observability | OpenTelemetry + Langfuse (`internal/tracing/langfuse`) | Traces at the level of individual LLM calls |
-| gRPC | `google.golang.org/grpc` v1.84.0 | Calls docreader |
+| gRPC | `google.golang.org/grpc` v1.85.0 | Calls docreader |
 | LLM access | In-house protocol layer `internal/models/api` (one package per wire format: OpenAI, Anthropic, Gemini, DashScope and others), Ollama, the Tencent Cloud LKE SDK | 30 built-in provider definitions in `internal/models/providers`, see [Model management](../03-features/06-models.md) |
 | Vectors / retrieval | pgvector, ES v7/v8, OpenSearch, Qdrant, Milvus, Weaviate, Doris, Tencent VectorDB, sqlite-vec | Assembled at runtime from `RETRIEVE_DRIVER` and the `vector_stores` table |
 | Knowledge graph | `neo4j-go-driver/v6` | Optional |

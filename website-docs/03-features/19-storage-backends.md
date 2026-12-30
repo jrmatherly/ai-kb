@@ -24,7 +24,7 @@ This section is for a workspace Admin who wants to add a storage instance and de
 
 The storage backend of a knowledge base can be changed while it is empty. Once it holds files, the UI disables the selector and points to storage migration: file paths depend on the backend they were imported with, so switching in place would break access to the existing files. Create a new knowledge base and migrate the content instead.
 
-The same rule applies to a saved instance. Editing it may change its name, status and credentials, but the endpoint, region, bucket and path prefix are immutable; move the data with storage migration instead. A backend cannot be disabled or deleted while it is the workspace default or still bound to a knowledge base or an active resource, and a backend created from environment variables (`source: env`) is read-only.
+The same rule applies to a saved instance. Editing it may change its name, status, credentials, temporary bucket and TLS setting (a changed temporary bucket or TLS setting needs the access keys again), but the endpoint, region, bucket and path prefix are immutable; move the data with storage migration instead. A backend cannot be disabled or deleted while it is the workspace default or still bound to a knowledge base or an active resource, and a backend created from environment variables (`source: env`) is read-only.
 
 ## Connection parameters
 

@@ -230,7 +230,7 @@ curl -X DELETE $BASE/api/v1/system/admin/api-keys/3 -H "Authorization: Bearer $T
 
 Purpose: list platform runtime settings, or read one (platform key: `system_settings_read|manage`). The keys and their effects are in [Runtime settings reference](../03-features/20-platform-admin.md#runtime-settings-reference).
 
-Response: 200 `[SystemSetting]` / `SystemSetting` (raw, no envelope; fields `key,value,value_type,description,last_modified_by,last_modified_at`). The single read returns 400 for a key not in the registry and 404 for a known key that has no stored row yet.
+Response: 200 `[SystemSetting]` / `SystemSetting` (raw, no envelope; fields `key,value,value_type,description,last_modified_by,updated_at,...`). The single read returns 400 for a key not in the registry and 404 for a known key that has no stored row yet.
 
 ```bash
 curl $BASE/api/v1/system/admin/settings -H "Authorization: Bearer $TOKEN"

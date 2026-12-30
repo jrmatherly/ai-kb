@@ -63,7 +63,6 @@ flowchart LR
 | `fallback_response` | string | "Sorry, I am unable to answer this question." | Fixed fallback text |
 | `enable_rewrite` | bool | true | Multi-turn reference resolution / query rewrite |
 | `enable_query_expansion` | bool | true | Query expansion |
-| `enable_rerank` | bool | true | Enable reranking |
 | `fallback_prompt_id` | string | "default_fallback_prompt" | Fallback prompt template ID (`prompt_templates/fallback.yaml`, mode:"model") |
 | `rewrite_prompt_id` | string | "default_rewrite" | Rewrite template ID (a `content` system part plus a `user` part) |
 | `generate_summary_prompt_id` | string | "default_summary" | Document profile template ID (short summary plus gist, topics, type and typical questions, JSON output) |
@@ -78,26 +77,23 @@ flowchart LR
 | --- | --- | --- | --- |
 | `max_input_chars` | int | 8192 | Maximum characters sent to the LLM. A document profile only needs the beginning of the document to judge its topic, so 8k is enough; the old values 16384/24576 multiply the summary cost of every document |
 | `temperature` | float | 0.3 | Generation temperature |
-| `repeat_penalty` | float | 1.0 | Repeat penalty |
+| `repeat_penalty` | float | 1.0 | Repeat penalty, used by evaluation runs only |
 | `max_completion_tokens` | int | 1024 | Maximum generated tokens (every field of the profile JSON is short) |
 | `no_match_prefix` | string | `<think>\n</think>\nNO_MATCH` | When the model output starts with this prefix the answer counts as "no match" and the fallback runs |
 | `prompt_id` | string | "default_kb" | System prompt template ID (`system_prompt.yaml`) |
 | `context_template_id` | string | "default_context" | Context assembly template ID (`context_template.yaml`) |
-| `max_tokens` / `top_k` / `top_p` / `frequency_penalty` / `presence_penalty` / `seed` / `thinking` | various | unset | Optional sampling parameters passed through to the model; `thinking` is a `*bool` that controls thinking mode |
+| `max_tokens` / `top_k` / `top_p` / `frequency_penalty` / `presence_penalty` / `seed` / `thinking` | various | unset | Optional sampling parameters. Only `thinking` (a `*bool` that controls thinking mode) applies to chat, and only to a request without an agent, because an agent's own setting wins; the others are used by evaluation runs only |
 
-### knowledge_base (`KnowledgeBaseConfig`): global chunking defaults
+### knowledge_base (`KnowledgeBaseConfig`): document processing timeouts
 
 | Name | Type | Default | Description |
 | --- | --- | --- | --- |
-| `chunk_size` | int | 512 | Default chunk size (> 0 and > overlap) |
-| `chunk_overlap` | int | 50 | Chunk overlap (>= 0) |
-| `split_markers` | []string | `["\n\n", "\n", "。"]` | Split markers |
-| `keep_separator` | bool | false | Keep the separator |
+| `chunk_size` | int | 512 | Must be > 0 and larger than the overlap. Checked at startup, otherwise unused |
+| `chunk_overlap` | int | 50 | Must be >= 0. Checked at startup, otherwise unused |
 | `document_process_timeout` | duration | 2h | Total timeout of one document processing task (env `AIKB_DOCUMENT_PROCESS_TIMEOUT` overrides it) |
 | `docreader_call_timeout` | duration | 30m | Timeout of one DocReader RPC (env `AIKB_DOCREADER_CALL_TIMEOUT`); must be shorter than the previous item |
-| `image_processing.enable_multimodal` | bool | true | Enable multimodal image processing (OCR / caption) at upload |
 
-> Each knowledge base's `ChunkingConfig` overrides these global defaults.
+> Chunking is set per knowledge base (`ChunkingConfig`), see [Chunking](../03-features/04-chunking.md).
 
 ### extract (`ExtractManagerConfig`): knowledge graph extraction templates
 
@@ -440,7 +436,7 @@ builtin_models:
         truncate_prompt_tokens: 0
 ```
 
-Note: an unset `${ENV}` keeps its literal so misconfiguration surfaces; non-string fields (`type`, `source`, `is_default`, `dimension` and so on) must be literals; removing an entry from the file does **not** delete it from the database, clean it up by hand.
+Note: an unset `${ENV}` keeps its literal so misconfiguration surfaces; non-string fields (`type`, `source`, `is_default`, `dimension` and so on) must be literals; removing an entry from the file soft-deletes its model at the next start, unless an administrator edited that model at runtime.
 
 Local Ollama: set `source` to `local` and use the Ollama model name as `name` (the embedding side can use `${EMBEDDING_MODEL_NAME}`). The fully commented example is the "one local Ollama" block of `config/builtin_models.yaml.example`; `dimension` must be a literal (768 for the CLI example `nomic-embed-text`).
 

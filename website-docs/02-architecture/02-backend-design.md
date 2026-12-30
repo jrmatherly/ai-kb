@@ -205,7 +205,7 @@ In the order a request passes through them:
 | `langfuse.GinMiddleware()` | tracing/langfuse | LLM observability trace; a no-op when no `LANGFUSE_*` variable is set |
 | `AuditServiceProvider()` | audit_provider.go | Puts the `AuditLogService` into the gin context so RBAC denial paths can write audit entries; degrades gracefully when the service is nil |
 | `APIKeyRouteAuthorizer.Middleware()` | api_key_gate.go | The route-level gate for API key principals: looks up the `(method, fullPath)` policy and checks `PlatformOnly` / `RequireFullAccess` / `Capabilities`; an undeclared route is denied; JWT users pass through |
-| `RequireRole(min)` and relatives | rbac.go | Minimum role check in the workspace (owner=40 > admin=30 > contributor=20 > viewer=10); `RequireOwnershipOrRole(min, creatorLookup)` lets the resource creator pass below the minimum role; API key principals short-circuit (their authorization is the API key gate); a cross-workspace system administrator temporarily gets Admin; a denial calls `AuditService.LogDenied` |
+| `RequireRole(min)` and relatives | rbac.go | Minimum role check in the workspace (owner=40 > admin=30 > contributor=20 > viewer=10); `RequireOwnershipOrRole(min, creatorLookup)` lets the resource creator pass below the minimum role; API key principals short-circuit (their authorization is the API key gate); a cross-workspace system administrator temporarily gets Admin; a denial calls `AuditLogService.LogDenied` |
 | `RequireCrossTenantAccess()` / `RequirePathTenantMatch()` | access.go | The platform-level operation gate and the URL workspace consistency check |
 | `RequireKBAccess(resolver, perm, ...)` | kb_access.go | Adapts the three-tier knowledge base access resolution of `internal/application/access` (own → organization share → shared agent, read-only) and **rewrites** `TenantIDContextKey` in `Request.Context()` to the knowledge base's source workspace, so downstream retrieval reads the right workspace's data |
 | `asynqdl.Middleware()` | asynqdl/ | Not HTTP: when an Asynq task exhausts its retry budget it is written to the `task_dead_letters` table; an `OnDeadLetter` callback can update business state (for example marking a knowledge item as failed) |
@@ -231,7 +231,7 @@ erDiagram
     KNOWLEDGE_BASE ||--o{ KNOWLEDGE : "documents (knowledge.knowledge_base_id)"
     KNOWLEDGE_BASE ||--o{ KNOWLEDGE_TAG : "tags"
     KNOWLEDGE_BASE ||--o| VECTOR_STORE : "vector_store_id bound at creation"
-    KNOWLEDGE_BASE ||--o| STORAGE_BACKEND : "storage_backend_id bound at creation"
+    KNOWLEDGE_BASE ||--o| STORAGE_BACKEND : "storage_backend_id"
     KNOWLEDGE_BASE ||--o{ WIKI_PAGE : "Wiki pages"
     KNOWLEDGE_BASE ||--o{ WIKI_FOLDER : "Wiki folder tree"
     KNOWLEDGE ||--o{ CHUNK : "chunks (chunk.knowledge_id)"
@@ -312,7 +312,7 @@ Design points:
 
 - **Multi-workspace isolation**: almost every entity carries `TenantID`; `tenant_id=0` means system level (system audit entries, for example).
 - **Sensitive fields encrypted at rest**: `Model.Parameters`, `VectorStore.ConnectionConfig`, `StorageBackend.Config`, `DataSource.Config` and others are encrypted with AES-256-GCM in their GORM `Value()` hook using `SYSTEM_AES_KEY` (32 bytes) and decrypted leniently in `Scan()` (a decryption failure reads as "not configured" rather than an error). API keys are not encrypted: only a SHA-256 `KeyHash` and a masked `KeyHint` are stored.
-- **Bound at creation, then immutable**: a knowledge base's `VectorStoreID` (gorm tag `<-:create`) and `StorageBackendID` cannot change after creation, which keeps the index and the files consistent.
+- **Bound at creation, then immutable**: a knowledge base's `VectorStoreID` (gorm tag `<-:create`). `StorageBackendID` can change only while the knowledge base holds no files.
 - **Asynchronous state machine**: `Knowledge.ParseStatus` has seven states, and `PendingSubtasksCount` tracks the parallel enrichment subtasks (summary, question, graph) of the finalizing stage.
 - **Append-only audit**: `AuditLog` has no update or soft-delete columns and covers 60+ `AuditAction` values.
 - Important non-entity types: `SearchResult` for retrieval results, `Pagination`, `Task` and the queue topology (`task.go`), the JSONB configuration structs (`ChunkingConfig`, `IndexingStrategy`, `CustomAgentConfig` and others), and the context keys with their accessors (`context_helpers.go`).
@@ -350,7 +350,7 @@ type AppError struct {
 | `common/db_retry.go` | `WithDeadlockRetry(ctx, fn)` | Retries on a detected database deadlock (up to 3 times, 50→100→200ms backoff) |
 | `common/redis_tls.go` | `RedisTLSConfig()` | Builds the Redis TLS configuration from `REDIS_USE_TLS` and related environment variables |
 | `utils/crypto.go` | `EncryptAESGCM` / `DecryptAESGCM` (`enc:v1:` prefix, idempotent) | The implementation behind every encrypted-at-rest field above |
-| `utils/security.go` | `SanitizeHTML`, `ValidateFilePath`, `SanitizeForLog` | XSS sanitizing, path traversal protection, log masking |
+| `utils/security.go` | `SanitizeHTML`, `SafePathUnderBase`, `SanitizeForLog` | XSS sanitizing, path traversal protection, log masking |
 | `utils/inject.go` | `ValidateSQL` (built on `pganalyze/pg_query_go`) | Table allowlist validation and injection pattern detection for the SQL the data analysis agent generates |
 | `utils/presign.go` | `SignFileURL` / `VerifyFileURLSig`, `SystemHMACKey` | HMAC-SHA256 presigned file URLs (2h by default, used for inline images in IM); the signing key is `SYSTEM_SIGNING_KEY`, falling back to `SYSTEM_AES_KEY` when unset |
 | `utils/oidc_state.go` | `SignOIDCState` / `VerifyOIDCState` | HMAC-signed OIDC authorization state with a 10-minute TTL (CSRF protection) |

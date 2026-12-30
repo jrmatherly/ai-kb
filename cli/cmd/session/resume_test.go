@@ -47,7 +47,7 @@ func contStreamComplete() *sdk.StreamResponse {
 
 // TestContinueStream_NDJSON_FirstLineIsInitWithMessageID verifies the
 // CLI-injected init line carries both session_id and message_id, so agents
-// can key dedupe tables on the resumed message before the first SDK frame
+// can tie the replay to the original message before the first SDK frame
 // arrives.
 func TestContinueStream_NDJSON_FirstLineIsInitWithMessageID(t *testing.T) {
 	out, _ := iostreams.SetForTest(t)
@@ -68,7 +68,7 @@ func TestContinueStream_NDJSON_FirstLineIsInitWithMessageID(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(lines[0]), &first), "first line must be valid JSON: %q", lines[0])
 	assert.Equal(t, "init", first.Type)
 	assert.Equal(t, "sess_xyz", first.SessionID)
-	assert.Equal(t, "msg_abc", first.MessageID, "init.message_id must echo --message (anchor for dedupe)")
+	assert.Equal(t, "msg_abc", first.MessageID, "init.message_id must echo --message (ties the replay to the message)")
 }
 
 // TestContinueStream_NDJSON_PassthroughEvents verifies: 1 init line + N SDK

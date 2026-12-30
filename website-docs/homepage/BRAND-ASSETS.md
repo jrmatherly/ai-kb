@@ -17,7 +17,7 @@ Paths below written as `public/brand/…`, `public/brands/…` and `public/produ
 
 ## Product screenshots
 
-The upstream screenshots showed the upstream logo and a Chinese UI, so they were removed on 2026-10-13 (backups in the untracked `private/removed/`). A gallery entry in `app/page.tsx` renders its "Screenshot pending" placeholder, which names the expected file, until an English capture from the running AI KB app is saved under `public/product/` with that name (3840 x 2112 PNG, a 1920 x 1056 viewport at 2x).
+The upstream screenshots showed the upstream logo and a Chinese UI, so they were removed on 2026-10-13 (backups in the untracked `private/archive/removed/`). A gallery entry in `app/page.tsx` renders its "Screenshot pending" placeholder, which names the expected file, until an English capture from the running AI KB app is saved under `public/product/` with that name (3840 x 2112 PNG, a 1920 x 1056 viewport at 2x).
 
 Captured on 2026-10-13 from the development stack with the `website-docs/sample-data/` corpus: `mcp-server-endpoint.png`, `skill-catalog.png` and `agent-chat.png`, the video poster (a Quick Answer turn with its sources panel; the answer text quotes the sample product manual and FAQ).
 

@@ -83,11 +83,11 @@ png jpg jpeg gif csv xlsx xls xlsb pptx ppt json
 mp3 wav m4a flac ogg
 ```
 
-URL import used to keep a shorter list of its own, so a direct `xlsx` upload worked while an `xlsx` URL import was rejected. Both paths now go through `isSupportedImportExtension()` / `validateImportFileType()` in `internal/application/service/knowledge_util.go`, and video files are rejected with the error "Uploading video files is not supported".
+Upload and URL import both go through `isSupportedImportExtension()` / `validateImportFileType()` in `internal/application/service/knowledge_util.go`, and video files are rejected with the error "Uploading video files is not supported".
 
 Spreadsheet extensions (`csv` / `xlsx` / `xls` / `xlsb`, the keys of `dataTableLoaders` in `internal/agent/tools/data_analysis.go`, checked through `tools.IsDataTableFileType`) get one extra table summary task after the document processing task (`enqueueDataTableSummaryIfNeeded`). The same list gates the chat data-analysis step and the agent `data_analysis` tool. DuckDB loads the data tables with `read_xlsx`, which reads only OOXML `.xlsx`, so `.xls` and `.xlsb` files are first sent to docreader's `ConvertSpreadsheet` RPC, which rewrites them as `.xlsx`. That needs the gRPC transport: with `DOCREADER_TRANSPORT=http` an `.xls` or `.xlsb` table load fails with an error. The loader takes the sheet list from `xl/workbook.xml` in Go and rejects anything that is not an `.xlsx` zip before DuckDB opens it.
 
-The extra pre-checks for image and audio files (is the object storage configuration complete, is a VLM / ASR model configured) and the `process_config` validation are collected in `resolveFileImportProcessConfig()`, shared by upload and URL import.
+The pre-checks for image and audio files (is a VLM / ASR model configured) and the `process_config` validation are collected in `resolveFileImportProcessConfig()`, shared by upload and URL import. `checkStorageEngineConfigured()` checks separately that a storage engine is selected.
 
 ### URL import (CreateKnowledgeFromURL)
 
@@ -241,7 +241,7 @@ There are also `sync` (data source sync) and `memory` (personal memory extractio
 
 - Overridable: `ChunkingConfig` (chunk size, overlap, strategy, parent-child chunking and so on), `EnableMultimodel`, `VLMConfig`, `ASRConfig`, `QuestionGenerationConfig`, `GraphEnabled`, `ExtractConfig`, `ParserEngineRules`.
 - Constraint: `eff.GraphEnabled = eff.GraphEnabled && eff.ExtractConfig.Enabled` (the graph depends on extraction being enabled).
-- `ValidateProcessOverrides` validates by file type up front: an image upload needs a VLM model, an audio upload needs an ASR model, and multimodal processing needs a complete object storage configuration (`validateImageMultimodalConfig`).
+- `ValidateProcessOverrides` validates by file type up front: an image upload needs a VLM model and an audio upload needs an ASR model. It also refuses parser options that a single upload may not set.
 - The overrides are persisted on the Knowledge row with `knowledge.SetProcessOverrides` and reused on reparse.
 
 Which pipelines run is decided by the knowledge base `IndexingStrategy` (`internal/types/indexing_strategy.go`):
@@ -271,7 +271,7 @@ After a worker picks up `TypeDocumentProcess` it moves through five canonical st
 4. `resolveDocReader` returns an `interfaces.DocReader`:
    - **builtin**: calls the Python **docreader** service over gRPC (`docparser/grpc_parser.go`) or HTTP (`http_parser.go`).
    - **simple**: Go-native parsing of md/txt/csv/json/images/audio (`builtin_converter.go`: CSV becomes a Markdown table, JSON becomes recursively split code blocks, images and audio become placeholder references).
-   - **anydoc**: in-process Go parsing of docx/doc/pptx/ppt/xlsx/xls/xlsb/odf/rtf/epub/csv/pdf (`anydoc_reader.go`), backed by the anydoc Rust library linked through cgo. Images embedded in Office documents are inserted back into the Markdown at their original position according to the document model. Scanned PDFs without a text layer fall back to builtin whole-page rendering when DocReader is available. When anydoc is linked, complex formats without a configured rule default to anydoc, but PDF still defaults to builtin. It is only available in binaries built with the `anydoc` build tag; other builds list the engine as unavailable.
+   - **anydoc**: in-process Go parsing of docx/doc/pptx/ppt/xlsx/xls/xlsb/odf/rtf/epub/csv/pdf (`anydoc_reader.go`), backed by the anydoc Rust library linked through cgo. Images embedded in Office documents are inserted back into the Markdown at their original position according to the document model. A PDF with any page that has no text goes to builtin when DocReader is available. When anydoc is linked, complex formats without a configured rule default to anydoc, but PDF still defaults to builtin. It is only available in binaries built with the `anydoc` build tag; other builds list the engine as unavailable.
    - **weknoracloud / mineru / mineru_cloud / paddleocr_vl / paddleocr_vl_cloud**: HTTP converters (registered in `engines.go`; availability is decided by configuration such as `mineru_endpoint`, `mineru_api_key`, `paddleocr_vl_endpoint`). `weknoracloud` additionally requires the deployment opt-in `AIKB_WEKNORACLOUD_ENABLED=true`; without it the engine is left out of the engine list and refuses to build a reader. A self-hosted `mineru` detects the MinerU 4.0 V1 API versus the legacy `/file_parse` endpoint automatically, see [Document parsing](../03-features/03-document-parsing.md#mineru-self-hosted).
 
 The engine catalog lives in `internal/infrastructure/docparser/engines.go`. Each engine declares its metadata (name, description, file types, availability probe) together with a `NewReader` factory. `docparser.NewReader` dispatches by name; a name that is not registered (such as `markitdown`, which exists only in docreader) falls through to the docreader client.
@@ -488,7 +488,7 @@ Threshold: `staleThreshold() = max(1h, DocumentProcessTimeout) + 10min`.
    - Chunks: `chunkService.DeleteChunksByKnowledgeID`.
    - Graph: `graphEngine.DelGraph`.
 4. Delete tag associations → delete the Knowledge row.
-5. **Finally, best-effort physical cleanup**: the source file plus every extracted image collected from `chunk_image_info` (`collectImageURLs` + `deleteExtractedImages`), and the workspace storage statistics are credited back.
+5. **Finally, best-effort physical cleanup**: the source file plus every extracted image collected from the chunks' `image_info` (`collectImageURLs` + `deleteExtractedImages`), and the workspace storage statistics are credited back.
 
 The batch version `DeleteKnowledgeList` preloads each knowledge base's FileService, groups image URLs by knowledge base and groups index deletion by embedding model, avoiding repeated queries inside goroutines.
 

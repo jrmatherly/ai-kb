@@ -101,7 +101,7 @@ Design points (each backed by a source comment):
 
 ### Capacity planning and scaling {#capacity-planning}
 
-The old aggregate setting `asynq.concurrency` / `AIKB_ASYNQ_CONCURRENCY` is retired; existing deployments should move to the per-pool settings above. A changed setting takes effect after a restart. The default first five pools add up to 32 workers per instance; Wiki's 8 are counted separately.
+A changed worker pool setting takes effect after a restart. The default first five pools add up to 32 workers per instance; Wiki's 8 are counted separately.
 
 Use the estimate below as a starting point, then adjust from the runtime dashboard and real load:
 
