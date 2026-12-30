@@ -21,4 +21,4 @@ paths:
 1. `make bump-version` (runs `scripts/release-preflight.py`, raises the Helm chart patch, one signed commit), then date the `[Unreleased]` section of `CHANGELOG.md` in a second commit. `cli/CHANGELOG.md` gets the same date when it has unreleased entries.
 2. Push `main` without the tag and wait for its CI.
 3. `git tag -s v<ver> -m v<ver>` and push the tag at once: `fetch.pruneTags` deletes an unpushed tag on the next fetch. It builds the images and the chart.
-4. `gh workflow run release-lite.yml -R jrmatherly/ai-kb --ref main -f tag=v<ver>`: the tag does not start it. It builds the tag's commit with the workflow file from `main`. It publishes the Lite, desktop and CLI builds, the GitHub release and the tap.
+4. `gh workflow run release-lite.yml -R jrmatherly/ai-kb --ref v<ver>`: the tag does not start it, and it refuses to run on a branch. A fix to the workflow therefore needs a new release. It publishes the Lite, desktop and CLI builds, the GitHub release and the tap.

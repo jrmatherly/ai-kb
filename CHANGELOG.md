@@ -10,7 +10,7 @@ All notable changes to this project will be documented in this file.
 - **FIXED**: A scanned page without text is marked `[No text on this page or picture]` in the text of an uploaded file. Before, the chat model could answer a question about a blank page with the text of another page.
 - **FIXED**: "Test connection" for a speech-to-text model fails when the server answers with a 5xx, drops the connection or has a TLS error. Before, it reported the model as connected.
 - **FIXED**: Built-in models from `config/builtin_models.yaml` keep their `display_name`. Before, it was ignored, and the model lists showed `name`.
-- **FIXED**: Release Lite builds the commit of the tag it is given. Before, it built the head of `main`. Images and binaries built from a tag also report the tag's commit.
+- **FIXED**: Release Lite runs on the release tag and builds its commit. Before, it built the head of `main` under the name of the tag. Images and binaries built from a tag also report the tag's commit.
 
 ### Changes
 
