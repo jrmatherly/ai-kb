@@ -25,7 +25,7 @@ AI KB is an intelligent knowledge base platform that combines:
 The chart is published to GHCR on every chart version bump, once its AI KB images exist:
 
 ```bash
-helm install ai-kb oci://ghcr.io/jrmatherly/ai-kb/charts/ai-kb --version 0.5.11 \
+helm install ai-kb oci://ghcr.io/jrmatherly/ai-kb/charts/ai-kb --version 0.5.12 \
   --set secrets.dbPassword=<secure-password> \
   --set secrets.redisPassword=<secure-password> \
   --set secrets.jwtSecret=<secure-random-string>
