@@ -17,12 +17,13 @@ env:
   TAG: ${{ github.ref_name }}
 
 jobs:
-  build-frontend:
-    name: 🏗️ Build frontend
+  # Every build waits for this, so a run on a branch signs and attests nothing.
+  # The tag names files, the release and the Homebrew URLs, which all expect a leading v.
+  check-tag:
+    name: 🔎 Check the tag
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     steps:
-      # The tag names files, the release and the Homebrew URLs, which all expect a leading v.
       - name: 🔎 Check the tag
         run: |
           if [ "$GITHUB_REF_TYPE" != tag ] || ! [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
@@ -30,6 +31,12 @@ jobs:
             exit 1
           fi
 
+  build-frontend:
+    name: 🏗️ Build frontend
+    needs: check-tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -136,6 +143,7 @@ jobs:
 
   build-cli:
     name: 🐹 CLI binaries
+    needs: check-tag
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -143,15 +151,6 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      # Checked here too: this job does not wait for build-frontend, and a bad
-      # tag must not be built and attested before the release job rejects it.
-      - name: 🔎 Check the tag
-        run: |
-          if [ "$GITHUB_REF_TYPE" != tag ] || ! [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
-            echo "::error::start this workflow on a release tag (--ref v<version>), not on $GITHUB_REF"
-            exit 1
-          fi
-
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -207,6 +206,7 @@ jobs:
 
   build-desktop-app:
     name: 🏗️ Desktop app (${{ matrix.arch_label }})
+    needs: check-tag
     strategy:
       fail-fast: false
       matrix:
