@@ -469,7 +469,8 @@ func (s *temporaryDocumentService) parse(ctx context.Context, document *types.Te
 	if options.OCRMaxPages > 0 {
 		maxOCRPages = options.OCRMaxPages
 	}
-	pageImages := collectImageBytes(result.ImageRefs, maxOCRPages)
+	allImages := collectImageBytes(result.ImageRefs)
+	pageImages := allImages[:min(maxOCRPages, len(allImages))]
 	images := make([]types.TemporaryDocumentImage, 0)
 	if s.imageResolver != nil {
 		updated, stored, resolveErr := s.imageResolver.ResolveAndStore(
@@ -498,16 +499,30 @@ func (s *temporaryDocumentService) parse(ctx context.Context, document *types.Te
 		}
 	}
 	content := result.MarkdownContent
+	scan := readsScan(ext, options, content)
 	enriched, analysisErr := s.applyImageUnderstanding(ctx, ext, options, data, pageImages, content)
 	if enriched != "" {
 		content = enriched
 		metadata[types.TemporaryDocumentImageUnderstandingKey] = "vlm"
+	}
+	// Pages without text add nothing either, but the ones after them stay unread.
+	// When every page failed, image_understanding says so and no page was read.
+	if scan && len(allImages) > len(pageImages) && (enriched != "" || analysisErr == nil) {
+		metadata[types.TemporaryDocumentOCRPagesReadKey] = strconv.Itoa(len(pageImages))
+		metadata[types.TemporaryDocumentOCRPagesTotalKey] = strconv.Itoa(len(allImages))
 	}
 	if analysisErr != nil {
 		logger.Warnf(ctx, "temporary document %s: image analysis failed: %v", document.ID, analysisErr)
 		metadata[types.TemporaryDocumentImageUnderstandingKey] = types.TemporaryDocumentImageUnderstandingFailed
 	}
 	return content, images, metadata, nil
+}
+
+// readsScan reports whether the vision model reads the pages of a document: the
+// agent opted in, and the parser found next to no text.
+func readsScan(ext string, options types.TemporaryDocumentCreateOptions, content string) bool {
+	return options.VLMModelID != "" && options.ImageUnderstanding && !docparser.IsImageFormat(ext) &&
+		docparser.ApproxTextRunes(content) < temporaryDocumentLowTextRunes
 }
 
 // applyImageUnderstanding uses the configured VLM to turn image content into
@@ -547,7 +562,7 @@ func (s *temporaryDocumentService) applyImageUnderstanding(
 			logger.Warnf(ctx, "temporary document: the parser's text is used after %v", err)
 			err = nil
 		}
-	case options.ImageUnderstanding && lowText && len(pageImages) > 0:
+	case readsScan(ext, options, content) && len(pageImages) > 0:
 		extracted, err = s.understandImagesWithVLM(ctx, options.VLMModelID, pageImages, true, false)
 	default:
 		return "", nil
@@ -655,20 +670,13 @@ func (s *temporaryDocumentService) understandImagesWithVLM(
 	return strings.Join(parts, "\n\n"), errors.Join(ocrErrs...)
 }
 
-// collectImageBytes gathers inline image bytes from parsed image refs, up to a
-// cap, for the VLM OCR fallback. Refs without inline data are skipped.
-func collectImageBytes(refs []types.ImageRef, limit int) [][]byte {
-	if limit <= 0 {
-		return nil
-	}
-	out := make([][]byte, 0, limit)
+// collectImageBytes gathers inline image bytes from parsed image refs for the
+// VLM OCR fallback. Refs without inline data are skipped.
+func collectImageBytes(refs []types.ImageRef) [][]byte {
+	out := make([][]byte, 0, len(refs))
 	for _, ref := range refs {
-		if len(ref.ImageData) == 0 {
-			continue
-		}
-		out = append(out, ref.ImageData)
-		if len(out) >= limit {
-			break
+		if len(ref.ImageData) > 0 {
+			out = append(out, ref.ImageData)
 		}
 	}
 	return out
@@ -712,6 +720,7 @@ func (s *temporaryDocumentService) ResolveForPrompt(ctx context.Context, tenantI
 		attachment := &result.Attachments[len(result.Attachments)-1]
 		attachment.ImagesUnread = document.ImageUnderstanding() == types.TemporaryDocumentImageUnderstandingFailed
 		attachment.ImagesRead = picturesCovered(document)
+		attachment.OCRPagesRead, attachment.OCRPagesTotal = document.OCRPages()
 		// Image-type attachments always expose their image so vision models can
 		// see it directly; text documents only attach extracted images when the
 		// question is visual, to avoid gratuitous multimodal latency.

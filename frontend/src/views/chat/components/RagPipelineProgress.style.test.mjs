@@ -33,6 +33,11 @@ test('the collapsed header names a picture that nobody read', () => {
   )
 })
 
+test('the collapsed header says when scanned pages were not read', () => {
+  assert.match(source, /pagesUnread: toolName === 'attachment_parsing' && getUnreadScanPages\(/)
+  assert.match(source, /step\.pagesUnread\)\) return t\('agentStream\.attachmentParsing\.pagesUnreadShort'\)/)
+})
+
 test('rag pipeline toggles expand and collapse from the root header', () => {
   assert.match(source, /class="tree-root-expand"/)
   assert.match(source, /@click="toggleExpanded"/)

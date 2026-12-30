@@ -3,6 +3,7 @@ import test from 'node:test'
 
 import {
   getAttachmentParsingSummaryHtml,
+  getUnreadScanPages,
   resolveAttachmentParsingCounts,
 } from './attachmentParsingDisplay.ts'
 
@@ -15,6 +16,9 @@ const t = (key, params) => {
   }
   if (key === 'agentStream.attachmentParsing.noneReady') {
     return 'No parsed attachments available'
+  }
+  if (key === 'agentStream.attachmentParsing.pagesUnread') {
+    return `Read only ${params?.read} of ${params?.total} scanned pages`
   }
   return key
 }
@@ -51,4 +55,14 @@ test('getAttachmentParsingSummaryHtml renders skipped count', () => {
     tool_data: { parsed_count: 2, skipped_count: 1 },
   })
   assert.equal(html, 'Parsed <strong>2</strong> attachment(s), <strong>1</strong> skipped (still processing)')
+})
+
+test('getAttachmentParsingSummaryHtml says which scanned pages were left out', () => {
+  const event = { success: true, tool_data: { parsed_count: 1, ocr_pages_read: 8, ocr_pages_total: 20 } }
+  assert.equal(
+    getAttachmentParsingSummaryHtml(t, event),
+    'Parsed <strong>1</strong> attachment(s)<br>Read only <strong>8</strong> of <strong>20</strong> scanned pages',
+  )
+  assert.deepEqual(getUnreadScanPages(event), { read: 8, total: 20 })
+  assert.equal(getUnreadScanPages({ tool_data: { parsed_count: 1 } }), null)
 })

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -298,5 +299,62 @@ func TestTurnReportsUnreadPicturesUnlessTheChatModelSeesThem(t *testing.T) {
 			require.Equal(t, tc.reported, reported == 1, "%s, %+v: %d reports", name, tc, reported)
 			require.LessOrEqual(t, reported, 1)
 		}
+	}
+}
+
+type scanReader struct {
+	interfaces.DocumentReader
+	pages []string
+}
+
+func (r scanReader) Read(context.Context, *types.ReadRequest) (*types.ReadResult, error) {
+	refs := make([]types.ImageRef, 0, len(r.pages))
+	for _, page := range r.pages {
+		refs = append(refs, types.ImageRef{ImageData: []byte(page)})
+	}
+	return &types.ReadResult{ImageRefs: refs}, nil
+}
+
+func TestParseRecordsPagesBeyondTheOCRLimit(t *testing.T) {
+	page := "Invoice 4711 for twelve chairs and three tables, delivered to the main office"
+	readable := scriptedVLM{ocr: map[string]string{"a": page}}
+	blank := scriptedVLM{ocr: map[string]string{"a": "No text content."}}
+	t.Setenv("AIKB_CHAT_ATTACHMENT_OCR_MAX_PAGES", "")
+	for _, tc := range []struct {
+		name        string
+		options     string
+		model       scriptedVLM
+		read, total int
+	}{
+		{"limit below the page count", `{"image_understanding":true,"ocr_max_pages":2}`, readable, 2, 10},
+		{"limit equals the page count", `{"image_understanding":true,"ocr_max_pages":10}`, readable, 0, 0},
+		{"default limit", `{"image_understanding":true}`, readable, 8, 10},
+		{"scans are not read", `{"ocr_max_pages":2}`, readable, 0, 0},
+		{"pages without text", `{"image_understanding":true}`, blank, 8, 10},
+		{"pages without text, scans are not read", `{"image_understanding":false}`, blank, 0, 0},
+		{"no page could be read", `{"image_understanding":true,"ocr_max_pages":2}`, scriptedVLM{}, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			options := `{"vlm_model_id":"v",` + tc.options[1:]
+			svc := &temporaryDocumentService{
+				fileService: pictureFiles{}, modelService: &fakeVLMModelService{model: &tc.model},
+				documentReader: scanReader{pages: slices.Repeat([]string{"a"}, 10)},
+			}
+			_, _, metadata, err := svc.parse(t.Context(), &types.TemporaryDocument{
+				FileName: "scan.pdf", FileType: ".pdf", ProcessingOptions: types.JSON(options),
+			})
+			require.NoError(t, err)
+			stored, err := json.Marshal(metadata)
+			require.NoError(t, err)
+
+			svc.repo = &forkAccessDocRepo{docs: []*types.TemporaryDocument{{
+				ID: "scan", TenantID: 7, SessionID: "s1", FileType: ".pdf", Metadata: types.JSON(stored),
+				Status: types.TemporaryDocumentStatusReady, ExpiresAt: time.Now().Add(time.Hour),
+			}}}
+			result, err := svc.ResolveForPrompt(t.Context(), 7, "s1", []string{"scan"}, "how much?")
+			require.NoError(t, err)
+			require.Equal(t, tc.read, result.Attachments[0].OCRPagesRead)
+			require.Equal(t, tc.total, result.Attachments[0].OCRPagesTotal)
+		})
 	}
 }

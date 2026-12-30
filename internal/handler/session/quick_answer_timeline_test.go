@@ -74,13 +74,14 @@ func TestQuickAnswerTimelineRecorderKeepsStageOrderAndIgnoresOtherTools(t *testi
 		event.AgentToolResultData{Output: "ignored", Success: true})
 	emitTimelineStage(t, bus, "call-3", "knowledge_search", nil,
 		event.AgentToolResultData{Output: "Found 3 relevant results", Success: true})
+	emitTimelineStage(t, bus, "call-4", "attachment_parsing", nil, event.AgentToolResultData{Success: true})
 
 	require.Len(t, msg.AgentSteps, 1)
 	names := make([]string, 0, len(msg.AgentSteps[0].ToolCalls))
 	for _, call := range msg.AgentSteps[0].ToolCalls {
 		names = append(names, call.Name)
 	}
-	assert.Equal(t, []string{"query_understand", "knowledge_search"}, names)
+	assert.Equal(t, []string{"query_understand", "knowledge_search", "attachment_parsing"}, names)
 }
 
 // A stage that never reported a result belongs to an interrupted turn. Keeping
@@ -258,4 +259,62 @@ func TestAgentTurnRecordsPreRunSteps(t *testing.T) {
 	require.Len(t, reqCtx.assistantMessage.AgentSteps, 1)
 	require.Len(t, reqCtx.assistantMessage.AgentSteps[0].ToolCalls, 1)
 	require.Equal(t, "image_analysis", reqCtx.assistantMessage.AgentSteps[0].ToolCalls[0].Name)
+}
+
+type resolvedAttachments struct {
+	readyPicture
+	pending     *bool // the first Get still finds the file being parsed
+	attachments types.MessageAttachments
+}
+
+func (r resolvedAttachments) Get(context.Context, uint64, string, string) (*types.TemporaryDocument, error) {
+	status := types.TemporaryDocumentStatusReady
+	if *r.pending {
+		*r.pending, status = false, types.TemporaryDocumentStatusProcessing
+	}
+	return &types.TemporaryDocument{Status: status}, nil
+}
+
+func (r resolvedAttachments) ResolveForPrompt(
+	context.Context, uint64, string, []string, string,
+) (*types.TemporaryDocumentPromptResult, error) {
+	return &types.TemporaryDocumentPromptResult{Attachments: r.attachments}, nil
+}
+
+func TestPagesBeyondTheOCRLimitShowOnTheAttachmentStep(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		attachments types.MessageAttachments
+		pending     bool
+		step        bool
+	}{
+		{"every page read", types.MessageAttachments{{}}, false, false},
+		{"pages left unread", types.MessageAttachments{
+			{OCRPagesRead: 6, OCRPagesTotal: 15}, {}, {OCRPagesRead: 2, OCRPagesTotal: 5}, {},
+		}, false, true},
+		{"still parsing when asked", types.MessageAttachments{{OCRPagesRead: 8, OCRPagesTotal: 20}}, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reqCtx := newAttachmentReqCtx()
+			reqCtx.userMessageID = ""
+			reqCtx.attachmentIDs = []string{"a"}
+			msg := &types.Message{}
+			bus := event.NewEventBus()
+			registerTimelineRecorder(bus, msg, agentPreRunTools)
+			started := 0
+			bus.On(event.EventAgentToolCall, func(context.Context, event.Event) error { started++; return nil })
+			h := &Handler{temporaryDocuments: resolvedAttachments{attachments: tc.attachments, pending: &tc.pending}}
+			h.resolveTemporaryAttachments(&sseStreamContext{eventBus: bus, asyncCtx: t.Context()}, reqCtx)
+			if !tc.step {
+				require.Empty(t, msg.AgentSteps)
+				return
+			}
+			require.Equal(t, 1, started)
+			require.Len(t, msg.AgentSteps[0].ToolCalls, 1)
+			result := msg.AgentSteps[0].ToolCalls[0].Result
+			require.True(t, result.Success)
+			require.Equal(t, 8, result.Data["ocr_pages_read"])
+			require.Equal(t, 20, result.Data["ocr_pages_total"])
+		})
+	}
 }

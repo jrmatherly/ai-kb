@@ -1558,7 +1558,8 @@ func attachmentParseWaitTimeout() time.Duration {
 // resolveTemporaryAttachments selects prompt content for pre-uploaded documents
 // after the SSE stream is live. When any attachment is still parsing it emits a
 // "attachment_parsing" timeline step and waits (bounded); unfinished attachments
-// are skipped rather than blocking or failing the whole turn.
+// are skipped rather than blocking or failing the whole turn. The step also
+// shows when the OCR page limit left pages of a scan unread.
 func (h *Handler) resolveTemporaryAttachments(streamCtx *sseStreamContext, reqCtx *qaRequestContext) {
 	if len(reqCtx.attachmentIDs) == 0 {
 		return
@@ -1571,7 +1572,7 @@ func (h *Handler) resolveTemporaryAttachments(streamCtx *sseStreamContext, reqCt
 
 	start := time.Now()
 	var toolCallID string
-	if h.hasPendingAttachments(ctx, tenantID, sessionID, reqCtx.attachmentIDs) {
+	startStep := func() {
 		toolCallID = uuid.New().String()
 		streamCtx.eventBus.Emit(ctx, event.Event{
 			Type:      event.EventAgentToolCall,
@@ -1582,6 +1583,9 @@ func (h *Handler) resolveTemporaryAttachments(streamCtx *sseStreamContext, reqCt
 				Iteration:  0,
 			},
 		})
+	}
+	if h.hasPendingAttachments(ctx, tenantID, sessionID, reqCtx.attachmentIDs) {
+		startStep()
 		waitTimeout := attachmentParseWaitTimeout()
 		if reqCtx.customAgent != nil && reqCtx.customAgent.Config.AttachmentParseWaitTimeoutSec > 0 {
 			waitTimeout = time.Duration(reqCtx.customAgent.Config.AttachmentParseWaitTimeoutSec) * time.Second
@@ -1597,10 +1601,30 @@ func (h *Handler) resolveTemporaryAttachments(streamCtx *sseStreamContext, reqCt
 		temporaryResult, resolveErr = h.temporaryDocuments.ResolveForPrompt(ctx, tenantID, sessionID, readyIDs, reqCtx.query)
 	}
 
+	var pagesRead, pagesTotal int
+	if temporaryResult != nil {
+		for _, att := range temporaryResult.Attachments {
+			pagesRead += att.OCRPagesRead
+			pagesTotal += att.OCRPagesTotal
+		}
+	}
+	if toolCallID == "" && pagesTotal > 0 {
+		startStep()
+	}
+
 	if toolCallID != "" {
 		output := fmt.Sprintf("Parsed %d attachment(s)", len(readyIDs))
 		if skipped > 0 {
 			output += fmt.Sprintf(", %d skipped (still processing)", skipped)
+		}
+		data := map[string]interface{}{
+			"display_type":  "attachment_parsing",
+			"parsed_count":  len(readyIDs),
+			"skipped_count": skipped,
+		}
+		if pagesTotal > 0 {
+			output += fmt.Sprintf(", %d of %d scanned pages or pictures read (OCR page limit)", pagesRead, pagesTotal)
+			data["ocr_pages_read"], data["ocr_pages_total"] = pagesRead, pagesTotal
 		}
 		success := resolveErr == nil
 		if resolveErr != nil {
@@ -1616,11 +1640,7 @@ func (h *Handler) resolveTemporaryAttachments(streamCtx *sseStreamContext, reqCt
 				Success:    success,
 				Duration:   time.Since(start).Milliseconds(),
 				Iteration:  0,
-				Data: map[string]interface{}{
-					"display_type":  "attachment_parsing",
-					"parsed_count":  len(readyIDs),
-					"skipped_count": skipped,
-				},
+				Data:       data,
 			},
 		})
 	}

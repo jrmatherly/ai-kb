@@ -6245,7 +6245,9 @@ export default {
     attachmentParsing: {
       parsedSummary: 'Parsed {count} attachment(s)',
       parsedWithSkipped: 'Parsed {parsed} attachment(s), {skipped} skipped (still processing)',
-      noneReady: 'No parsed attachments available'
+      noneReady: 'No parsed attachments available',
+      pagesUnread: 'Read only {read} of {total} scanned pages or pictures. To read more, raise "Scanned OCR Max Pages" in the agent settings (up to 64), then upload the file again.',
+      pagesUnreadShort: 'Some scanned pages or pictures were not read'
     },
     ragPipeline: {
       searching: 'Searching knowledge base...',
@@ -6640,7 +6642,7 @@ export default {
       imageUnderstandingLabel: 'Attachment Image Understanding / Scanned OCR',
       imageUnderstandingDesc: 'For image-only PDFs/PPTs (scanned documents), run VLM OCR when no text can be extracted. Increases parse latency; off by default.',
       ocrMaxPagesLabel: 'Scanned OCR Max Pages',
-      ocrMaxPagesDesc: 'Max pages of a scanned document sent to the VLM for OCR. More pages means better coverage but slower and costlier parsing. 0 uses the global default.',
+      ocrMaxPagesDesc: 'Max pages of a scanned document sent to the VLM for OCR. More pages means better coverage but slower and costlier parsing. 0 uses the server default (8 unless the administrator changed it). Applies to files uploaded afterwards.',
       useGlobalDefault: '0 = global default',
       storageProvider: 'Image Storage',
       storageProviderDesc: 'Storage engine for uploaded images. Leave empty to use system default',

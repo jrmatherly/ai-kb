@@ -287,3 +287,12 @@ test('every literal key passed to t() exists in en-US', () => {
   const sorted = [...missing].sort()
   assert.deepEqual(sorted, [], sorted.join('\n'))
 })
+
+test('both bundles tell the reader which pages of a scan were not read, and name the real setting', () => {
+  const setting = getLocaleValueAtPath(LOCALE_BUNDLES['en-US'], 'agentEditor.imageUpload.ocrMaxPagesLabel') as string
+  for (const bundle of [LOCALE_BUNDLES['en-US'], EMBED_MESSAGES['en-US']]) {
+    const message = String(getLocaleValueAtPath(bundle, 'agentStream.attachmentParsing.pagesUnread'))
+    for (const part of ['{read}', '{total}', setting]) assert.ok(message.includes(part), part)
+    assert.equal(typeof getLocaleValueAtPath(bundle, 'agentStream.attachmentParsing.pagesUnreadShort'), 'string')
+  }
+})

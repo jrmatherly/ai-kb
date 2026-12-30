@@ -35,6 +35,13 @@ function parseAttachmentOutput(output?: string): { parsed: number; skipped: numb
   }
 }
 
+/** Read and total page counts of the turn's scans that the OCR page limit cut off, or null. */
+export function getUnreadScanPages(event: AttachmentParsingEvent): { read: number; total: number } | null {
+  const read = Number(event.tool_data?.ocr_pages_read) || 0
+  const total = Number(event.tool_data?.ocr_pages_total) || 0
+  return total > read ? { read, total } : null
+}
+
 export function getAttachmentParsingSummaryHtml(
   t: ComposerTranslation,
   event: AttachmentParsingEvent,
@@ -46,6 +53,16 @@ export function getAttachmentParsingSummaryHtml(
     return normalized || err
   }
 
+  const summary = getParsedCountHtml(t, event)
+  const pages = getUnreadScanPages(event)
+  if (!pages) return summary
+  return `${summary}<br>${t('agentStream.attachmentParsing.pagesUnread', {
+    read: `<strong>${pages.read}</strong>`,
+    total: `<strong>${pages.total}</strong>`,
+  })}`
+}
+
+function getParsedCountHtml(t: ComposerTranslation, event: AttachmentParsingEvent): string {
   const { parsed, skipped } = resolveAttachmentParsingCounts(event)
   if (parsed === 0 && skipped === 0) {
     return t('agentStream.attachmentParsing.noneReady')

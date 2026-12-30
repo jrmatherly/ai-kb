@@ -650,7 +650,7 @@ import ChatMemoryStep from './ChatMemoryStep.vue';
 import { useChatMemoryRow, type UsedMemory } from '@/composables/useChatMemoryRow';
 import { countGrepDocuments, groupGrepChunkResults } from '@/utils/grepResultsGroup';
 import { getKnowledgeChunksSummaryHtml } from '@/utils/knowledgeChunksDisplay';
-import { getAttachmentParsingSummaryHtml } from '@/utils/attachmentParsingDisplay';
+import { getAttachmentParsingSummaryHtml, getUnreadScanPages } from '@/utils/attachmentParsingDisplay';
 import { useChatCitationPopover } from '@/composables/useChatCitationPopover';
 import { useChatReferencesDrawer } from '@/composables/useChatReferencesDrawer';
 import { mergeDocumentReferences, type KnowledgeReferenceLike, type ReferenceHighlightTarget } from '@/utils/referenceSources';
@@ -1807,6 +1807,11 @@ const intermediateStepsSummary = computed(() => {
     (e: any) => e.tool_name === 'image_analysis' && !e.pending && e.success === false,
   )) {
     parts.push(t('agentStream.toolStatus.imageAnalysisFailed'));
+  }
+  if (intermediateEvents.value.some(
+    (e: any) => e.tool_name === 'attachment_parsing' && getUnreadScanPages(e),
+  )) {
+    parts.push(t('agentStream.attachmentParsing.pagesUnreadShort'));
   }
 
   if (elapsed > 0) {

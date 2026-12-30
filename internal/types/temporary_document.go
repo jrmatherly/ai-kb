@@ -2,6 +2,7 @@ package types
 
 import (
 	"encoding/json"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -19,6 +20,11 @@ const (
 	// TemporaryDocumentImageUnderstandingFailed.
 	TemporaryDocumentImageUnderstandingKey    = "image_understanding"
 	TemporaryDocumentImageUnderstandingFailed = "failed"
+	// TemporaryDocumentOCRPagesReadKey and TemporaryDocumentOCRPagesTotalKey are
+	// the metadata keys of a scan with more pages than the OCR page limit: how
+	// many the vision model was sent, and how many there are. Unset otherwise.
+	TemporaryDocumentOCRPagesReadKey  = "ocr_pages_read"
+	TemporaryDocumentOCRPagesTotalKey = "ocr_pages_total"
 
 	// MaxTemporaryAttachmentsPerMessage is the maximum number of pre-uploaded
 	// temporary attachment IDs a single QA turn may reference.
@@ -81,9 +87,21 @@ func (d *TemporaryDocument) BeforeCreate(_ *gorm.DB) error {
 // ImageUnderstanding returns the TemporaryDocumentImageUnderstandingKey value,
 // or "" when the vision model was not asked or added nothing.
 func (d *TemporaryDocument) ImageUnderstanding() string {
+	return d.metadataString(TemporaryDocumentImageUnderstandingKey)
+}
+
+// OCRPages returns how many pages the vision model was sent and how many the
+// scan has, or zeros when the OCR page limit cut nothing off.
+func (d *TemporaryDocument) OCRPages() (read, total int) {
+	read, _ = strconv.Atoi(d.metadataString(TemporaryDocumentOCRPagesReadKey))
+	total, _ = strconv.Atoi(d.metadataString(TemporaryDocumentOCRPagesTotalKey))
+	return read, total
+}
+
+func (d *TemporaryDocument) metadataString(key string) string {
 	var metadata map[string]any
 	_ = json.Unmarshal(d.Metadata, &metadata)
-	value, _ := metadata[TemporaryDocumentImageUnderstandingKey].(string)
+	value, _ := metadata[key].(string)
 	return value
 }
 
