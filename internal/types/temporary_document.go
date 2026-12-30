@@ -21,7 +21,7 @@ const (
 	TemporaryDocumentImageUnderstandingKey    = "image_understanding"
 	TemporaryDocumentImageUnderstandingFailed = "failed"
 	// TemporaryDocumentOCRPagesReadKey and TemporaryDocumentOCRPagesTotalKey are
-	// the metadata keys of a scan with more pages than the OCR page limit: how
+	// the metadata keys of a document with more scanned pages than the limit: how
 	// many the vision model was sent, and how many there are. Unset otherwise.
 	TemporaryDocumentOCRPagesReadKey  = "ocr_pages_read"
 	TemporaryDocumentOCRPagesTotalKey = "ocr_pages_total"
@@ -85,13 +85,14 @@ func (d *TemporaryDocument) BeforeCreate(_ *gorm.DB) error {
 }
 
 // ImageUnderstanding returns the TemporaryDocumentImageUnderstandingKey value,
-// or "" when the vision model was not asked or added nothing.
+// or "" when the vision model was not asked, added nothing, or read the scanned
+// pages of a document that also holds text.
 func (d *TemporaryDocument) ImageUnderstanding() string {
 	return d.metadataString(TemporaryDocumentImageUnderstandingKey)
 }
 
 // OCRPages returns how many pages the vision model was sent and how many the
-// scan has, or zeros when the OCR page limit cut nothing off.
+// document has, or zeros when the OCR page limit cut nothing off.
 func (d *TemporaryDocument) OCRPages() (read, total int) {
 	read, _ = strconv.Atoi(d.metadataString(TemporaryDocumentOCRPagesReadKey))
 	total, _ = strconv.Atoi(d.metadataString(TemporaryDocumentOCRPagesTotalKey))
@@ -132,11 +133,11 @@ type TemporaryDocumentCreateOptions struct {
 	ASRModelID       string `json:"asr_model_id,omitempty"`
 	ParserEngine     string `json:"parser_engine,omitempty"`
 	// VLMModelID enables image understanding (caption/OCR) during async parse.
-	// Images use it to produce real text content; scanned/image-only documents
-	// use it as an OCR fallback when ImageUnderstanding is on.
+	// Images use it to produce real text content; scanned pages and
+	// documents with next to no text need ImageUnderstanding as well.
 	VLMModelID string `json:"vlm_model_id,omitempty"`
-	// ImageUnderstanding turns on the VLM OCR fallback for image-only /
-	// scanned documents whose extracted text falls below a threshold.
+	// ImageUnderstanding turns on VLM OCR for the scanned pages of a PDF and
+	// for the pictures of documents whose text falls below a threshold.
 	ImageUnderstanding bool `json:"image_understanding,omitempty"`
 	// OCRMaxPages overrides the global VLM OCR page cap for this document.
 	// 0 uses the global default (AIKB_CHAT_ATTACHMENT_OCR_MAX_PAGES).

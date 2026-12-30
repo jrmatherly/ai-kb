@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Bug Fixes
 
+- **FIXED**: The chat reads the scanned pages of an uploaded PDF that also has pages with text, when "Attachment Image Understanding / Scanned OCR" is on for the agent. Before, 200 characters of text anywhere in the file were enough to skip its scanned pages without saying so. The text now goes where the page is in the document, and the OCR page limit and its warning count these pages too.
+- **FIXED**: The attachment step in the chat shows an error as plain text. A file name with HTML in it was rendered as HTML.
 - **FIXED**: A product release publishes its Helm chart after its images. Before, the chart appeared first, and an install in between could not pull the images.
 - **FIXED**: The chat shows "Some scanned pages or pictures were not read" when an uploaded scan has more pages than the OCR page limit (8 by default), with the counts and how to raise the limit: "Scanned OCR Max Pages" in the agent settings, or `AIKB_CHAT_ATTACHMENT_OCR_MAX_PAGES` for the server. Before, the rest of the scan was left out without saying so. The attachment's `metadata.ocr_pages_read` and `metadata.ocr_pages_total` hold the counts.
 

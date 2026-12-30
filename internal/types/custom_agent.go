@@ -232,12 +232,11 @@ type CustomAgentConfig struct {
 	// ParserEngineConfig.ChatParserEngineRules; an explicit per-request
 	// parser_engine still overrides both.
 	ChatParserEngineRules []ParserEngineRule `yaml:"chat_parser_engine_rules" json:"chat_parser_engine_rules,omitempty"`
-	// AttachmentImageUnderstanding enables VLM OCR fallback for image-only /
-	// scanned documents (PDF/PPT whose pages are images). Disabled by default
-	// because it materially increases parse latency; only triggers when the
-	// extracted text is below a threshold and a VLM model is configured.
+	// AttachmentImageUnderstanding enables VLM OCR for the scanned pages of a
+	// PDF and for the pictures of documents with next to no text. Disabled by
+	// default because it materially increases parse latency; needs a VLM model.
 	AttachmentImageUnderstanding bool `yaml:"attachment_image_understanding" json:"attachment_image_understanding"`
-	// AttachmentOCRMaxPages caps how many pages of a scanned / image-only
+	// AttachmentOCRMaxPages caps how many scanned pages or pictures of one
 	// document this agent sends to the VLM for OCR. 0 falls back to the global
 	// default (AIKB_CHAT_ATTACHMENT_OCR_MAX_PAGES). More pages means higher
 	// coverage but slower parsing and more VLM cost.

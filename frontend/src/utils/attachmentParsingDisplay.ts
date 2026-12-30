@@ -1,4 +1,5 @@
 import type { ComposerTranslation } from 'vue-i18n'
+import { escapeHTML } from './security.ts'
 
 type AttachmentParsingEvent = {
   success?: boolean
@@ -50,7 +51,7 @@ export function getAttachmentParsingSummaryHtml(
     const err = String(event.error || event.output || '').trim()
     if (!err) return ''
     const normalized = err.replace(/^Attachment parsing failed:\s*/i, '').trim()
-    return normalized || err
+    return escapeHTML(normalized || err)
   }
 
   const summary = getParsedCountHtml(t, event)

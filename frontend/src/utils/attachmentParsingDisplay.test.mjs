@@ -66,3 +66,12 @@ test('getAttachmentParsingSummaryHtml says which scanned pages were left out', (
   assert.deepEqual(getUnreadScanPages(event), { read: 8, total: 20 })
   assert.equal(getUnreadScanPages({ tool_data: { parsed_count: 1 } }), null)
 })
+
+test('getAttachmentParsingSummaryHtml escapes the file name in an error', () => {
+  const html = getAttachmentParsingSummaryHtml(t, {
+    success: false,
+    error: 'Attachment parsing failed: attachment <img src=x onerror=alert(1)>.pdf failed to parse',
+  })
+  assert.ok(html.startsWith('attachment &lt;img src'), html)
+  assert.ok(!html.includes('<'), html)
+})
