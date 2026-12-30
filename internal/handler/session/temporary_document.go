@@ -81,7 +81,7 @@ func (h *Handler) UploadTemporaryDocument(c *gin.Context) {
 		}
 		// Image understanding (caption/OCR) uses the agent's VLM model. Images
 		// always benefit; scanned pages and image-only documents only OCR when the
-		// agent enabled AttachmentImageUnderstanding (see scannedPages).
+		// agent enabled AttachmentImageUnderstanding (see pagesToRead).
 		if agent.Config.ImageUploadEnabled && agent.Config.VLMModelID != "" {
 			options.VLMModelID = agent.Config.VLMModelID
 			options.ImageUnderstanding = agent.Config.AttachmentImageUnderstanding

@@ -395,6 +395,7 @@ func (r mixedReader) Read(context.Context, *types.ReadRequest) (*types.ReadResul
 func TestParseReadsTheScannedPagesOfAPDFWithText(t *testing.T) {
 	model := scriptedVLM{ocr: map[string]string{"two": "Rent is 900 a month.", "four": "Annex: house rules."}}
 	refusesSecond := scriptedVLM{ocr: map[string]string{"two": "Rent is 900 a month."}}
+	saysNoText := scriptedVLM{ocr: map[string]string{"two": "No text content."}}
 	emptyReplies := scriptedVLM{ocr: map[string]string{"two": "", "four": ""}}
 	for _, tc := range []struct {
 		name          string
@@ -417,8 +418,22 @@ func TestParseReadsTheScannedPagesOfAPDFWithText(t *testing.T) {
 			name: "a page was refused", sourceType: "scanned_pdf", options: `"image_understanding":true`,
 			model: refusesSecond, two: "\n\nRent is 900 a month.", understanding: "failed",
 		},
-		{name: "blank pages", sourceType: "scanned_pdf", options: `"image_understanding":true`, model: emptyReplies},
-		{name: "switched off", sourceType: "scanned_pdf", options: `"image_understanding":false`, model: model},
+		{
+			name: "blank pages", sourceType: "scanned_pdf", options: `"image_understanding":true`, model: emptyReplies,
+			two: "\n\n" + noTextOnPage, four: "\n\n" + noTextOnPage,
+		},
+		{
+			name: "a blank page and a refused one", sourceType: "scanned_pdf", options: `"image_understanding":true`,
+			model: saysNoText, two: "\n\n" + noTextOnPage, understanding: "failed",
+		},
+		{
+			name: "switched off", sourceType: "scanned_pdf", options: `"image_understanding":false`, model: model,
+			read: "0", total: "2",
+		},
+		{
+			name: "no vision model", sourceType: "scanned_pdf", options: `"vlm_model_id":"","image_understanding":true`,
+			model: model, read: "0", total: "2",
+		},
 		{name: "no scanned page", sourceType: "pdf_text_layer", options: `"image_understanding":true`, model: model},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -487,4 +502,6 @@ func TestPlacePageTextsKeepsTablesWhole(t *testing.T) {
 	require.Equal(t, table+"\n\n![b](y)\n\nsecond\n\nfirst",
 		placePageTexts(table+"\n\n![b](y)", pages, []string{"first", "second"}))
 	require.Empty(t, placePageTexts(table, pages, []string{"", ""}))
+	require.Equal(t, table+"\n\nsecond", placePageTexts(table, pages, []string{noTextOnPage, "second"}),
+		"a blank page that no line shows needs no marker")
 }

@@ -281,18 +281,28 @@ func (r resolvedAttachments) ResolveForPrompt(
 	return &types.TemporaryDocumentPromptResult{Attachments: r.attachments}, nil
 }
 
-func TestPagesBeyondTheOCRLimitShowOnTheAttachmentStep(t *testing.T) {
+func TestUnreadScannedPagesShowOnTheAttachmentStep(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
 		attachments types.MessageAttachments
 		pending     bool
 		step        bool
+		data        []any // ocr_pages_read, ocr_pages_total, ocr_off_pages
 	}{
-		{"every page read", types.MessageAttachments{{}}, false, false},
+		{"every page read", types.MessageAttachments{{}}, false, false, nil},
 		{"pages left unread", types.MessageAttachments{
 			{OCRPagesRead: 6, OCRPagesTotal: 15}, {}, {OCRPagesRead: 2, OCRPagesTotal: 5}, {},
-		}, false, true},
-		{"still parsing when asked", types.MessageAttachments{{OCRPagesRead: 8, OCRPagesTotal: 20}}, true, true},
+		}, false, true, []any{8, 20, nil}},
+		{
+			"still parsing when asked",
+			types.MessageAttachments{{OCRPagesRead: 8, OCRPagesTotal: 20}},
+			true, true,
+			[]any{8, 20, nil},
+		},
+		{"scanned OCR off", types.MessageAttachments{{OCRPagesTotal: 3}}, false, true, []any{nil, nil, 3}},
+		{"one file each", types.MessageAttachments{
+			{OCRPagesTotal: 3}, {OCRPagesRead: 8, OCRPagesTotal: 20},
+		}, false, true, []any{8, 20, 3}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			reqCtx := newAttachmentReqCtx()
@@ -313,8 +323,9 @@ func TestPagesBeyondTheOCRLimitShowOnTheAttachmentStep(t *testing.T) {
 			require.Len(t, msg.AgentSteps[0].ToolCalls, 1)
 			result := msg.AgentSteps[0].ToolCalls[0].Result
 			require.True(t, result.Success)
-			require.Equal(t, 8, result.Data["ocr_pages_read"])
-			require.Equal(t, 20, result.Data["ocr_pages_total"])
+			require.Equal(t, tc.data, []any{
+				result.Data["ocr_pages_read"], result.Data["ocr_pages_total"], result.Data["ocr_off_pages"],
+			})
 		})
 	}
 }

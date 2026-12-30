@@ -496,7 +496,8 @@ func (s *temporaryDocumentService) parse(ctx context.Context, document *types.Te
 		}
 	}
 	content := result.MarkdownContent
-	scanned := scannedPages(ext, options, metadata, inlineImages(result.ImageRefs), content)
+	pictures := inlineImages(result.ImageRefs)
+	scanned := pagesToRead(ext, options, metadata, pictures, content)
 	maxOCRPages := temporaryDocumentImageOCRMaxPages()
 	if options.OCRMaxPages > 0 {
 		maxOCRPages = options.OCRMaxPages
@@ -531,6 +532,12 @@ func (s *temporaryDocumentService) parse(ctx context.Context, document *types.Te
 		metadata[types.TemporaryDocumentOCRPagesReadKey] = strconv.Itoa(len(pages))
 		metadata[types.TemporaryDocumentOCRPagesTotalKey] = strconv.Itoa(len(scanned))
 	}
+	if options.VLMModelID == "" || !options.ImageUnderstanding {
+		if unread := len(scannedPages(metadata, pictures)); unread > 0 {
+			metadata[types.TemporaryDocumentOCRPagesReadKey] = "0"
+			metadata[types.TemporaryDocumentOCRPagesTotalKey] = strconv.Itoa(unread)
+		}
+	}
 	if analysisErr != nil {
 		logger.Warnf(ctx, "temporary document %s: image analysis failed: %v", document.ID, analysisErr)
 		metadata[types.TemporaryDocumentImageUnderstandingKey] = types.TemporaryDocumentImageUnderstandingFailed
@@ -544,15 +551,30 @@ func hasEnoughText(content string) bool {
 	return docparser.ApproxTextRunes(content) >= temporaryDocumentLowTextRunes
 }
 
+// noTextOnPage stands below a page or picture that the vision model read and
+// found no text on. Without it, the chat model may take the text of the page
+// before for its content.
+const noTextOnPage = "[No text on this page or picture]"
+
 // scannedPageName matches the file names docreader gives rendered pages
 // (report_page_3.jpg). Its figures are named report_p3_img1.jpg or
 // report_p3_fig1.jpg.
 var scannedPageName = regexp.MustCompile(`_page_\d+\.jpg$`)
 
-// scannedPages returns the pictures the vision model reads as pages when the
+// scannedPages returns the pages that docreader rendered because they are scans.
+func scannedPages(metadata map[string]string, pictures []types.ImageRef) []types.ImageRef {
+	if metadata["image_source_type"] != "scanned_pdf" {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(pictures), func(ref types.ImageRef) bool {
+		return !scannedPageName.MatchString(ref.OriginalRef)
+	})
+}
+
+// pagesToRead returns the pictures the vision model reads as pages when the
 // agent opted in: every picture of a document in which the parser found next to
-// no text, else only the pages that docreader rendered because they are scans.
-func scannedPages(
+// no text, else only its scanned pages.
+func pagesToRead(
 	ext string, options types.TemporaryDocumentCreateOptions, metadata map[string]string,
 	pictures []types.ImageRef, content string,
 ) []types.ImageRef {
@@ -562,12 +584,7 @@ func scannedPages(
 	if !hasEnoughText(content) {
 		return pictures
 	}
-	if metadata["image_source_type"] != "scanned_pdf" {
-		return nil
-	}
-	return slices.DeleteFunc(slices.Clone(pictures), func(ref types.ImageRef) bool {
-		return !scannedPageName.MatchString(ref.OriginalRef)
-	})
+	return scannedPages(metadata, pictures)
 }
 
 // applyImageUnderstanding uses the configured VLM to turn image content into
@@ -575,7 +592,7 @@ func scannedPages(
 // a caption is only generated as a fallback when OCR yields little text (so a
 // text-bearing screenshot costs one VLM call, while a diagram/photo falls back
 // to a caption). The cascade only runs when the parsed content is text-poor, i.e.
-// no dedicated OCR engine already ran. The pages picked by scannedPages get an
+// no dedicated OCR engine already ran. The pages picked by pagesToRead get an
 // OCR-only pass to keep latency predictable. Returns the enriched content, or ""
 // to keep the original content unchanged. The error says that a picture stayed
 // unread; content read from the others is still returned.
@@ -630,7 +647,9 @@ func placePageTexts(content string, pages []types.ImageRef, texts []string) stri
 		link := "](" + pages[i].OriginalRef + ")"
 		at := slices.IndexFunc(lines, func(line string) bool { return strings.HasSuffix(line, link) })
 		if at < 0 {
-			rest += "\n\n" + text
+			if text != noTextOnPage {
+				rest += "\n\n" + text
+			}
 			continue
 		}
 		lines[at] += "\n\n" + text
@@ -714,14 +733,16 @@ func (s *temporaryDocumentService) understandImagesWithVLM(
 
 	if besideText || slices.ContainsFunc(ocrResults, func(text string) bool { return text != "" }) {
 		// Next to pages that were read, an empty reply is a blank page.
-		ocrErrs = slices.DeleteFunc(ocrErrs, func(err error) bool {
+		for i, err := range ocrErrs {
 			var invalid *ocrValidationError
-			blank := errors.As(err, &invalid) && invalid.reason == ocrReasonEmpty
-			if blank {
+			if errors.As(err, &invalid) && invalid.reason == ocrReasonEmpty {
 				logger.Warnf(ctx, "temporary document: page treated as blank: %v", err)
+				ocrErrs[i] = nil
 			}
-			return blank
-		})
+			if scanned && ocrErrs[i] == nil && ocrResults[i] == "" {
+				ocrResults[i] = noTextOnPage
+			}
+		}
 	}
 	return ocrResults, errors.Join(ocrErrs...)
 }

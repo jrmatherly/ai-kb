@@ -6247,6 +6247,7 @@ export default {
       parsedWithSkipped: 'Parsed {parsed} attachment(s), {skipped} skipped (still processing)',
       noneReady: 'No parsed attachments available',
       pagesUnread: 'Read only {read} of {total} scanned pages or pictures. To read more, raise "Scanned OCR Max Pages" in the agent settings (up to 64), then upload the file again.',
+      pagesOcrOff: 'Scanned pages not read: {count}. To read them, turn on "Image Upload" and "Attachment Image Understanding / Scanned OCR" in the agent settings, then upload the file again.',
       pagesUnreadShort: 'Some scanned pages or pictures were not read'
     },
     ragPipeline: {

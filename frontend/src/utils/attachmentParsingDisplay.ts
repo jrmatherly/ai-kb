@@ -36,11 +36,17 @@ function parseAttachmentOutput(output?: string): { parsed: number; skipped: numb
   }
 }
 
-/** Read and total page counts of the turn's scans that the OCR page limit cut off, or null. */
-export function getUnreadScanPages(event: AttachmentParsingEvent): { read: number; total: number } | null {
+/**
+ * Pages of the turn's scans that were not read, or null: read and total count the
+ * files that the OCR page limit cut off, ocrOff the pages sent while scanned OCR was off.
+ */
+export function getUnreadScanPages(
+  event: AttachmentParsingEvent,
+): { read: number; total: number; ocrOff: number } | null {
   const read = Number(event.tool_data?.ocr_pages_read) || 0
   const total = Number(event.tool_data?.ocr_pages_total) || 0
-  return total > read ? { read, total } : null
+  const ocrOff = Number(event.tool_data?.ocr_off_pages) || 0
+  return total > read || ocrOff > 0 ? { read, total, ocrOff } : null
 }
 
 export function getAttachmentParsingSummaryHtml(
@@ -54,13 +60,18 @@ export function getAttachmentParsingSummaryHtml(
     return escapeHTML(normalized || err)
   }
 
-  const summary = getParsedCountHtml(t, event)
+  const lines = [getParsedCountHtml(t, event)]
   const pages = getUnreadScanPages(event)
-  if (!pages) return summary
-  return `${summary}<br>${t('agentStream.attachmentParsing.pagesUnread', {
-    read: `<strong>${pages.read}</strong>`,
-    total: `<strong>${pages.total}</strong>`,
-  })}`
+  if (pages && pages.total > pages.read) {
+    lines.push(t('agentStream.attachmentParsing.pagesUnread', {
+      read: `<strong>${pages.read}</strong>`,
+      total: `<strong>${pages.total}</strong>`,
+    }))
+  }
+  if (pages?.ocrOff) {
+    lines.push(t('agentStream.attachmentParsing.pagesOcrOff', { count: `<strong>${pages.ocrOff}</strong>` }))
+  }
+  return lines.join('<br>')
 }
 
 function getParsedCountHtml(t: ComposerTranslation, event: AttachmentParsingEvent): string {

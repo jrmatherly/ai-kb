@@ -92,7 +92,7 @@ func (d *TemporaryDocument) ImageUnderstanding() string {
 }
 
 // OCRPages returns how many pages the vision model was sent and how many the
-// document has, or zeros when the OCR page limit cut nothing off.
+// document has: 0 read when scanned OCR was off, both 0 when no page was left out.
 func (d *TemporaryDocument) OCRPages() (read, total int) {
 	read, _ = strconv.Atoi(d.metadataString(TemporaryDocumentOCRPagesReadKey))
 	total, _ = strconv.Atoi(d.metadataString(TemporaryDocumentOCRPagesTotalKey))
