@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- **FIXED**: The chat says when it did not read the scanned pages of an uploaded PDF because "Attachment Image Understanding / Scanned OCR" or "Image Upload" is off for the agent. It shows how many pages and which settings to turn on. Before, the answer only missed their content. The attachment's `metadata.ocr_pages_read` is then `0`.
+- **FIXED**: A scanned page without text is marked `[No text on this page or picture]` in the text of an uploaded file. Before, the chat model could answer a question about a blank page with the text of another page.
+- **FIXED**: "Test connection" for a speech-to-text model fails when the server answers with a 5xx, drops the connection or has a TLS error. Before, it reported the model as connected.
+- **FIXED**: Built-in models from `config/builtin_models.yaml` keep their `display_name`. Before, it was ignored, and the model lists showed `name`.
+- **FIXED**: Release Lite builds the commit of the tag it is given. Before, it built the head of `main`. Images and binaries built from a tag also report the tag's commit.
+
+### Changes
+
+- **REMOVED**: The settings `conversation.enable_rerank`, `knowledge_base.split_markers`, `knowledge_base.keep_separator` and `knowledge_base.image_processing` in `config/config.yaml`, which nothing read. A file that still has them loads as before.
+
 ## [2026.12.30] - 2026-12-30
 
 No change to the server, the web UI or the database: a small release for the CLI help and the documentation.
