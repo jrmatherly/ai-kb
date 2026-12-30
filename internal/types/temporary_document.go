@@ -21,8 +21,9 @@ const (
 	TemporaryDocumentImageUnderstandingKey    = "image_understanding"
 	TemporaryDocumentImageUnderstandingFailed = "failed"
 	// TemporaryDocumentOCRPagesReadKey and TemporaryDocumentOCRPagesTotalKey are
-	// the metadata keys of a document with more scanned pages than the limit: how
-	// many the vision model was sent, and how many there are. Unset otherwise.
+	// the metadata keys of a document with scanned pages that were left out: how
+	// many the vision model was sent (0 when scanned OCR was off), and how many
+	// there are. Unset otherwise.
 	TemporaryDocumentOCRPagesReadKey  = "ocr_pages_read"
 	TemporaryDocumentOCRPagesTotalKey = "ocr_pages_total"
 

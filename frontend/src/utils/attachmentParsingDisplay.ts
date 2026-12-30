@@ -38,7 +38,7 @@ function parseAttachmentOutput(output?: string): { parsed: number; skipped: numb
 
 /**
  * Pages of the turn's scans that were not read, or null: read and total count the
- * files that the OCR page limit cut off, ocrOff the pages sent while scanned OCR was off.
+ * files that the OCR page limit cut off, ocrOff the pages left out because scanned OCR was off.
  */
 export function getUnreadScanPages(
   event: AttachmentParsingEvent,

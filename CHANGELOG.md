@@ -7,9 +7,10 @@ All notable changes to this project will be documented in this file.
 ### Bug Fixes
 
 - **FIXED**: The chat says when it did not read the scanned pages of an uploaded PDF because "Attachment Image Understanding / Scanned OCR" or "Image Upload" is off for the agent. It shows how many pages and which settings to turn on. Before, the answer only missed their content. The attachment's `metadata.ocr_pages_read` is then `0`.
-- **FIXED**: A scanned page without text is marked `[No text on this page or picture]` in the text of an uploaded file. Before, the chat model could answer a question about a blank page with the text of another page.
-- **FIXED**: "Test connection" for a speech-to-text model fails when the server answers with a 5xx, drops the connection or has a TLS error. Before, it reported the model as connected.
+- **FIXED**: A scanned page on which the vision model finds no text is marked `[No readable text on this page or picture]` in the text of an uploaded file. Before, the chat model could answer a question about a blank page with the text of another page.
+- **FIXED**: "Test connection" for a speech-to-text model fails on every error except a server that refuses only the silent test clip, and shows the reason. Before, it reported the model as connected after a 5xx, a dropped connection, a TLS error, a used-up quota or an error sent with status 200.
 - **FIXED**: Built-in models from `config/builtin_models.yaml` keep their `display_name`. Before, it was ignored, and the model lists showed `name`.
+- **FIXED**: A built-in model stays when its entry in `config/builtin_models.yaml` is invalid or cannot be saved. Before, the server removed the model as if the entry were gone.
 - **FIXED**: Release Lite runs on the release tag and builds its commit. Before, it built the head of `main` under the name of the tag. Images and binaries built from a tag also report the tag's commit.
 
 ### Changes

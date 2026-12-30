@@ -526,7 +526,7 @@ func (s *temporaryDocumentService) parse(ctx context.Context, document *types.Te
 			metadata[types.TemporaryDocumentImageUnderstandingKey] = "vlm"
 		}
 	}
-	// Pages without text add nothing either, but the ones after them stay unread.
+	// Pages that were read and hold no text still leave the ones after them unread.
 	// When every page failed, image_understanding says so and no page was read.
 	if len(scanned) > len(pages) && (enriched != "" || analysisErr == nil) {
 		metadata[types.TemporaryDocumentOCRPagesReadKey] = strconv.Itoa(len(pages))
@@ -551,10 +551,11 @@ func hasEnoughText(content string) bool {
 	return docparser.ApproxTextRunes(content) >= temporaryDocumentLowTextRunes
 }
 
-// noTextOnPage stands below a page or picture that the vision model read and
-// found no text on. Without it, the chat model may take the text of the page
-// before for its content.
-const noTextOnPage = "[No text on this page or picture]"
+// noTextOnPage stands below a page or picture on which the vision model says it
+// found no text. Without it, the chat model may take the text of the page before
+// for its content. An empty reply gets none: a model that refuses a page can
+// send that too.
+const noTextOnPage = "[No readable text on this page or picture]"
 
 // scannedPageName matches the file names docreader gives rendered pages
 // (report_page_3.jpg). Its figures are named report_p3_img1.jpg or
@@ -633,7 +634,7 @@ func (s *temporaryDocumentService) applyImageUnderstanding(
 
 // placePageTexts puts each text below the line that shows its page, so a scan
 // between text pages keeps its place. Texts of pictures inside a line (in a
-// table cell, say) follow at the end. Returns "" when no text was read.
+// table cell, say) follow at the end. Returns "" when every text is empty.
 func placePageTexts(content string, pages []types.ImageRef, texts []string) string {
 	if strings.Join(texts, "") == "" {
 		return ""
@@ -735,11 +736,11 @@ func (s *temporaryDocumentService) understandImagesWithVLM(
 		// Next to pages that were read, an empty reply is a blank page.
 		for i, err := range ocrErrs {
 			var invalid *ocrValidationError
-			if errors.As(err, &invalid) && invalid.reason == ocrReasonEmpty {
+			switch {
+			case errors.As(err, &invalid) && invalid.reason == ocrReasonEmpty:
 				logger.Warnf(ctx, "temporary document: page treated as blank: %v", err)
 				ocrErrs[i] = nil
-			}
-			if scanned && ocrErrs[i] == nil && ocrResults[i] == "" {
+			case scanned && err == nil && ocrResults[i] == "":
 				ocrResults[i] = noTextOnPage
 			}
 		}
