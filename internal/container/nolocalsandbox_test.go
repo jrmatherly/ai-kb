@@ -35,6 +35,14 @@ func moduleRoot(t *testing.T) string {
 // The host OS sandbox is a desktop-only compile. cmd/server (standard and
 // make build-lite) must not even link the package.
 func TestCmdServerDoesNotDependOnLocalSandbox(t *testing.T) {
+	// The test cache tracks files a test opens, not what `go list` reads: open them, or a new import stays hidden.
+	files, err := filepath.Glob(filepath.Join(moduleRoot(t), "cmd/server/*.go"))
+	require.NoError(t, err)
+	require.NotEmpty(t, files)
+	for _, f := range files {
+		_, err := os.ReadFile(f)
+		require.NoError(t, err)
+	}
 	cmd := exec.Command("go", "list", "-deps", "github.com/jrmatherly/ai-kb/cmd/server")
 	cmd.Dir = moduleRoot(t)
 	out, err := cmd.CombinedOutput()

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Pre-push: whitespace on the pushed commits, then scripts/validate.sh (this copy's CI) on everything
-# since the push base.
+# Pre-push: whitespace, then scripts/validate.sh (this copy's CI), on the commits the remote branch does not have.
+# CI checks the whole pull request.
 
 set -euo pipefail
 
@@ -40,12 +40,16 @@ while read -r _local_ref local_sha remote_ref remote_sha; do
     exit 1
   fi
 
-  base="$(git merge-base "$(pr_diff_base_ref)" "$local_sha")"
-  if [[ "$remote_sha" =~ ^0+$ ]]; then
-    check_whitespace "${base}..${local_sha}"
+  # The last push checked everything up to remote_sha, unless its hooks were skipped (CI covers that). A new or
+  # rewritten branch starts from the pull request base, and so does one that merged main, or main's own commits
+  # would count as changes.
+  if git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null &&
+    [[ -z "$(git rev-list --merges -n 1 "$remote_sha..$local_sha")" ]]; then
+    base="$remote_sha"
   else
-    check_whitespace "${remote_sha}..${local_sha}"
+    base="$(git merge-base "$(pr_diff_base_ref)" "$local_sha")"
   fi
+  check_whitespace "${base}..${local_sha}"
   # stdin carries the remaining refs; keep the checks from reading it.
   "$ROOT/scripts/validate.sh" --base "$base" </dev/null
   log_ok "pre-push passed"

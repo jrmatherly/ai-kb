@@ -27,7 +27,7 @@ Upstream changes are reviewed and adopted only through the `upstream-review` ski
 make dev-start && make dev-app && make dev-frontend   # infra, backend (Air hot reload), frontend (Vite)
 ```
 
-Per-area validation is `scripts/validate.sh` (`--base <rev>` for a range, `--list` to print the areas a change touches, `--area <name>` to force one; it always ends with the English-only, em dash, doc claims and version gates); the `validate` skill says when to run it. Generated and committed outputs (swagger `docs/`, model catalog, docreader proto stubs) are regenerated, never merged by hand: the upstream-review skill lists the generators and a PreToolUse hook blocks hand edits to them.
+Per-area validation is `scripts/validate.sh` (`--base <rev>` for a range, `--list` to print the areas a change touches, `--area <name>` to force one; it always ends with the repo-wide gates: English-only, em dash, rebrand, doc claims, version); the `validate` skill says when to run it. Generated and committed outputs (swagger `docs/`, model catalog, docreader proto stubs) are regenerated, never merged by hand: the upstream-review skill lists the generators and a PreToolUse hook blocks hand edits to them.
 
 Git hooks: `scripts/install-git-hooks.sh` installs `pre-commit` (whitespace, English-only gate on added lines, em dash gate on the index, gofmt, `golangci-lint run --new-from-rev=HEAD` over the whole root module when Go files are staged, so an unstaged sibling file can fail an unrelated commit, markdownlint on staged Markdown) and `pre-push` (CI-aligned checks).
 

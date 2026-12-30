@@ -14,8 +14,9 @@
 # docker, pnpm, npx, shellcheck) is skipped and listed, never silently passed.
 #
 # golangci-lint reports only issues new since the base, as go-lint.yml did, because the upstream seed
-# carries lint debt. HOOK_SKIP_TEST=1 skips the Go tests. AIKB_E2E_HOST and AIKB_E2E_TOKEN enable the
-# CLI end-to-end suite (cli-e2e.yml), which needs a live server.
+# carries lint debt. Go tests use the test cache, which reruns a package when its code, the files it opened or its
+# environment changed, and the app tests run without -race: app.yml has it. HOOK_SKIP_TEST=1 skips the Go
+# tests. AIKB_E2E_HOST and AIKB_E2E_TOKEN enable the CLI end-to-end suite (cli-e2e.yml), which needs a live server.
 #
 # Not run here: docker-image.yml, website-docs.yml's image job, helm.yml's chart push and release-lite.yml publish images, the chart and release binaries,
 # the publish jobs of mcp-server.yml and dsh-plugin.yml upload to PyPI and npm, dsh-plugin.yml's
@@ -84,7 +85,7 @@ if has 'dataset/*' .github/workflows/dataset.yml; then areas+=(dataset); fi
 if has 'miniprogram/*' 'tests/miniprogram/*'; then areas+=(miniprogram); fi
 if has 'website-docs/*'; then areas+=(website-docs); fi
 if has '*.md' .markdownlint-cli2.jsonc; then areas+=(markdown); fi
-areas+=(english-only emdash doc-claims version)
+areas+=(english-only emdash rebrand doc-claims version)
 if [ ${#forced[@]} -gt 0 ]; then areas=("${forced[@]}"); fi
 
 log_step "${#changed[@]} changed path(s) since $base; areas: ${areas[*]}"
@@ -110,11 +111,17 @@ area_go() {
   go mod tidy -diff
   if need golangci-lint; then run_golangci_if_available "$base"; fi
   run_app_vet_test
-  if go_tests; then go test -count=1 -tags desktop ./internal/container; fi
-  go build -o /dev/null ./cmd/server
-  log_ok "go build ./cmd/server"
-  if need jq; then bash scripts/test-check-govulncheck.sh; fi
-  if need govulncheck jq; then scripts/check-govulncheck.sh; fi
+  if go_tests; then go test -tags desktop ./internal/container; fi
+  # Minutes, and seldom a new result without a dependency change; go vet has already compiled the server.
+  if [ ${#forced[@]} -gt 0 ] || has go.mod go.sum 'cli/go.*' 'client/go.*' scripts/check-govulncheck.sh \
+    scripts/test-check-govulncheck.sh scripts/govulncheck-allowlist.txt; then
+    go build -o /dev/null ./cmd/server
+    log_ok "go build ./cmd/server"
+    if need jq; then bash scripts/test-check-govulncheck.sh; fi
+    if need govulncheck jq; then scripts/check-govulncheck.sh; fi
+  else
+    skip "server link and govulncheck (no dependency change; app.yml runs both)"
+  fi
 }
 
 area_cli() {
@@ -125,7 +132,7 @@ area_cli() {
     CGO_ENABLED=0 GOOS="${target%/*}" GOARCH="${target#*/}" go -C cli build -o /dev/null .
   done
   go -C cli vet ./...
-  if go_tests; then go -C cli test -race -count=1 ./...; fi
+  if go_tests; then go -C cli test -race ./...; fi
   if need golangci-lint; then run_golangci_if_available "$base" cli; fi
   cli/scripts/check-skill-wire-vocab.sh
   cli/scripts/check-secret-tokens.sh
@@ -139,7 +146,7 @@ area_cli() {
 area_client() {
   go -C client mod tidy -diff
   go -C client vet ./...
-  if go_tests; then go -C client test -count=1 ./...; fi
+  if go_tests; then go -C client test ./...; fi
   if need golangci-lint; then run_golangci_if_available "$base" client; fi
 }
 
@@ -196,7 +203,7 @@ area_docreader() {
 
 area_model-catalog() {
   python3 scripts/model-catalog/generate.py --check
-  go test -count=1 ./internal/models/...
+  go test ./internal/models/...
 }
 
 area_git-hooks() {
@@ -231,7 +238,7 @@ area_anydoc() {
   # Needs the patched-anydoc/ tree the build just materialized.
   if need cargo-audit; then (cd third_party/anydoc-go && cargo audit); fi
   go vet -tags anydoc ./internal/infrastructure/docparser/...
-  if go_tests; then go test -tags anydoc -count=1 ./internal/infrastructure/docparser/...; fi
+  if go_tests; then go test -tags anydoc ./internal/infrastructure/docparser/...; fi
   go build -tags anydoc -o /dev/null ./cmd/server
 }
 
@@ -295,7 +302,7 @@ area_dsh-plugin() {
   npm --prefix "$dir" run --silent typecheck
   npm --prefix "$dir" run --silent build
   (cd "$dir" && node --test "test/*.test.mjs")
-  go test -count=1 "./$dir/contract/..."
+  go test "./$dir/contract/..."
   (cd "$dir" && npm pack --dry-run --json --silent) | node -e '
     const files = JSON.parse(require("fs").readFileSync(0, "utf8"))[0].files.map(f => f.path);
     const missing = ["dist/index.js", "dist/index.d.ts", "cordis.patch.yml", "README.md", "package.json"].filter(n => !files.includes(n));
@@ -349,6 +356,11 @@ area_english-only() {
 # The whole tree minus scripts/emdash-allowlist.txt: none remain, so any hit is new.
 area_emdash() {
   scripts/check-emdash.sh
+}
+
+# The whole tree, like guards.yml: a file new to the scope can hold an upstream name.
+area_rebrand() {
+  scripts/rebrand/check-repo.sh
 }
 
 # The whole tree, because renaming or deleting any file, target or variable can break a doc: about a second.

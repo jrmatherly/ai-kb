@@ -1,13 +1,13 @@
 ---
 name: validate
-description: Run the checks for what changed in this repo through scripts/validate.sh, the local equivalent of the per-area CI workflows (`--list` prints the areas a change touches; the English-only, em dash, doc claims and version gates always run). Use before every commit, after a cherry-pick batch, after a translation or rebrand batch, and whenever asked "does it pass", "run the tests", "validate", "check my changes" or "is CI green".
+description: Run the checks for what changed in this repo through scripts/validate.sh, the local equivalent of the per-area CI workflows (`--list` prints the areas a change touches; the repo-wide gates always run). Use before every commit, after a cherry-pick batch, after a translation or rebrand batch, and whenever asked "does it pass", "run the tests", "validate", "check my changes" or "is CI green".
 argument-hint: "[--base <rev>] [--list] [--area <name>]"
 allowed-tools: Bash(scripts/validate.sh *)
 ---
 
 # Validate
 
-`scripts/validate.sh` maps each changed file to its area, using the `paths:` filters of our workflows in `.github/workflows/` (ported from upstream's), and runs that area's checks from those workflows. The `pre-push` hook runs it on everything since the push base.
+`scripts/validate.sh` maps each changed file to its area, using the `paths:` filters of our workflows in `.github/workflows/` (ported from upstream's), and runs that area's checks from those workflows. The `pre-push` hook runs it on the commits the remote branch does not have.
 
 ```bash
 scripts/validate.sh                 # working tree + untracked vs HEAD (before a commit)
@@ -17,7 +17,7 @@ scripts/validate.sh --area helm     # only that area (repeatable), whatever chan
 HOOK_SKIP_TEST=1 scripts/validate.sh   # skip the Go tests for a quick loop; everything else still runs
 ```
 
-Every touched area runs even when an earlier one fails. The run ends with a summary that lists each area as passed, failed or skipped, plus every check that did not run and why. The exit status is 1 when any area failed. A whole run over a large range takes tens of minutes, so run it in the background and read the summary. The Go suite takes minutes, the UI image build several, and the dsh plugin's first end-to-end run installs the harness (about 15 minutes; later runs reuse `~/.cache/ai-kb/`). Report each area with its result, and name every skipped check. A failure in code you did not touch is still reported, with the failing test name, not skipped.
+Every touched area runs even when an earlier one fails. The run ends with a summary that lists each area as passed, failed or skipped, plus every check that did not run and why. The exit status is 1 when any area failed. A whole run over a large range takes tens of minutes, so run it in the background and read the summary. A cold Go suite takes minutes and a cached one about half a minute (`go clean -testcache` forces a full run). Tests run without `-race`, and the server link and govulncheck run only on a dependency change: `app.yml` always does all three. The UI image build takes minutes, and the dsh plugin's first end-to-end run installs the harness (about 15 minutes; later runs reuse `~/.cache/ai-kb/`). Report each area with its result, and name every skipped check. A failure in code you did not touch is still reported, with the failing test name, not skipped.
 
 The script installs what the checks need, and does nothing when it is already current: `npm ci` when `node_modules` is missing or older than the lockfile (never through a symlinked `node_modules`), `uv sync --locked`, and Playwright's WebKit (on Linux with `--with-deps` only as root). It does not install toolchains. A check whose optional tool is missing (or whose Docker daemon is stopped) is skipped, and the summary lists it; `python3` is always needed (version gate), and the frontend and website-docs areas fail without `node` and `npm`.
 

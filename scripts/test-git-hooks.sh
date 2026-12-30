@@ -40,7 +40,7 @@ run_checks
 cat > "$fixture/expected.log" <<'EOF'
 list ./...
 vet example/internal/agent/tools example/internal/application/service
-test -race -count=1 example/internal/agent/tools example/internal/application/service
+test example/internal/agent/tools example/internal/application/service
 EOF
 diff -u "$fixture/expected.log" "$HOOK_TEST_LOG"
 
@@ -166,5 +166,42 @@ for f in docs/swagger.json frontend/src/components.d.ts go.sum frontend/package-
 done
 guard "$repo_root/README.md" || { echo "guard-generated refused README.md" >&2; exit 1; }
 guard "$fixture/repo/a.md" || { echo "guard-generated refused a file outside the project" >&2; exit 1; }
+
+# pre-push: a follow-up push checks only its new commits; a new branch, a rewritten one and one that merged main
+# are checked from the pull request base.
+push="$fixture/push"
+mkdir -p "$push/scripts/git-hooks" && git -C "$push" init -q -b main
+cp "$repo_root/scripts/git-hooks/pre-push" "$repo_root/scripts/git-hooks/common.sh" "$push/scripts/git-hooks/"
+printf '#!/usr/bin/env bash\necho "$2" > "$PUSH_BASE_LOG"\n' > "$push/scripts/validate.sh"
+chmod +x "$push/scripts/validate.sh"
+printf '#!/usr/bin/env bash\nexit 1\n' > "$fixture/bin/gh"
+chmod +x "$fixture/bin/gh"
+export PUSH_BASE_LOG="$fixture/push-base"
+push_git() { git -C "$push" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false "$@"; }
+push_commit() { push_git commit -q --allow-empty -m "$1" && git -C "$push" rev-parse HEAD; }
+expect_base() { # <case> <remote sha> <want>
+  rm -f "$PUSH_BASE_LOG"
+  printf 'refs/heads/b %s refs/heads/b %s\n' "$(git -C "$push" rev-parse HEAD)" "$2" |
+    (cd "$push" && scripts/git-hooks/pre-push origin) > "$fixture/push.log" 2>&1 || { cat "$fixture/push.log" >&2; exit 1; }
+  [[ "$(cat "$PUSH_BASE_LOG")" == "$3" ]] || { echo "pre-push, $1: base $(cat "$PUSH_BASE_LOG"), want $3" >&2; exit 1; }
+}
+zero=0000000000000000000000000000000000000000
+push_git add -A
+main1="$(push_commit main1)"
+git -C "$push" switch -qc b
+first="$(push_commit first)"
+expect_base "new branch" "$zero" "$main1"
+second="$(push_commit second)"
+expect_base "follow-up" "$first" "$first"
+expect_base "remote commit not fetched" 1111111111111111111111111111111111111111 "$main1"
+git -C "$push" reset -q --hard "$first"
+push_commit rewritten > /dev/null
+expect_base "rewritten branch" "$second" "$main1"
+pushed="$(git -C "$push" rev-parse HEAD)"
+git -C "$push" switch -q main
+main2="$(push_commit main2)"
+git -C "$push" switch -q b
+push_git merge -q --no-edit main > /dev/null
+expect_base "merged main" "$pushed" "$main2"
 
 echo 'Git hook coverage checks passed'
