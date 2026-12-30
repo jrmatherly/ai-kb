@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [2026.12.30] - 2026-12-30
+
+No change to the server, the web UI or the database: a small release for the CLI help and the documentation.
+
+### Bug Fixes
+
+- **FIXED**: The help of `aikb session resume` says to rebuild the answer from the replay. It told agents to remove duplicates, which can lose or repeat text because the server merges frames on replay.
+- **FIXED**: About 25 errors in the documentation: names, response fields, defaults and settings that the code does not have, asset and file paths, and what the CLI writes to stdout when a batch or `doc wait` fails.
+- **FIXED**: The Helm README asks for Helm 3.14 or later, because its upgrade command uses `--reset-then-reuse-values`.
+
+### Changes
+
+- **CHANGED**: `scripts/validate.sh` and CI fail when a Markdown file names a repo path, a make target or a variable that does not exist.
+- **CHANGED**: The pre-push hook checks only new commits and reuses the Go test cache. The race detector, the server link and govulncheck run in CI.
+
 ## [2026.12.29.1] - 2026-12-29
 
 ### Bug Fixes

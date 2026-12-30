@@ -14,6 +14,8 @@ that introduced the CLI.
 
 ## [Unreleased]
 
+## [2026.12.30] - 2026-12-30
+
 ### Fixed
 - `session resume` help says to rebuild the answer from the replay. It told agents
   to deduplicate, which can lose or repeat text because the replay merges frames.
