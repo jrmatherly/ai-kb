@@ -13,7 +13,8 @@ JSON field you write becomes part of an agent's decision-making input.**
 ### Stdout (success path)
 
 Commands emit a symmetric envelope under `--format json`, the default. `auth token`
-and `doc download` default to raw output and need an explicit `--format json`;
+prints the raw token by default and needs an explicit `--format json`;
+`doc download --output -` writes the raw bytes and never an envelope;
 `session resume` and `mcp serve` never emit it. Optional
 fields are `omitempty`, so they only appear when populated:
 
@@ -291,7 +292,7 @@ Typed error helpers in `internal/cmdutil/errors.go`:
 - `cmdutil.SilentError` - exit 1 without printing (when output already emitted)
 - `cmd.MarkFlagsMutuallyExclusive("a", "b")` - cobra-level mutex
 
-Errors go to STDERR via `cmdutil.PrintError(w, err)`: the error envelope by default, prose under `--format text`. STDOUT stays empty on failure.
+Errors go to STDERR via `cmdutil.PrintError(w, err)`: the error envelope by default, prose under `--format text`. STDOUT stays empty on failure, except for `cmdutil.RunBatch` commands and `doc wait`: they write the results to stdout, exit non-zero and write no error to stderr.
 
 User-facing exit-code mapping lives in [README.md "Exit codes"](README.md#exit-codes). When adding a new `ErrorCode` constant, also append to `AllCodes()` so the acceptance contract picks it up.
 

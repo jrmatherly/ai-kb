@@ -264,7 +264,10 @@ or `defaults.format` is `text`; `--format text --jq` is an error.
 
 ### Errors
 
-On failure, stdout stays empty and the typed error goes to stderr in
+When an item fails in a batch (`doc upload --recursive`, or `doc delete`,
+`chunk delete` and `session delete` with several IDs) or in `doc wait`, the
+results go to stdout and the exit code is non-zero; stderr has no error. On
+any other failure, stdout stays empty and the typed error goes to stderr in
 this format:
 
 ```text

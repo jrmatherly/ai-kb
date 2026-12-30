@@ -58,7 +58,7 @@ to see which mode each profile uses, and construct the matching HTTP header:
 			}
 			// `auth token` is a scalar scripting helper (AIKB_TOKEN=$(...)),
 			// so it defaults to the raw token - overriding the global json
-			// default, the same way `doc download` streams raw bytes. Explicit
+			// default, the same way `doc download --output -` is raw. Explicit
 			// --format json / AIKB_FORMAT=json still emit the
 			// {token,mode,profile} envelope, and FromEnv lets --jq override
 			// AIKB_FORMAT=text.

@@ -2,9 +2,9 @@
 """check_doc_claims.py - find repo paths, make targets and variables that tracked Markdown names but the repo lacks.
 
 A claim is only what is written as one, so prose does not match:
-  path      `dir/file` in backticks, or the command a line starts with, when its first folder exists
-  target    `make name` in backticks or at the start of a command
-  variable  `NAME_LIKE_THIS` or `NAME=...` in backticks, NAME=... at the start of a line, and any AIKB_ name
+  path      `dir/file` in backticks, or the command a line of a code block starts with, when its first folder exists
+  target    `make name` in backticks or as a command in a code block
+  variable  `NAME_LIKE_THIS` or `NAME=...` in backticks, NAME=... at the start of a code line, and any AIKB_ name
 
 A path may be relative to the root or to any folder above the doc. A gitignored path (a build output) is not checked,
 and one with a tracked `.example` is a file the reader creates. A variable is known when any file other than Markdown
@@ -22,14 +22,14 @@ from pathlib import Path
 # History, vendored code and test or sample data are not claims about this tree.
 SKIP = re.compile(r"(^|/)(CHANGELOG\.md$|testdata/|sample-data/)|^(third_party|docs/superpowers|\.upstream-review/reviews)/")
 VAR = r"[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+"
-PATH_CLAIM = re.compile(r"`([^`\s]+)`|^\s*(?:\$ )?(?:(?:bash|sh|node|python3?(?: -I)?) )?(\S+/\S+)")
+PATH_CLAIM = re.compile(r"`([^`\s]+)`|^\s*(?:\$ )?(?:(?:bash|sh|node|python3?(?: -I)?) )?([^\s`]+/[^\s`]+)")
 TARGET_CLAIM = re.compile(r"(?:^\s*(?:\$ )?|`|&& |; )make (?:-C \S+ )?([a-z][\w-]*)(?![\w*-])")
 VAR_CLAIM = re.compile(rf"`({VAR})`|(?:`|^\s*(?:export )?)({VAR})=(?!\$\()|\b(AIKB_[A-Z0-9_]*[A-Z0-9])\b(?!\*)")
 
 
 def git(root, *args, stdin=None):
-    run = subprocess.run(["git", "-C", root, *args], capture_output=True, text=True, input=stdin)
-    if run.returncode > 1:  # 1 is "no match" for grep and check-ignore
+    run = subprocess.run(["git", "-C", root, *args], capture_output=True, encoding="utf-8", errors="replace", input=stdin)
+    if run.returncode not in (0, 1):  # 1 is "no match" for grep and check-ignore
         sys.exit(f"check_doc_claims.py: git {args[0]}: {run.stderr.strip()}")
     return run.stdout
 
@@ -48,7 +48,12 @@ def stale_claims(root):
         if (Path(root) / doc).is_symlink():
             continue
         bases = [str(p) for p in Path(doc).parents]
+        fenced = False
         for number, line in enumerate(read(doc).splitlines(), 1):
+            if line.lstrip().startswith("```"):
+                fenced = not fenced
+            if not fenced:
+                line = "- " + line  # wrapped prose can start with "make sure": keep the ^ patterns to code blocks
             for quoted, command in PATH_CLAIM.findall(line):
                 name = re.sub(r"(:\d+(-\d+)?|#.*)$", "", quoted or command).removeprefix("./").rstrip("/")
                 if not re.fullmatch(r"[\w.][\w.@+-]*(/[\w.@+-]+)+", name) or "..." in name:
@@ -81,7 +86,7 @@ def gitignored(root, files, names):
                 shutil.copyfile(Path(root) / f, Path(empty) / f)
         # With a trailing slash too, because nothing exists there and `dist/` only matches a folder.
         asked = "\0".join(q for n in names if not n.startswith("..") for q in (n, n + "/"))
-        out = git(empty, "-c", "core.excludesFile=/dev/null", "check-ignore", "-z", "--stdin", stdin=asked)
+        out = git(empty, "-c", "core.excludesFile=/dev/null", "-c", "core.ignorecase=false", "check-ignore", "-z", "--stdin", stdin=asked)
         return {q.rstrip("/") for q in out.split("\0")}
 
 

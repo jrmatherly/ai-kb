@@ -23,6 +23,9 @@ internal/datasource/connector/mysource
 internal/datasource/connector/yourtype
 internal/im/myplatform
 
+# Added to release packages by scripts/copy-licenses.sh
+licenses/sources/mysql-v1.10.1.zip
+
 # Built from a config key at run time (viper AutomaticEnv)
 SERVER_PORT
 
