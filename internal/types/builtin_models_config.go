@@ -93,9 +93,8 @@ func interpolateBuiltinModelEnv(s string) string {
 //   - YAML parse error: prints a warning and aborts the reconcile (the
 //     drift sweep is NOT run, so a malformed file cannot accidentally wipe
 //     YAML-managed rows)
-//   - per-entry UPSERT error: prints a warning, the entry is dropped from
-//     the "current YAML id set" so the sweep won't delete its existing
-//     row either (treats the failure as "leave alone")
+//   - invalid entry or per-entry UPSERT error: prints a warning and leaves the
+//     row it had alone, because the id still counts as listed for the sweep
 func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string) error {
 	path := os.Getenv("BUILTIN_MODELS_CONFIG")
 	if path == "" {
@@ -125,14 +124,17 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 		return nil
 	}
 
-	// yamlIDs collects every id we successfully upserted this run. Used by
-	// the drift sweep below to determine which previously-yaml-managed rows
-	// have disappeared and should be retired.
+	// yamlIDs collects every id the file lists. The drift sweep below retires the
+	// YAML-managed rows that are not among them.
 	yamlIDs := make([]string, 0, len(file.BuiltinModels))
 	applied := 0
 
 	for i := range file.BuiltinModels {
 		e := &file.BuiltinModels[i]
+		// Before anything can skip the entry: only a removed one retires its row.
+		if e.ID != "" {
+			yamlIDs = append(yamlIDs, e.ID)
+		}
 		if err := validateBuiltinModelEntry(e, i); err != nil {
 			log.Printf("[builtin-models] WARN: %v; skipping", err)
 			continue
@@ -202,7 +204,6 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 			continue
 		}
 		applied++
-		yamlIDs = append(yamlIDs, e.ID)
 		log.Printf("[builtin-models] upserted: id=%s name=%s type=%s", e.ID, e.Name, e.Type)
 	}
 

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -207,6 +208,20 @@ func TestLoadBuiltinModelsConfig_DriftSweepRemovesYAMLManaged(t *testing.T) {
 
 	live, _ = countModels(t, db, "builtin-llm")
 	assert.Equal(t, int64(1), live, "llm row must survive the sweep")
+}
+
+func TestLoadBuiltinModelsConfig_SkippedEntryKeepsItsRow(t *testing.T) {
+	db := setupBuiltinModelsDB(t)
+	load := func(displayName string) (m Model) {
+		dir := writeYAML(t, "builtin_models:\n  - id: builtin-x\n    type: KnowledgeQA\n"+
+			"    display_name: "+displayName+"\n")
+		require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
+		require.NoError(t, db.Where("id = ?", "builtin-x").First(&m).Error)
+		return m
+	}
+	longest := strings.Repeat("\u00e9", ModelDisplayNameMaxLen)
+	require.Equal(t, longest, load(longest).DisplayName)
+	require.Equal(t, longest, load(longest+"x").DisplayName, "the entry is skipped and the model stays")
 }
 
 func TestLoadBuiltinModelsConfig_DriftSweepIgnoresManual(t *testing.T) {
