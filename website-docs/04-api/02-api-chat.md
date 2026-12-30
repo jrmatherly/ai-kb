@@ -279,7 +279,7 @@ Purpose: upload a session-scoped temporary document (parsed asynchronously). Mul
 
 Response: 202 `{"success":true,"data":{TemporaryDocument}}` (`id,session_id,file_name,file_type,file_size,status(uploaded/processing/ready/failed),metadata,...`)
 
-Once the document is parsed, `metadata` can hold `image_understanding` (`vlm` or `failed`) and, when the file has more scanned pages or pictures than the OCR page limit, `ocr_pages_read` and `ocr_pages_total` (numbers as strings).
+Once the document is parsed, `metadata` can hold `image_understanding` (`vlm` or `failed`) and, when scanned pages or pictures were left out, `ocr_pages_read` and `ocr_pages_total` (numbers as strings). `ocr_pages_read` is `0` when scanned OCR was off for the upload (no agent, no vision model, or image upload or attachment image understanding off), else the OCR page limit was reached.
 
 ```bash
 curl -X POST $BASE/api/v1/sessions/s-1/attachments -H "Authorization: Bearer $TOKEN" -F 'file=@notes.pdf'

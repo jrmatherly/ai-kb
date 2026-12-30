@@ -2204,6 +2204,21 @@ func classifyConnectionError(errMsg string) string {
 	}
 }
 
+// audioRejected reports whether the server answered and refused only the audio
+// it was sent.
+func audioRejected(err error) bool {
+	var httpErr *modelapi.HTTPError
+	if !stderrors.As(err, &httpErr) {
+		return false
+	}
+	switch httpErr.StatusCode {
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge,
+		http.StatusUnsupportedMediaType, http.StatusUnprocessableEntity:
+		return true
+	}
+	return false
+}
+
 // checkChatModelConnection makes a minimal chat call to test reachability and auth.
 // It runs the same ConfigFromModel → NewChat path as production, so CustomHeaders,
 // ExtraConfig, Provider and the other fields pass through.
@@ -2419,13 +2434,16 @@ func (h *InitializationHandler) CheckASRModel(c *gin.Context) {
 		case strings.Contains(errMsg, "connection refused") || strings.Contains(errMsg, "no such host") || strings.Contains(errMsg, "dial tcp"):
 			available = false
 			message = fmt.Sprintf("Cannot reach the server, check the Base URL: %s", errMsg)
-		case strings.Contains(errMsg, "model") && strings.Contains(errMsg, "not found"):
+		case strings.Contains(strings.ToLower(errMsg), "model") &&
+			(strings.Contains(errMsg, "not found") || strings.Contains(errMsg, "does not exist")):
 			available = false
 			message = fmt.Sprintf("Model not found, check the model name: %s", errMsg)
+		case audioRejected(err):
+			logger.Infof(ctx, "ASR check: the server refused the silent test clip: %v", err)
+			message = fmt.Sprintf("ASR connected, but the server refused the silent test clip: %s", errMsg)
 		default:
-			logger.Infof(ctx, "ASR check got non-fatal error (endpoint reachable): %v", err)
-			available = true
-			message = fmt.Sprintf("ASR endpoint reachable (non-fatal error: %s)", errMsg)
+			available = false
+			message = fmt.Sprintf("Connection failed: %s", errMsg)
 		}
 	} else if text != "" {
 		message = fmt.Sprintf("ASR connected, transcription: %s", text)

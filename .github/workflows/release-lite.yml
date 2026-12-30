@@ -1,11 +1,9 @@
 name: 📦 Release Lite
 
+# Start it on the release tag. The build provenance names the commit of the ref
+# that the run was started from, so that has to be the commit that is built.
 on:
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Release tag (e.g. v2026.10.13)"
-        required: true
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -16,22 +14,29 @@ permissions:
 
 env:
   NODE_VERSION: "24"
-  TAG: ${{ inputs.tag }}
+  TAG: ${{ github.ref_name }}
 
 jobs:
-  build-frontend:
-    name: 🏗️ Build frontend
+  # Every build waits for this, so a run on a branch signs and attests nothing.
+  # The tag names files, the release and the Homebrew URLs, which all expect a leading v.
+  check-tag:
+    name: 🔎 Check the tag
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
     steps:
-      # The tag names files, the release and the Homebrew URLs, which all expect a leading v.
       - name: 🔎 Check the tag
         run: |
-          if ! [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
-            echo "::error::tag '$TAG' must match ^v[0-9A-Za-z._-]+\$"
+          if [ "$GITHUB_REF_TYPE" != tag ] || ! [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
+            echo "::error::start this workflow on a release tag (--ref v<version>), not on $GITHUB_REF"
             exit 1
           fi
 
+  build-frontend:
+    name: 🏗️ Build frontend
+    needs: check-tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -138,6 +143,7 @@ jobs:
 
   build-cli:
     name: 🐹 CLI binaries
+    needs: check-tag
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -145,15 +151,6 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      # Checked here too: this job does not wait for build-frontend, and a bad
-      # tag must not be built and attested before the release job rejects it.
-      - name: 🔎 Check the tag
-        run: |
-          if ! [[ "$TAG" =~ ^v[0-9A-Za-z._-]+$ ]]; then
-            echo "::error::tag '$TAG' must match ^v[0-9A-Za-z._-]+\$"
-            exit 1
-          fi
-
       - name: 📥 Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -166,7 +163,7 @@ jobs:
           cache: false
 
       # The CLI is pure Go, so one runner cross-compiles every target. The
-      # checkout is shallow and untagged, so the version is passed in.
+      # version is passed in, because `make` would take it from `git describe`.
       - name: 🐹 Build and package
         run: |
           set -euo pipefail
@@ -209,6 +206,7 @@ jobs:
 
   build-desktop-app:
     name: 🏗️ Desktop app (${{ matrix.arch_label }})
+    needs: check-tag
     strategy:
       fail-fast: false
       matrix:
@@ -544,7 +542,7 @@ jobs:
               aikb_*.tar.gz aikb_*.tar.gz.sha256 aikb_*.zip aikb_*.zip.sha256
           else
             gh release create "$TAG" --latest \
-              --target "$GITHUB_SHA" \
+              --verify-tag \
               --title "AI KB Lite $TAG" \
               --notes-file notes.md \
               ai-kb-lite_*.tar.gz ai-kb-lite_*.tar.gz.sha256 ai-kb-lite-app_* \

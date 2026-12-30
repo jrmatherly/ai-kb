@@ -39,7 +39,7 @@
           </div>
           <div class="connection-result__details" tabindex="0">{{ remoteMessage }}</div>
         </div>
-        <div v-if="remoteChecked && remoteAvailable && activeModelType === 'vllm'" class="connection-result success">
+        <div v-if="remoteChecked && remoteAvailable && ['vllm', 'asr'].includes(activeModelType)" class="connection-result success">
           <div class="connection-result__details" tabindex="0">{{ remoteMessage }}</div>
         </div>
       </div>
@@ -2025,7 +2025,7 @@ const checkRemoteAPI = async () => {
     remoteChecked.value = true
     remoteAvailable.value = result.available || false
     remoteMessage.value = result.available
-      ? (activeModelType.value === 'vllm' && result.message) || t('model.editor.connectionSuccess')
+      ? (['vllm', 'asr'].includes(activeModelType.value) && result.message) || t('model.editor.connectionSuccess')
       : result.message || t('model.editor.connectionFailed')
   } catch (error: any) {
     if (revision !== connectionRevision) return

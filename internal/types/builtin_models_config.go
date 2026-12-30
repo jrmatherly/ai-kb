@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 	"gorm.io/gorm"
@@ -32,6 +33,7 @@ type BuiltinModelEntry struct {
 	ID          string          `yaml:"id"`
 	TenantID    uint64          `yaml:"tenant_id"`
 	Name        string          `yaml:"name"`
+	DisplayName string          `yaml:"display_name"`
 	Type        ModelType       `yaml:"type"`
 	Source      ModelSource     `yaml:"source"`
 	Description string          `yaml:"description"`
@@ -91,9 +93,8 @@ func interpolateBuiltinModelEnv(s string) string {
 //   - YAML parse error: prints a warning and aborts the reconcile (the
 //     drift sweep is NOT run, so a malformed file cannot accidentally wipe
 //     YAML-managed rows)
-//   - per-entry UPSERT error: prints a warning, the entry is dropped from
-//     the "current YAML id set" so the sweep won't delete its existing
-//     row either (treats the failure as "leave alone")
+//   - invalid entry or per-entry UPSERT error: prints a warning and leaves the
+//     row it had alone, because the id still counts as listed for the sweep
 func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string) error {
 	path := os.Getenv("BUILTIN_MODELS_CONFIG")
 	if path == "" {
@@ -123,14 +124,17 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 		return nil
 	}
 
-	// yamlIDs collects every id we successfully upserted this run. Used by
-	// the drift sweep below to determine which previously-yaml-managed rows
-	// have disappeared and should be retired.
+	// yamlIDs collects every id the file lists. The drift sweep below retires the
+	// YAML-managed rows that are not among them.
 	yamlIDs := make([]string, 0, len(file.BuiltinModels))
 	applied := 0
 
 	for i := range file.BuiltinModels {
 		e := &file.BuiltinModels[i]
+		// Before anything can skip the entry: only a removed one retires its row.
+		if e.ID != "" {
+			yamlIDs = append(yamlIDs, e.ID)
+		}
 		if err := validateBuiltinModelEntry(e, i); err != nil {
 			log.Printf("[builtin-models] WARN: %v; skipping", err)
 			continue
@@ -190,7 +194,7 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 		res := db.WithContext(ctx).Clauses(clause.OnConflict{
 			Columns: []clause.Column{{Name: "id"}},
 			DoUpdates: clause.AssignmentColumns([]string{
-				"tenant_id", "name", "type", "source", "description",
+				"tenant_id", "name", "display_name", "type", "source", "description",
 				"parameters", "is_default", "status", "is_builtin",
 				"managed_by", "deleted_at", "updated_at",
 			}),
@@ -200,7 +204,6 @@ func LoadBuiltinModelsConfig(ctx context.Context, db *gorm.DB, configDir string)
 			continue
 		}
 		applied++
-		yamlIDs = append(yamlIDs, e.ID)
 		log.Printf("[builtin-models] upserted: id=%s name=%s type=%s", e.ID, e.Name, e.Type)
 	}
 
@@ -302,6 +305,10 @@ func validateBuiltinModelEntry(e *BuiltinModelEntry, index int) error {
 		return errBuiltinModel("entry %d id %q exceeds %d-char DB limit (got %d)",
 			index, e.ID, ModelIDMaxLen, len(e.ID))
 	}
+	if utf8.RuneCountInString(e.DisplayName) > ModelDisplayNameMaxLen {
+		return errBuiltinModel("entry %d (%s) has a display_name longer than %d characters",
+			index, e.ID, ModelDisplayNameMaxLen)
+	}
 	if e.Type == "" {
 		return errBuiltinModel("entry %d (%s) missing required field 'type'", index, e.ID)
 	}
@@ -348,6 +355,7 @@ func (e *BuiltinModelEntry) toModel() Model {
 		ID:          e.ID,
 		TenantID:    tenantID,
 		Name:        e.Name,
+		DisplayName: e.DisplayName,
 		Type:        e.Type,
 		Source:      source,
 		Description: e.Description,

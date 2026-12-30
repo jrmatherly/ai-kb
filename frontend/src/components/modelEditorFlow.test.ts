@@ -311,9 +311,9 @@ for (const type of ['chat', 'embedding', 'rerank', 'vllm', 'asr']) {
   })
 }
 
-test('a vision check shows what the model says about the picture', async () => {
+test('a vision or speech check shows what the server reports', async () => {
   const message = 'Connected. The model says: a red square'
-  for (const [type, want] of [['vllm', message], ['chat', 'model.editor.connectionSuccess']]) {
+  for (const [type, want] of [['vllm', message], ['asr', message], ['chat', 'model.editor.connectionSuccess']]) {
     const f = await fixture({ type, check: async () => ({ available: true, message }) })
     try {
       await f.vm.checkRemoteAPI()
@@ -323,7 +323,7 @@ test('a vision check shows what the model says about the picture', async () => {
   // The harness renders nothing, so match the block in the source.
   assert.match(
     descriptor.template!.content,
-    /v-if="remoteChecked && remoteAvailable && activeModelType === 'vllm'"[^>]*>\s*<div class="connection-result__details"[^>]*>\{\{ remoteMessage \}\}/,
+    /v-if="remoteChecked && remoteAvailable && \['vllm', 'asr'\]\.includes\(activeModelType\)"[^>]*>\s*<div class="connection-result__details"[^>]*>\{\{ remoteMessage \}\}/,
   )
 })
 

@@ -104,7 +104,6 @@ type ConversationConfig struct {
 	FallbackResponse     string         `yaml:"fallback_response"                json:"fallback_response"`
 	EnableRewrite        bool           `yaml:"enable_rewrite"                   json:"enable_rewrite"`
 	EnableQueryExpansion bool           `yaml:"enable_query_expansion"           json:"enable_query_expansion"`
-	EnableRerank         bool           `yaml:"enable_rerank"                    json:"enable_rerank"`
 	Summary              *SummaryConfig `yaml:"summary"                          json:"summary"`
 
 	// Prompt template ID fields - resolved to text by backfillConversationDefaults
@@ -171,12 +170,9 @@ type ServerConfig struct {
 
 // KnowledgeBaseConfig configures knowledge bases
 type KnowledgeBaseConfig struct {
-	ChunkSize              int                    `yaml:"chunk_size"       json:"chunk_size"`
-	ChunkOverlap           int                    `yaml:"chunk_overlap"    json:"chunk_overlap"`
-	SplitMarkers           []string               `yaml:"split_markers"    json:"split_markers"`
-	KeepSeparator          bool                   `yaml:"keep_separator"   json:"keep_separator"`
-	ImageProcessing        *ImageProcessingConfig `yaml:"image_processing" json:"image_processing"`
-	DocumentProcessTimeout time.Duration          `yaml:"document_process_timeout"  json:"document_process_timeout"`
+	ChunkSize              int           `yaml:"chunk_size"       json:"chunk_size"`
+	ChunkOverlap           int           `yaml:"chunk_overlap"    json:"chunk_overlap"`
+	DocumentProcessTimeout time.Duration `yaml:"document_process_timeout"  json:"document_process_timeout"`
 	// DocReaderCallTimeout caps a single DocReader RPC. Without this the
 	// gRPC call inherits the asynq task context (whole DocumentProcessTimeout,
 	// default 2h+), so a hung docreader would block a worker for hours and
@@ -196,11 +192,6 @@ func DocumentProcessTimeout(cfg *Config) time.Duration {
 		return cfg.KnowledgeBase.DocumentProcessTimeout
 	}
 	return DefaultDocumentProcessTimeout
-}
-
-// ImageProcessingConfig configures image processing
-type ImageProcessingConfig struct {
-	EnableMultimodal bool `yaml:"enable_multimodal" json:"enable_multimodal"`
 }
 
 // TenantConfig configures workspaces

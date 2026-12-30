@@ -258,10 +258,14 @@ func TestASRCheck(t *testing.T) {
 		available bool
 		message   string
 	}{
-		{"clip rejected", http.StatusBadRequest, true, ""},
+		{"clip rejected", http.StatusBadRequest, true, "refused the silent test clip"},
 		{"wrong key", http.StatusUnauthorized, false, "Authentication failed"},
 		{"no permission", http.StatusForbidden, false, "Permission denied"},
 		{"no answer in time", 0, false, "Connection timed out"},
+		{"server error", http.StatusInternalServerError, false, "Connection failed"},
+		{"no quota", http.StatusTooManyRequests, false, "Connection failed"},
+		{"wrong path", http.StatusMethodNotAllowed, false, "Connection failed"},
+		{"error in a 200", http.StatusOK, false, "Connection failed"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			url, _ := newFakeModelServer(t, tc.status, `{"error":{"message":"no"}}`)

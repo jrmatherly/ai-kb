@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -89,17 +90,21 @@ func TestLoadBuiltinModelsConfig_BasicUpsert(t *testing.T) {
 	dir := writeYAML(t, `builtin_models:
   - id: builtin-llm
     name: gpt-4o-mini
+    display_name: Company chat
     type: KnowledgeQA
     is_default: true
     parameters:
       provider: openai
       api_key: sk-123
 `)
+	// The row that an older release stored without the display name.
+	require.NoError(t, db.Create(&Model{ID: "builtin-llm", ManagedBy: BuiltinModelManagedBy}).Error)
 	require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
 
 	var m Model
 	require.NoError(t, db.Where("id = ?", "builtin-llm").First(&m).Error)
 	assert.Equal(t, "gpt-4o-mini", m.Name)
+	assert.Equal(t, "Company chat", m.DisplayName)
 	assert.Equal(t, ModelTypeKnowledgeQA, m.Type)
 	assert.Equal(t, ModelSourceRemote, m.Source, "default source must be remote")
 	assert.Equal(t, ModelStatusActive, m.Status, "default status must be active")
@@ -203,6 +208,20 @@ func TestLoadBuiltinModelsConfig_DriftSweepRemovesYAMLManaged(t *testing.T) {
 
 	live, _ = countModels(t, db, "builtin-llm")
 	assert.Equal(t, int64(1), live, "llm row must survive the sweep")
+}
+
+func TestLoadBuiltinModelsConfig_SkippedEntryKeepsItsRow(t *testing.T) {
+	db := setupBuiltinModelsDB(t)
+	load := func(displayName string) (m Model) {
+		dir := writeYAML(t, "builtin_models:\n  - id: builtin-x\n    type: KnowledgeQA\n"+
+			"    display_name: "+displayName+"\n")
+		require.NoError(t, LoadBuiltinModelsConfig(context.Background(), db, dir))
+		require.NoError(t, db.Where("id = ?", "builtin-x").First(&m).Error)
+		return m
+	}
+	longest := strings.Repeat("\u00e9", ModelDisplayNameMaxLen)
+	require.Equal(t, longest, load(longest).DisplayName)
+	require.Equal(t, longest, load(longest+"x").DisplayName, "the entry is skipped and the model stays")
 }
 
 func TestLoadBuiltinModelsConfig_DriftSweepIgnoresManual(t *testing.T) {
@@ -321,6 +340,11 @@ func TestLoadBuiltinModelsConfig_RejectsInvalidEntries(t *testing.T) {
 			name: "id too long",
 			yaml: "builtin_models:\n  - id: " + repeatChar("a", ModelIDMaxLen+1) +
 				"\n    type: KnowledgeQA\n",
+		},
+		{
+			name: "display name too long",
+			yaml: "builtin_models:\n  - id: builtin-x\n    type: KnowledgeQA\n    display_name: " +
+				repeatChar("a", ModelDisplayNameMaxLen+1) + "\n",
 		},
 		{
 			name: "missing type",

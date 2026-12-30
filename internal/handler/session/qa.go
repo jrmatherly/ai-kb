@@ -1601,14 +1601,18 @@ func (h *Handler) resolveTemporaryAttachments(streamCtx *sseStreamContext, reqCt
 		temporaryResult, resolveErr = h.temporaryDocuments.ResolveForPrompt(ctx, tenantID, sessionID, readyIDs, reqCtx.query)
 	}
 
-	var pagesRead, pagesTotal int
+	var pagesRead, pagesTotal, pagesOCROff int
 	if temporaryResult != nil {
 		for _, att := range temporaryResult.Attachments {
+			if att.OCRPagesRead == 0 {
+				pagesOCROff += att.OCRPagesTotal
+				continue
+			}
 			pagesRead += att.OCRPagesRead
 			pagesTotal += att.OCRPagesTotal
 		}
 	}
-	if toolCallID == "" && pagesTotal > 0 {
+	if toolCallID == "" && pagesTotal+pagesOCROff > 0 {
 		startStep()
 	}
 
@@ -1625,6 +1629,10 @@ func (h *Handler) resolveTemporaryAttachments(streamCtx *sseStreamContext, reqCt
 		if pagesTotal > 0 {
 			output += fmt.Sprintf(", %d of %d scanned pages or pictures read (OCR page limit)", pagesRead, pagesTotal)
 			data["ocr_pages_read"], data["ocr_pages_total"] = pagesRead, pagesTotal
+		}
+		if pagesOCROff > 0 {
+			output += fmt.Sprintf(", %d scanned pages not read (scanned OCR is off)", pagesOCROff)
+			data["ocr_off_pages"] = pagesOCROff
 		}
 		success := resolveErr == nil
 		if resolveErr != nil {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -314,10 +315,15 @@ type scanReader struct {
 
 func (r scanReader) Read(context.Context, *types.ReadRequest) (*types.ReadResult, error) {
 	refs := make([]types.ImageRef, 0, len(r.pages))
-	for _, page := range r.pages {
-		refs = append(refs, types.ImageRef{ImageData: []byte(page)})
+	content := ""
+	for i, page := range r.pages {
+		ref := fmt.Sprintf("images/scan_page_%d.jpg", i+1)
+		refs = append(refs, types.ImageRef{OriginalRef: ref, ImageData: []byte(page)})
+		content += "![](" + ref + ")\n\n"
 	}
-	return &types.ReadResult{ImageRefs: refs}, nil
+	return &types.ReadResult{
+		MarkdownContent: content, ImageRefs: refs, Metadata: map[string]string{"image_source_type": "scanned_pdf"},
+	}, nil
 }
 
 func TestParseRecordsPagesBeyondTheOCRLimit(t *testing.T) {
@@ -335,9 +341,9 @@ func TestParseRecordsPagesBeyondTheOCRLimit(t *testing.T) {
 		{"limit below the page count", `{"image_understanding":true,"ocr_max_pages":2}`, readable, 2, 10, true},
 		{"limit equals the page count", `{"image_understanding":true,"ocr_max_pages":10}`, readable, 0, 0, true},
 		{"default limit", `{"image_understanding":true}`, readable, 8, 10, true},
-		{"scans are not read", `{"ocr_max_pages":2}`, readable, 0, 0, false},
+		{"scans are not read", `{"ocr_max_pages":2}`, readable, 0, 10, false},
 		{"pages without text", `{"image_understanding":true}`, blank, 8, 10, false},
-		{"pages without text, scans are not read", `{"image_understanding":false}`, blank, 0, 0, false},
+		{"pages without text, scans are not read", `{"image_understanding":false}`, blank, 0, 10, false},
 		{"no page could be read", `{"image_understanding":true,"ocr_max_pages":2}`, scriptedVLM{}, 0, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -364,6 +370,21 @@ func TestParseRecordsPagesBeyondTheOCRLimit(t *testing.T) {
 			require.Equal(t, tc.covered, result.Attachments[0].ImagesRead)
 		})
 	}
+}
+
+func TestParseMarksABlankPageOfAFullScan(t *testing.T) {
+	model := scriptedVLM{ocr: map[string]string{"one": "Rent is 900 a month.", "two": "No text content."}}
+	svc := &temporaryDocumentService{
+		fileService: pictureFiles{}, modelService: &fakeVLMModelService{model: &model},
+		documentReader: scanReader{pages: []string{"one", "two"}},
+	}
+	content, _, _, err := svc.parse(t.Context(), &types.TemporaryDocument{
+		FileName: "scan.pdf", FileType: ".pdf",
+		ProcessingOptions: types.JSON(`{"vlm_model_id":"v","image_understanding":true}`),
+	})
+	require.NoError(t, err)
+	require.Equal(t, "![](images/scan_page_1.jpg)\n\nRent is 900 a month.\n\n![](images/scan_page_2.jpg)\n\n"+
+		noTextOnPage, content)
 }
 
 // mixedReader answers like docreader does for a PDF with text pages, scanned
@@ -395,6 +416,8 @@ func (r mixedReader) Read(context.Context, *types.ReadRequest) (*types.ReadResul
 func TestParseReadsTheScannedPagesOfAPDFWithText(t *testing.T) {
 	model := scriptedVLM{ocr: map[string]string{"two": "Rent is 900 a month.", "four": "Annex: house rules."}}
 	refusesSecond := scriptedVLM{ocr: map[string]string{"two": "Rent is 900 a month."}}
+	saysNoText := scriptedVLM{ocr: map[string]string{"two": "No text content."}}
+	saysBlank := scriptedVLM{ocr: map[string]string{"two": "No text content.", "four": "No text"}}
 	emptyReplies := scriptedVLM{ocr: map[string]string{"two": "", "four": ""}}
 	for _, tc := range []struct {
 		name          string
@@ -417,8 +440,23 @@ func TestParseReadsTheScannedPagesOfAPDFWithText(t *testing.T) {
 			name: "a page was refused", sourceType: "scanned_pdf", options: `"image_understanding":true`,
 			model: refusesSecond, two: "\n\nRent is 900 a month.", understanding: "failed",
 		},
-		{name: "blank pages", sourceType: "scanned_pdf", options: `"image_understanding":true`, model: emptyReplies},
-		{name: "switched off", sourceType: "scanned_pdf", options: `"image_understanding":false`, model: model},
+		{
+			name: "blank pages", sourceType: "scanned_pdf", options: `"image_understanding":true`, model: saysBlank,
+			two: "\n\n" + noTextOnPage, four: "\n\n" + noTextOnPage,
+		},
+		{name: "empty replies", sourceType: "scanned_pdf", options: `"image_understanding":true`, model: emptyReplies},
+		{
+			name: "a blank page and a refused one", sourceType: "scanned_pdf", options: `"image_understanding":true`,
+			model: saysNoText, two: "\n\n" + noTextOnPage, understanding: "failed",
+		},
+		{
+			name: "switched off", sourceType: "scanned_pdf", options: `"image_understanding":false`, model: model,
+			read: "0", total: "2",
+		},
+		{
+			name: "no vision model", sourceType: "scanned_pdf", options: `"vlm_model_id":"","image_understanding":true`,
+			model: model, read: "0", total: "2",
+		},
 		{name: "no scanned page", sourceType: "pdf_text_layer", options: `"image_understanding":true`, model: model},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -487,4 +525,6 @@ func TestPlacePageTextsKeepsTablesWhole(t *testing.T) {
 	require.Equal(t, table+"\n\n![b](y)\n\nsecond\n\nfirst",
 		placePageTexts(table+"\n\n![b](y)", pages, []string{"first", "second"}))
 	require.Empty(t, placePageTexts(table, pages, []string{"", ""}))
+	require.Equal(t, table+"\n\nsecond", placePageTexts(table, pages, []string{noTextOnPage, "second"}),
+		"a blank page that no line shows needs no marker")
 }

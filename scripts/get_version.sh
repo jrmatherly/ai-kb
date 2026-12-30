@@ -13,13 +13,12 @@ if [ -f "VERSION" ]; then
     VERSION=$(cat VERSION | tr -d '\n\r')
 fi
 
-# Commit ID
-if [ -n "$GITHUB_SHA" ]; then
-    # GitHub Actions
+# Commit ID. GITHUB_SHA comes second: when a workflow checks out a tag, it still
+# names the commit that the run was started from.
+if head=$(git rev-parse --short HEAD 2>/dev/null); then
+    COMMIT_ID="$head"
+elif [ -n "$GITHUB_SHA" ]; then
     COMMIT_ID="${GITHUB_SHA:0:7}"
-elif command -v git >/dev/null 2>&1; then
-    # Local
-    COMMIT_ID=$(git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 fi
 
 BUILD_TIME=$(date -u '+%Y-%m-%d %H:%M:%S UTC')
